@@ -92,10 +92,10 @@
             <input type="range" id="rolling-drag" min="0" max="9" step="0.1" />
           </label>
           <label class="select-row" for="active-limit">
-            <span>同屏物件上限</span>
+            <span>常规同屏上限</span>
             <select id="active-limit">
               <option value="144">144</option><option value="180">180</option>
-              <option value="360">360</option><option value="1000">1000</option>
+              <option value="360">360</option><option value="600">600</option><option value="1000">1000</option>
             </select>
           </label>
           <label class="switch-row">
@@ -103,7 +103,11 @@
             <input id="debug-lines" type="checkbox" />
             <i aria-hidden="true"></i>
           </label>
-          <button id="stress-test" class="button stress-button" type="button">重开千颗压力测试</button>
+          <button id="stress-test" class="button stress-button" type="button">累计投放 1000 压测</button>
+          <div class="controls">
+            <button id="crowd-600" class="button" type="button">同屏 600 球</button>
+            <button id="crowd-1000" class="button" type="button">同屏 1000 球</button>
+          </div>
           <p id="debug-stats" class="debug-note"></p>
         </details>
 

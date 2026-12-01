@@ -1,7 +1,7 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { beforeAll, describe, expect, it } from 'vitest';
 
-import { JpcPhysics, type JpcResult } from './JpcBoard';
+import { JpcPhysics, LAUNCH_HEIGHT, STEP_SECONDS, TIMEOUT_STEPS, type JpcResult } from './JpcBoard';
 import type { JpId } from '../draw/JpTypeDraw';
 
 beforeAll(async () => { await RAPIER.init(); });
@@ -11,8 +11,9 @@ function play(seed: number, aim: number, variant: JpId = 'ember') {
   try {
     board.release(aim);
     let result: JpcResult | null = null;
-    for (let step = 0; step < 960 && !result; step += 1) result = board.step();
-    return { result, position: board.ballPosition() };
+    let steps = 0;
+    for (; steps < TIMEOUT_STEPS && !result; steps += 1) result = board.step();
+    return { result, position: board.ballPosition(), seconds: steps * STEP_SECONDS };
   } finally {
     board.dispose();
   }
@@ -26,9 +27,9 @@ describe('physical JPC board', () => {
       expect(board.step()).toBeNull();
       expect(board.release(0)).toBe(true);
       expect(board.release(1)).toBe(false);
-      expect(board.ballPosition()?.y).toBeCloseTo(3.94, 3);
+      expect(board.ballPosition()?.y).toBeCloseTo(LAUNCH_HEIGHT, 3);
       for (let step = 0; step < 20; step += 1) expect(board.step()).toBeNull();
-      expect(board.ballPosition()?.y).toBeLessThan(3.94);
+      expect(board.ballPosition()?.y).toBeLessThan(LAUNCH_HEIGHT);
     } finally {
       board.dispose();
     }
@@ -47,12 +48,14 @@ describe('physical JPC board', () => {
       [13, 36, 72].map((seed) => play(seed, aim, 'star')));
     expect(sample.some(({ result }) => result?.status === 'won')).toBe(true);
     expect(sample.some(({ result }) => result?.status === 'miss')).toBe(true);
+    expect(sample.every(({ seconds }) => seconds > 4)).toBe(true);
   });
 
   it('produces wins and misses through actual sensor overlaps, with seeded replay', () => {
     const sample = [-1, -0.55, 0, 0.55, 1].flatMap((aim) => [13, 36, 72].map((seed) => play(seed, aim)));
     expect(sample.some(({ result }) => result?.status === 'won')).toBe(true);
     expect(sample.some(({ result }) => result?.status === 'miss')).toBe(true);
+    expect(sample.every(({ seconds }) => seconds > 4)).toBe(true);
     for (const { result, position } of sample) {
       expect(result).not.toBeNull();
       if (result?.status === 'timeout') continue;

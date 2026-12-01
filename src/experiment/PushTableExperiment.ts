@@ -25,6 +25,8 @@ export interface ExperimentSnapshot {
   jackpotQueued: number;
   stressFed: number;
   stressTotal: number;
+  crowdStress: boolean;
+  physicsStepMilliseconds: number;
   drive: boolean;
   paused: boolean;
   droppedSeconds: number;
@@ -92,6 +94,8 @@ export class PushTableExperiment {
   private droppedSeconds = 0;
   private fps = 0;
   private pixelRatio = 1;
+  private physicsStepMilliseconds = 0;
+  private normalCapacity: number | undefined;
 
   constructor(canvas: HTMLCanvasElement, private readonly callbacks: ExperimentCallbacks) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -123,14 +127,14 @@ export class PushTableExperiment {
     this.cabinet.displayGroup.position.set(0, 0.74, -2.5);
     const { ember, star } = this.jackpotBoards;
     ember.group.position.set(3.78, -0.18, -0.12);
-    star.group.position.set(3.81, 0.32, -3.22);
+    star.group.position.set(4.16, 1.04, -3.51);
     for (const view of [ember, star]) {
       view.group.scale.setScalar(0.46);
       view.group.rotation.y = 0.14;
     }
     this.scene.add(this.cabinet.group, this.cabinet.displayGroup, ember.group, star.group);
     this.scene.add(this.boxMesh({ size: [2.95, 0.28, 4.6], center: [3.71, -0.47, -1.76] }, this.pusherMaterial));
-    this.scene.add(this.boxMesh({ size: [2.76, 0.65, 0.93], center: [3.78, -0.01, -3.22] }, this.pusherMaterial));
+    this.scene.add(this.boxMesh({ size: [2.76, 1.38, 0.93], center: [4.16, 0.35, -3.51] }, this.pusherMaterial));
     for (const shape of [...PIECE_SHAPES, 'qualification'] as const) {
       const material = new THREE.MeshStandardMaterial({ vertexColors: shape === 'sphere', metalness: 0.45, roughness: 0.37 });
       const instances = new THREE.InstancedMesh(pieceGeometry(shape), material, shape === 'qualification' ? 1 : ball.hardLimit);
@@ -168,6 +172,7 @@ export class PushTableExperiment {
 
   setShape(shape: ShapeSelection): void { this.shape = shape; }
   setTuning<K extends keyof typeof DEFAULT_TUNING>(key: K, value: (typeof DEFAULT_TUNING)[K]): void {
+    if (key === 'activeLimit' && this.normalCapacity !== undefined) this.normalCapacity = value;
     this.simulation.setTuning(key, value);
     this.emitSnapshot();
   }
@@ -208,6 +213,15 @@ export class PushTableExperiment {
     this.emitSnapshot();
   }
 
+  startCrowdStress(count: 600 | 1000): void {
+    this.rebuild(count);
+    this.simulation.loadCrowdStress(count);
+    this.simulation.running = true;
+    this.paused = false;
+    this.lastFrame = performance.now();
+    this.emitSnapshot();
+  }
+
   dispose(): void {
     this.renderer.setAnimationLoop(null);
     this.resizeObserver.disconnect();
@@ -226,13 +240,16 @@ export class PushTableExperiment {
     this.renderer.dispose();
   }
 
-  private rebuild(): void {
-    const tuning = this.simulation.tuning;
+  private rebuild(crowdCapacity?: number): void {
+    const tuning = { ...this.simulation.tuning, activeLimit: this.normalCapacity ?? this.simulation.tuning.activeLimit };
+    this.normalCapacity = crowdCapacity === undefined ? undefined : tuning.activeLimit;
+    if (crowdCapacity !== undefined) tuning.activeLimit = crowdCapacity;
     this.simulation.dispose();
-    this.simulation = new TableSimulation(tuning, this.shape, true, this.callbacks.onEvent);
+    this.simulation = new TableSimulation(tuning, this.shape, crowdCapacity === undefined, this.callbacks.onEvent);
     for (const slots of this.renderedPieces.values()) slots.length = 0;
     this.stepRunner.reset();
     this.droppedSeconds = 0;
+    this.physicsStepMilliseconds = 0;
     this.lastDebugFrame = -Infinity;
     this.emitSnapshot();
   }
@@ -267,7 +284,12 @@ export class PushTableExperiment {
     const frameSeconds = Math.max((time - this.lastFrame) / 1000, 0);
     this.lastFrame = time;
     if (!this.paused) {
+      const startedAt = performance.now();
       const report = this.stepRunner.advance(frameSeconds, (dt) => this.simulation.step(dt));
+      if (report.steps) {
+        const milliseconds = (performance.now() - startedAt) / report.steps;
+        this.physicsStepMilliseconds = this.physicsStepMilliseconds === 0 ? milliseconds : THREE.MathUtils.lerp(this.physicsStepMilliseconds, milliseconds, 0.08);
+      }
       this.droppedSeconds += report.droppedSeconds;
       this.callbacks.onFrame(frameSeconds);
     }
@@ -356,6 +378,7 @@ export class PushTableExperiment {
       fps: this.fps, active: sim.pieces.size, front: sim.outlets.front, left: sim.outlets.left, right: sim.outlets.right,
       recovered: sim.recovered, peak: sim.peakActive, queued: sim.queued, stressFed: sim.stressFed, stressTotal: sim.stressTotal,
       jackpotQueued: sim.jackpotQueued,
+      crowdStress: sim.crowdStress, physicsStepMilliseconds: this.physicsStepMilliseconds,
       drive: sim.running, paused: this.paused, droppedSeconds: this.droppedSeconds, qualification: sim.qualification,
       debugLimited: this.showDebug && sim.pieces.size > debugLineLimit,
     });

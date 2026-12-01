@@ -43,6 +43,7 @@ export class TableSimulation {
   seconds = 0;
   stressFed = 0;
   stressTotal = 0;
+  crowdStress = false;
   qualification: 'idle' | 'queued' | 'on-table' = 'idle';
 
   private readonly queue = new RAPIER.EventQueue(true);
@@ -99,6 +100,27 @@ export class TableSimulation {
     this.stressFed = this.totalSpawned;
     this.stressTotal = this.stressFed;
     this.enqueue(ball.stressCount - this.stressFed, shape, true);
+  }
+
+  loadCrowdStress(count: 600 | 1000): void {
+    this.crowdStress = true;
+    this.stressTotal = count;
+    const spacing = 0.322;
+    const columns = 12;
+    const slots = STAGES.flatMap((stage) => {
+      const rows = Math.floor((stage.frontZ - stage.rearZ - 0.45) / spacing) + 1;
+      return Array.from({ length: columns * rows }, (_, index) => ({
+        x: (index % columns - (columns - 1) / 2) * spacing,
+        z: stage.frontZ - 0.22 - Math.floor(index / columns) * spacing,
+        y: stage.topY + 0.035,
+      }));
+    });
+    for (let index = 0; index < count; index += 1) {
+      const { x, y, z } = slots[index % slots.length]!;
+      const layer = Math.floor(index / slots.length);
+      this.createPiece(x + (layer % 2 ? 0.017 : 0), y + layer * spacing, z, 'sphere');
+    }
+    this.stressFed = count;
   }
 
   requestQualification(): void {
@@ -210,13 +232,18 @@ export class TableSimulation {
     const count = Math.min(order.remaining, order.stress || order.jackpot ? stressBatchSize : ball.spawnBatchSize, this.tuning.activeLimit - this.pieces.size);
     if (count <= 0) return;
 
+    const feedZ = table.upper.rearZ + 0.43;
+    const upperFront = this.pushers[0]!.translation().z + PUSHER_BOX.size[2] / 2;
+    // Keep the order queued while the pusher is under the roof or moving past the feed point.
+    if (!order.stress && !order.jackpot && (upperFront < feedZ + 0.46
+      || (this.running && this.driveSeconds % table.cycleSeconds > table.cycleSeconds / 2))) return;
+
     const laneCount = 12;
     const lanes = Array.from({ length: laneCount }, (_, index) => index);
     for (let index = lanes.length - 1; index > 0; index -= 1) {
       const other = Math.floor(this.random.next() * (index + 1));
       [lanes[index], lanes[other]] = [lanes[other]!, lanes[index]!];
     }
-    const upperFront = this.pushers[0]!.translation().z + PUSHER_BOX.size[2] / 2;
     for (let index = 0; index < count; index += 1) {
       const x = (lanes[index]! - (laneCount - 1) / 2) * 0.383 + this.random.range(-0.015, 0.015);
       const stressStage = order.stress ? (this.stressFed + index) % STAGES.length : 0;
@@ -224,12 +251,12 @@ export class TableSimulation {
         // Feed the packed discharge deck directly so each wave clears space for the next one.
         const z = (table.lower.rearZ + table.lower.frontZ) / 2 + 0.66 + this.random.range(-0.11, 0.11);
         this.createPiece(x, table.lower.topY + 0.55, z, 'sphere', { jackpot: true });
-      } else if (stressStage !== 0) {
+      } else if (order.stress) {
         const stage = STAGES[stressStage]!;
         const z = (stage.rearZ + stage.frontZ) / 2 + 0.23 + this.random.range(-0.11, 0.11);
         this.createPiece(x, stage.topY + 0.30, z, order.shape);
       } else {
-        this.createPiece(x, pusherTopY(0) + 0.30, upperFront - 0.38 + this.random.range(-0.07, 0.07), order.shape, { miniGame: order.miniGame });
+        this.createPiece(x, pusherTopY(0) + 0.30, feedZ + this.random.range(-0.045, 0.045), order.shape, { miniGame: order.miniGame });
       }
     }
     order.remaining -= count;

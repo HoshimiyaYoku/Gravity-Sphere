@@ -19,6 +19,7 @@ describe('half-deck cuboid pushers', () => {
       const halfDepth = PUSHER_BOX.size[2] / 2;
       const startYs = pushers.map((pusher) => pusher.translation().y);
       const furthestFaces = pushers.map(() => -Infinity);
+      const retractedFaces = pushers.map(() => Infinity);
       for (const pusher of pushers) {
         expect(pusher.numColliders()).toBe(1);
         const collider = pusher.collider(0);
@@ -35,6 +36,7 @@ describe('half-deck cuboid pushers', () => {
         pushers.forEach((pusher, index) => {
           const translation = pusher.translation();
           furthestFaces[index] = Math.max(furthestFaces[index]!, translation.z + halfDepth);
+          retractedFaces[index] = Math.min(retractedFaces[index]!, translation.z + halfDepth);
           expect(translation.y).toBeCloseTo(startYs[index]!, 6);
         });
       }
@@ -42,6 +44,7 @@ describe('half-deck cuboid pushers', () => {
       STAGES.forEach((stage, index) => {
         const midpoint = (stage.frontZ + stage.rearZ) / 2;
         expect(furthestFaces[index]).toBeCloseTo(midpoint, 4);
+        expect(retractedFaces[index]).toBeLessThan(stage.rearZ);
       });
     } finally {
       world.free();
@@ -71,10 +74,12 @@ describe('half-deck cuboid pushers', () => {
       const { pushers } = createTableBodies(world, DEFAULT_TUNING.friction);
       const pusher = pushers[0]!;
       const top = pusherTopY(0);
-      const parkedFront = pusherStroke(0).restZ + PUSHER_BOX.size[2] / 2;
-      const z = (table.upper.rearZ + parkedFront) / 2;
+      const firstStep = Math.ceil(0.95 / world.timestep);
+      positionPusher(pusher, 0, firstStep * world.timestep);
+      world.step();
+      const z = table.upper.rearZ + 0.43;
       const { body } = createPieceBody(world, { x: 0, y: top + ball.radius + 0.3, z }, 'sphere');
-      for (let step = 0; step < table.cycleSeconds / (2 * world.timestep); step += 1) {
+      for (let step = firstStep + 1; step < table.cycleSeconds / (2 * world.timestep); step += 1) {
         positionPusher(pusher, 0, step * world.timestep);
         world.step();
       }

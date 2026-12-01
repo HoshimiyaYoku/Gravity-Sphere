@@ -4,19 +4,29 @@ import type { JpId } from '../draw/JpTypeDraw';
 import { SeededRandom } from '../core/SeededRandom';
 
 export const WIDTH = 5.6;
-export const HEIGHT = 4.4;
+export const HEIGHT = 7.65;
 export const PLAY_HALF_WIDTH = 2.55;
 export const POCKET_COUNT = 5;
 export const POCKET_WIDTH = (2 * PLAY_HALF_WIDTH) / POCKET_COUNT;
 export const WINNING_POCKET = 3;
 export const DIVIDER_TOP = 0.78;
 export const FLOOR_TOP = 0.12;
-export const LAUNCH_HEIGHT = 3.94;
-export const LAUNCH_RANGE = 2.12;
+export const LAUNCH_HEIGHT = 7.32;
+export const LAUNCH_RANGE = 1.56;
 export const BALL_RADIUS = 0.125;
 export const PIN_RADIUS = 0.075;
 export const STEP_SECONDS = 1 / 120;
-const TIMEOUT_STEPS = 8 * 120;
+export const TIMEOUT_STEPS = 18 * 120;
+
+const JP_INFEED = [
+  { x: -0.32, y: 6.56, halfWidth: 2.08, angle: -0.15 },
+  { x: 1.10, y: 5.42, halfWidth: 1.45, angle: 0.16 },
+] as const;
+const starReturnRamp = { x: -1.25, y: 4.39, halfWidth: 1.23, angle: -0.13 };
+
+export function jackpotInfeed(variant: JpId) {
+  return variant === 'star' ? [...JP_INFEED, starReturnRamp] : JP_INFEED;
+}
 
 const pegRows = [
   { y: 3.1, xs: [-1.84, -1.11, -0.38, 0.36, 1.1, 1.85] },
@@ -74,6 +84,11 @@ export class JpcPhysics {
       this.addBox(side * (PLAY_HALF_WIDTH + 0.06), HEIGHT / 2, 0.06, HEIGHT / 2);
     }
     this.addBox(0, FLOOR_TOP / 2, PLAY_HALF_WIDTH + 0.06, FLOOR_TOP / 2);
+    for (const { x, y, halfWidth, angle } of jackpotInfeed(variant)) {
+      this.world.createCollider(RAPIER.ColliderDesc.cuboid(halfWidth, 0.055, 0.27)
+        .setTranslation(x, y, 0).setRotation({ x: 0, y: 0, z: Math.sin(angle / 2), w: Math.cos(angle / 2) })
+        .setFriction(0.35).setRestitution(0.09));
+    }
     for (const { y, xs } of JP_BOARD_LAYOUT[variant].pins) {
       for (const x of xs) this.addPin(x, y, PIN_RADIUS);
     }

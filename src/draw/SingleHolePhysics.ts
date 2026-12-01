@@ -5,8 +5,8 @@ import { SeededRandom } from '../core/SeededRandom';
 export const DRAW_LAYOUT = {
   stepSeconds: 1 / 120,
   segments: 64,
-  ballRadius: 0.13,
-  innerRadius: 0.43,
+  ballRadius: 0.20,
+  innerRadius: 0.49,
   outerRadius: 2.14,
   innerY: 0.52,
   outerY: 0.94,

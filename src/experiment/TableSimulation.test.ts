@@ -23,11 +23,13 @@ describe('push table physics', () => {
       sim.running = true;
       stepFor(sim, phase);
       sim.enqueue(ball.spawnBatchSize, 'sphere');
-      sim.step(dt);
+      // The feed waits through a closed or retracting stroke.
+      for (let step = 0; sim.queued && step < EXPERIMENT_CONFIG.table.cycleSeconds / dt; step += 1) sim.step(dt);
+      expect(sim.pieces.size).toBe(ball.spawnBatchSize);
       for (const { body } of sim.pieces.values()) {
         expect(body.translation().y).toBeGreaterThan(pusherTopY(0) + ball.radius + 0.25);
       }
-      stepFor(sim, 0.5);
+      stepFor(sim, 0.33);
       expect(sim.pieces.size).toBe(ball.spawnBatchSize);
       const center = sim.pushers[0]!.translation().z;
       for (const { body } of sim.pieces.values()) {
@@ -78,10 +80,30 @@ describe('push table physics', () => {
       expect(sim.pieces.size).toBe(0);
       sim.setTuning('activeLimit', 1);
       stepFor(sim, 0.5);
+      expect(sim.queued).toBe(1);
+      sim.running = true;
+      stepFor(sim, 1.3);
       expect(sim.queued).toBe(0);
       const ballOnTable = sim.pieces.values().next().value!;
       expect(ballOnTable.miniGame).toBe('gate');
       expect(ballOnTable.body.translation().y).toBeCloseTo(pusherTopY(0) + ball.radius, 2);
+    } finally {
+      sim.dispose();
+    }
+  });
+
+  it.each([600, 1000] as const)('starts the %d crowd test with that many distinct live colliders', (count) => {
+    const sim = new TableSimulation({ ...DEFAULT_TUNING, activeLimit: count }, 'sphere', false);
+    try {
+      sim.loadCrowdStress(count);
+      expect(sim.pieces.size).toBe(count);
+      expect(sim.peakActive).toBe(count);
+      expect(sim.queued).toBe(0);
+      expect(new Set([...sim.pieces.values()].map(({ body }) => body.handle)).size).toBe(count);
+      sim.running = true;
+      stepFor(sim, 3);
+      expect(sim.pieces.size).toBeGreaterThanOrEqual(count * 0.95);
+      expect(sim.recovered).toBe(0);
     } finally {
       sim.dispose();
     }

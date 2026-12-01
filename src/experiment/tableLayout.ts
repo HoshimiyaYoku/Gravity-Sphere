@@ -24,9 +24,9 @@ const pusherWidth = table.width - 0.08;
 export const PUSHER_BOX: TableBox = { size: [pusherWidth, pusherWidth / 10, pusherWidth / 2], center: [0, 0, 0] };
 
 export function pusherStroke(stageIndex: number): { restZ: number; reachZ: number } {
-  const { rearZ, frontZ, stroke } = STAGES[stageIndex]!;
-  const reachZ = (rearZ + frontZ) / 2 - PUSHER_BOX.size[2] / 2;
-  return { restZ: reachZ - stroke, reachZ };
+  const { rearZ, frontZ } = STAGES[stageIndex]!;
+  const halfDepth = PUSHER_BOX.size[2] / 2;
+  return { restZ: rearZ - halfDepth - pusherClearance, reachZ: (rearZ + frontZ) / 2 - halfDepth };
 }
 
 export function pusherTopY(stageIndex: number): number {

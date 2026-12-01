@@ -48,6 +48,7 @@ async function boot(): Promise<void> {
   };
 
   const appendEvent = (event: ExperimentEvent): void => {
+    if (stressMode) return;
     const time = `${event.simulationSeconds.toFixed(2)}s`;
     if (event.type === 'settled') {
       const outlet = { front: '正面出球', left: '左侧漏球', right: '右侧漏球' }[event.outlet];
@@ -87,9 +88,11 @@ async function boot(): Promise<void> {
     drive.textContent = snapshot.drive ? '停止推块' : '启动推块';
     drive.setAttribute('aria-pressed', String(snapshot.drive));
     pause.textContent = snapshot.paused ? '继续实验' : '暂停实验';
-    const stress = snapshot.stressTotal ? `千颗测试 ${snapshot.stressFed}/${snapshot.stressTotal} 已投放` : '';
+    const stress = snapshot.crowdStress ? `同屏档 ${snapshot.stressTotal} · 当前 ${snapshot.active} · 峰值 ${snapshot.peak}`
+      : snapshot.stressTotal ? `累计测试 ${snapshot.stressFed}/${snapshot.stressTotal} 已投放` : '';
     const queued = snapshot.queued - snapshot.jackpotQueued;
-    feed.textContent = [stress, queued ? `待投放 ${queued}` : '', snapshot.jackpotQueued ? `JP 待落奖球 ${snapshot.jackpotQueued}` : ''].filter(Boolean).join(' · ');
+    const waiting = queued ? `待投放 ${queued}${!snapshot.drive && !snapshot.stressTotal ? ' · 启动推块后投放' : ''}` : '';
+    feed.textContent = [stress, waiting, snapshot.jackpotQueued ? `JP 待落奖球 ${snapshot.jackpotQueued}` : ''].filter(Boolean).join(' · ');
     feed.hidden = !feed.textContent;
     qualify.disabled = snapshot.qualification !== 'idle' || snapshot.stressTotal > 0 || pendingJpc || !jpc.idle;
     qualificationState.textContent = snapshot.stressTotal ? '重置推台后可投放 JPC 测试资格球。'
@@ -97,7 +100,7 @@ async function boot(): Promise<void> {
       : snapshot.qualification === 'on-table' ? '金色资格球在末段。启动推块，让球群把它挤出正面。'
       : qualificationReport || '金色资格球被挤出正面出口后，开启 JPC。';
     const lineNote = snapshot.debugLimited ? ' · 超过 240 件时隐藏调试线' : '';
-    stats.textContent = `左侧 ${snapshot.left} · 右侧 ${snapshot.right} · 峰值 ${snapshot.peak} · 越界 ${snapshot.recovered} · 物理追帧丢弃 ${snapshot.droppedSeconds.toFixed(1)} s${lineNote}`;
+    stats.textContent = `左侧 ${snapshot.left} · 右侧 ${snapshot.right} · 峰值 ${snapshot.peak} · 越界 ${snapshot.recovered} · 物理步 ${snapshot.physicsStepMilliseconds.toFixed(1)} ms · 追帧丢弃 ${snapshot.droppedSeconds.toFixed(1)} s${lineNote}`;
   };
 
   const experiment = new PushTableExperiment(element<HTMLCanvasElement>('scene'), {
@@ -172,15 +175,25 @@ async function boot(): Promise<void> {
     setLogNote('已用相同种子重建实验。');
     experiment.reset();
   });
-  element('stress-test').addEventListener('click', () => {
+  const beginStress = (): void => {
     stressMode = true;
     miniCharge = 0;
     pendingJpc = false;
     chargeMeter.value = 0;
     jpc.reset();
+  };
+  element('stress-test').addEventListener('click', () => {
+    beginStress();
     setLogNote('已预装开局球群，继续分段投放至千颗。');
     experiment.startStress();
   });
+  for (const count of [600, 1000] as const) {
+    element(`crowd-${count}`).addEventListener('click', () => {
+      beginStress();
+      setLogNote(`同时建立 ${count} 颗实体球，观察实际同屏量和物理步耗时。`);
+      experiment.startCrowdStress(count);
+    });
+  }
   qualify.addEventListener('click', () => { qualificationReport = ''; experiment.requestQualification(); });
   window.addEventListener('pagehide', (event) => {
     if (event.persisted) return;
