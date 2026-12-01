@@ -1,13 +1,13 @@
 import { expect, it } from 'vitest';
-import { CHANCE_DIALS, passesAtCrossing } from './GateChallenge';
+import { CHANCE_DIALS, passesAtWheelAngle } from './GateChallenge';
 import { earnsCharge } from './miniGameDraw';
 
-it.each(['gate', 'admission'] as const)('settles %s from the sector the ball physically crosses', mode => {
+it.each(['gate', 'admission'] as const)('settles %s from the sector under the stopped pointer', mode => {
   const sectors = CHANCE_DIALS[mode];
   for (const [index, option] of sectors.entries()) {
     for (const offset of [-0.49, 0, 0.49]) {
       const angle = (index + offset) * 2 * Math.PI / sectors.length;
-      expect(passesAtCrossing(mode, { x: Math.cos(angle), z: Math.sin(angle) })).toBe(option.pass);
+      expect(passesAtWheelAngle(mode, angle)).toBe(option.pass);
     }
   }
 });

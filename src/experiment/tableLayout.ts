@@ -151,9 +151,9 @@ export const TABLE_BOXES: ReadonlyArray<{ box: TableBox; material: TableMaterial
       side * (halfWidth + railThickness / 2)),
     material: 'rail' as const,
   })),
-  { box: boxAcrossZ(table.width, -0.99, -0.87, table.lower.frontZ, table.lower.frontZ + 1.12), material: 'chute' },
+  { box: boxAcrossZ(table.width, -1.22, -1.10, table.lower.frontZ, table.lower.frontZ + 1.35), material: 'chute' },
   ...[-1, 1].map((side) => ({
-    box: boxAcrossZ(1.06, -0.99, -0.87, table.sideOpening.rearZ, table.sideOpening.frontZ, side * (halfWidth + 0.53)),
+    box: boxAcrossZ(1.23, -1.22, -1.10, table.sideOpening.rearZ - 0.13, table.sideOpening.frontZ + 0.13, side * (halfWidth + 0.53)),
     material: 'chute' as const,
   })),
 ];
@@ -162,10 +162,10 @@ export const TABLE_BOXES: ReadonlyArray<{ box: TableBox; material: TableMaterial
 const sideSensorWidth = 1.05;
 const sideSensorX = halfWidth + EXPERIMENT_CONFIG.ball.radius + 0.01 + sideSensorWidth / 2;
 export const OUTLETS: ReadonlyArray<{ outlet: Outlet; box: TableBox }> = [
-  { outlet: 'front', box: boxAcrossZ(table.width + 0.2, -0.81, -0.19, table.lower.frontZ, table.lower.frontZ + 1.6) },
+  { outlet: 'front', box: boxAcrossZ(table.width + 0.2, -1.09, -0.54, table.lower.frontZ, table.lower.frontZ + 1.85) },
   ...([-1, 1] as const).map((side): { outlet: Outlet; box: TableBox } => ({
     outlet: side < 0 ? 'left' : 'right',
-    box: boxAcrossZ(sideSensorWidth, -0.85, 0.33, table.sideOpening.rearZ, table.sideOpening.frontZ, side * sideSensorX),
+    box: boxAcrossZ(sideSensorWidth, -1.09, -0.49, table.sideOpening.rearZ - 0.13, table.sideOpening.frontZ + 0.13, side * sideSensorX),
   })),
 ];
 

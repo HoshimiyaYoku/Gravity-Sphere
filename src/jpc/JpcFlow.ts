@@ -1,8 +1,8 @@
 import { type BallTowerReward } from '../config/ballTower';
 import { FixedStepRunner } from '../core/FixedStepRunner';
-import { passesAtCrossing, type ChanceMode } from '../draw/GateChallenge';
-import { WHEEL_POCKETS, jpTypeAtCrossing, type JpType, type JpId } from '../draw/JpTypeDraw';
-import { MINI_DRAW_OPTIONS, miniDrawIndexAtCrossing, type MiniDrawOption } from '../draw/miniGameDraw';
+import { passesAtWheelAngle, type ChanceMode } from '../draw/GateChallenge';
+import { WHEEL_POCKETS, jpTypeAtWheelAngle, type JpType, type JpId } from '../draw/JpTypeDraw';
+import { MINI_DRAW_OPTIONS, miniDrawIndexAtWheelAngle, type MiniDrawOption } from '../draw/miniGameDraw';
 import { DRAW_LAYOUT, DRAW_RAIL, SingleHolePhysics } from '../draw/SingleHolePhysics';
 import type { SingleHoleView } from '../draw/SingleHoleView';
 import { JACKPOT_WHEEL, JackpotWheelPhysics } from './JackpotWheelPhysics';
@@ -11,7 +11,7 @@ import type { JackpotWheelView } from './JackpotWheelView';
 const RETRY_AFTER_SECONDS = 38;
 const MAX_RAIL_SECONDS = 4.5;
 const DISPLAY_WHEEL_SPEED = 2; // radians per second
-const STOP_TOLERANCE = 0.002;
+const FULL_TURN = 2 * Math.PI;
 
 interface Callbacks {
   onGateResult: (passed: boolean) => void;
@@ -51,8 +51,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
   let nextDraw: Mode | undefined;
   let result: { passed?: boolean; mini?: MiniDrawOption; jp?: JpType } | undefined;
   let revealElapsed = 0;
-  let wheelAngle = 0;
-  let stopAngle: number | undefined;
+  let wheelStartAngle = 0;
 
   function updateControls(): void {
     close.hidden = phase !== 'complete' || nextDraw !== undefined;
@@ -94,8 +93,6 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     nearMouth = false;
     result = undefined;
     revealElapsed = 0;
-    wheelAngle = 0;
-    stopAngle = undefined;
     retry.hidden = true;
     cabinet.setWheelAngle(0);
     cabinet.setPresentation('drawing', !reducedMotion.matches);
@@ -103,13 +100,10 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     status.textContent = '上轨发球 · 抽选球沿钢轨进入环形轨道。';
     cabinet.setDisplay(drawTitle(), '上轨发球');
     try {
-      physics = new SingleHolePhysics(crypto.getRandomValues(new Uint32Array(1))[0]!);
+      const seeds = crypto.getRandomValues(new Uint32Array(2));
+      physics = new SingleHolePhysics(seeds[0]!);
+      wheelStartAngle = seeds[1]! / 0x100000000 * FULL_TURN;
       cabinet.updateBall(physics);
-      if (!reducedMotion.matches) {
-        const { x, z } = physics.ballPosition;
-        wheelAngle = Math.atan2(z, x);
-        cabinet.setWheelAngle(wheelAngle);
-      }
       phase = 'rolling';
     } catch (error) {
       console.error(error);
@@ -153,38 +147,25 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     updateControls();
   }
 
-  function capture(point: Readonly<{ x: number; z: number }>): void {
+  function capture(angle: number): void {
     retry.hidden = true;
     if (mode === 'mini') {
-      const index = miniDrawIndexAtCrossing(point);
+      const index = miniDrawIndexAtWheelAngle(angle);
       result = { mini: MINI_DRAW_OPTIONS[index]! };
     } else if (mode === 'gate' || mode === 'admission') {
-      result = { passed: passesAtCrossing(mode, point) };
+      result = { passed: passesAtWheelAngle(mode, angle) };
     } else {
-      const jp = jpTypeAtCrossing(point.x);
+      const jp = jpTypeAtWheelAngle(angle);
       result = { jp };
     }
-    stopAngle = Math.atan2(point.z, point.x);
+    cabinet.setWheelAngle(angle);
     phase = 'revealing';
-    status.textContent = '已锁定落点 · 看球沿双钢轨落下。';
+    status.textContent = '轮盘已停止 · 看球沿双钢轨落下。';
     cabinet.setDisplay(drawTitle(), '双轨接球');
   }
 
-  function updateWheel(target: number, seconds: number, settling: boolean): boolean {
-    // The ball's bearing can change rapidly as its orbit shrinks into the hole.
-    const difference = target - wheelAngle;
-    const delta = Math.atan2(Math.sin(difference), Math.cos(difference));
-    const dt = Math.min(seconds, 1 / 30);
-    const limit = DISPLAY_WHEEL_SPEED * dt;
-    if (reducedMotion.matches || Math.abs(delta) <= Math.min(STOP_TOLERANCE, limit)) {
-      wheelAngle = target;
-      cabinet.setWheelAngle(wheelAngle);
-      return true;
-    }
-    const step = settling ? delta * -Math.expm1(-9 * dt) : delta;
-    wheelAngle += Math.max(-limit, Math.min(limit, step));
-    cabinet.setWheelAngle(wheelAngle);
-    return false;
+  function spinningAngle(): number {
+    return (wheelStartAngle + DISPLAY_WHEEL_SPEED * simulatedSeconds) % FULL_TURN;
   }
 
   function holdResult(): void {
@@ -215,17 +196,14 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     stepRunner.advance(seconds, (dt) => {
       if (phase === 'rolling') {
         simulatedSeconds += dt;
-        if (draw.step()) capture(draw.collectionPoint!);
+        if (draw.step()) capture(spinningAngle());
       } else if (phase === 'revealing') {
         revealElapsed += dt;
         draw.step();
       }
     });
     cabinet.updateBall(physics);
-    if (phase === 'rolling' && !reducedMotion.matches) {
-      const { x, z } = draw.ballPosition;
-      updateWheel(Math.atan2(z, x), seconds, false);
-    }
+    if (phase === 'rolling' && !reducedMotion.matches) cabinet.setWheelAngle(spinningAngle());
     if (phase === 'rolling' && entering && draw.ballPosition.y < DRAW_LAYOUT.wallTopY) {
       entering = false;
       status.textContent = drawTitle() + ' · 外圈绕行';
@@ -244,8 +222,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
       status.textContent = '球尚未穿孔，可以继续等待或复位。';
     }
     if (phase === 'revealing') {
-      const stopped = updateWheel(stopAngle!, seconds, true);
-      if (stopped && (draw.ballPosition.z >= DRAW_RAIL.endZ || revealElapsed >= MAX_RAIL_SECONDS)) finishReveal();
+      if (draw.ballPosition.z >= DRAW_RAIL.endZ || revealElapsed >= MAX_RAIL_SECONDS) finishReveal();
     }
   }
 

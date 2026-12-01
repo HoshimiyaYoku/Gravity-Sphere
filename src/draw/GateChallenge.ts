@@ -1,4 +1,4 @@
-import { indexAtCrossing } from './miniGameDraw';
+import { indexAtWheelAngle } from './miniGameDraw';
 
 const gateWin = { label: '开闸', color: 0x70c5a6, pass: true };
 const gateMiss = { label: '6 球', color: 0x8496a2, pass: false };
@@ -12,7 +12,7 @@ export const CHANCE_DIALS = {
 
 export type ChanceMode = keyof typeof CHANCE_DIALS;
 
-export function passesAtCrossing(mode: ChanceMode, point: { x: number; z: number }): boolean {
+export function passesAtWheelAngle(mode: ChanceMode, angle: number): boolean {
   const sectors = CHANCE_DIALS[mode];
-  return sectors[indexAtCrossing(point, sectors.length)]!.pass;
+  return sectors[indexAtWheelAngle(angle, sectors.length)]!.pass;
 }

@@ -2,7 +2,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import { DEFAULT_TUNING, EXPERIMENT_CONFIG } from '../config/experiment';
-import { passesAtCrossing } from '../draw/GateChallenge';
+import { passesAtWheelAngle } from '../draw/GateChallenge';
 import { PIECE_SHAPES, QUALIFICATION_RADIUS } from './pieces';
 import { TableSimulation, type ExperimentEvent } from './TableSimulation';
 import { BALL_TOWER, pusherStroke, upperRailGeometry } from './tableLayout';
@@ -385,7 +385,7 @@ describe('push table physics', () => {
       expect(exits.filter((event) => event.type !== 'tower-settled' && event.miniGame === 'gate')).toEqual([
         expect.objectContaining({ type: 'settled', outlet: 'front' }),
       ]);
-      expect(passesAtCrossing('gate', { x: 1, z: 0 })).toBe(true);
+      expect(passesAtWheelAngle('gate', 0)).toBe(true);
       expect(sim.requestQualification()).toBe(true);
       expect(sim.requestQualification()).toBe(false);
       stepFor(sim, 1);

@@ -37,12 +37,12 @@ export const MINI_DRAW_OPTIONS = [
 export const MINI_SECTOR_ANGLE = 2 * Math.PI / MINI_DRAW_OPTIONS.length;
 export type MiniDrawOption = (typeof MINI_DRAW_OPTIONS)[number];
 
-/** Measure the physical crossing bearing in the bowl's local coordinates. */
-export function indexAtCrossing({ x, z }: Readonly<{ x: number; z: number }>, sectors: number): number {
-  const index = Math.floor(Math.atan2(z, x) * sectors / (2 * Math.PI) + 0.5);
-  return (index + sectors) % sectors;
+/** The pointer sits above the center of sector zero at a wheel angle of zero. */
+export function indexAtWheelAngle(angle: number, sectors: number): number {
+  const index = Math.floor(angle * sectors / (2 * Math.PI) + 0.5);
+  return ((index % sectors) + sectors) % sectors;
 }
 
-export function miniDrawIndexAtCrossing(point: Readonly<{ x: number; z: number }>): number {
-  return indexAtCrossing(point, MINI_DRAW_OPTIONS.length);
+export function miniDrawIndexAtWheelAngle(angle: number): number {
+  return indexAtWheelAngle(angle, MINI_DRAW_OPTIONS.length);
 }
