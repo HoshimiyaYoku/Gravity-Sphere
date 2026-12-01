@@ -77,21 +77,16 @@
         </label>
         <p id="feed-status" class="debug-note" hidden></p>
 
-        <section class="jpc-entry gate-challenge" aria-label="闸门挑战">
-          <p id="gate-status" class="debug-note" role="status">把蓝色闸门球从正面推出，开启挑战。</p>
-          <div id="gate-track" class="gate-track" aria-hidden="true" hidden><span></span><i></i></div>
-          <button id="gate-action" class="button" type="button" hidden>开始闸门挑战</button>
-        </section>
-
+        <p id="pending-status" class="pending-status" role="status">待处理　暂无</p>
         <section id="jpc-controls" class="jpc-entry" aria-label="机台抽选">
           <label class="charge-meter" for="mini-charge">小游戏轮盘蓄能 <span id="mini-charge-count" aria-hidden="true">0 / 8</span></label>
           <progress id="mini-charge" class="charge-meter__semantic" max="8" value="0"></progress>
           <div id="mini-charge-slots" class="charge-slots" aria-hidden="true"></div>
-          <p id="mini-charge-hint" class="debug-note">正面落一颗普通球点亮一格。抽中的小游戏球从上方入台。</p>
+          <p id="mini-charge-hint" class="debug-note">正面普通球按概率蓄能。</p>
           <p id="jpc-status" class="debug-note" role="status"></p>
           <div class="controls jpc-actions">
             <button id="jp-draw-retry" class="button" type="button" hidden>复位抽选球</button>
-            <button id="jpc-close" class="button" type="button" hidden>结束本次 JPC</button>
+            <button id="jpc-close" class="button" type="button" hidden>收起结果</button>
           </div>
         </section>
 
@@ -122,11 +117,7 @@
             <input id="debug-lines" type="checkbox" />
             <i aria-hidden="true"></i>
           </label>
-          <label class="switch-row">
-            <span><strong>固定球塔</strong></span>
-            <input id="ball-tower" type="checkbox" />
-            <i aria-hidden="true"></i>
-          </label>
+          <button id="ball-tower" class="button stress-button" type="button">触发底层球塔</button>
           <button id="stress-test" class="button stress-button" type="button">累计投放 1000 压测</button>
           <div class="controls">
             <button id="crowd-600" class="button" type="button">同屏 600 球</button>

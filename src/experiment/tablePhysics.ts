@@ -3,7 +3,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { DEFAULT_TUNING, EXPERIMENT_CONFIG } from '../config/experiment';
 import { smoothPingPong } from '../core/motion';
 import { PIECES, type PieceShape } from './pieces';
-import { BALL_TOWER, OUTLETS, PUSHER_BOX, STAGES, TABLE_BOXES, UPPER_FEED, createLowerDeckMeshData, pusherStroke, pusherTopY, upperRailGeometry, type Outlet, type TableBox, type UpperFeed } from './tableLayout';
+import { BALL_TOWER, OUTLETS, PUSHER_BOX, SIDE_GUIDES, STAGES, TABLE_BOXES, UPPER_FEED, createLowerDeckMeshData, pusherStroke, pusherTopY, upperRailGeometry, type Outlet, type TableBox, type UpperFeed } from './tableLayout';
 
 const { table } = EXPERIMENT_CONFIG;
 const ordinaryPieces = 0x0001;
@@ -35,12 +35,21 @@ export function createUpperFeedRails(world: RAPIER.World, channel: UpperFeed): v
   }
 }
 
-export function createBallTowerCollider(world: RAPIER.World, friction: number): RAPIER.Collider {
-  return world.createCollider(boxCollider(BALL_TOWER).setFriction(friction));
+export function createBallTower(world: RAPIER.World, friction: number): RAPIER.RigidBody {
+  const [x, y, z] = BALL_TOWER.center;
+  const body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(x, y - BALL_TOWER.size[1], z));
+  const [width, height, depth] = BALL_TOWER.size;
+  world.createCollider(RAPIER.ColliderDesc.cuboid(width / 2, height / 2, depth / 2)
+    .setMass(0.20).setFriction(friction).setRestitution(0), body);
+  return body;
 }
 
 export function createTableBodies(world: RAPIER.World, friction: number) {
   const surfaces = TABLE_BOXES.map(({ box }) => world.createCollider(boxCollider(box).setFriction(friction)));
+  for (const { box, yaw } of SIDE_GUIDES) {
+    world.createCollider(boxCollider(box).setRotation(yawRotation(yaw)).setFriction(0.08)
+      .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min));
+  }
   const { vertices, indices } = createLowerDeckMeshData();
   surfaces.push(world.createCollider(RAPIER.ColliderDesc.trimesh(vertices, indices, RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES)
     .setFriction(friction)));
@@ -81,7 +90,7 @@ export function positionPusher(pusher: RAPIER.RigidBody, stageIndex: number, sec
 }
 
 export function applyRollingDrag(body: RAPIER.RigidBody, drag: number, shape?: PieceShape): void {
-  if (shape === 'qualification') drag *= 0.95;
+  if (shape === 'qualification') drag *= 0.90;
   body.setLinearDamping(0.18 + drag * 0.17);
   body.setAngularDamping(drag);
 }

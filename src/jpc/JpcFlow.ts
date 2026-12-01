@@ -1,4 +1,5 @@
 import { FixedStepRunner } from '../core/FixedStepRunner';
+import { passesAtCrossing, type ChanceMode } from '../draw/GateChallenge';
 import { WHEEL_POCKETS, jpTypeAtCrossing, type JpType, type JpId } from '../draw/JpTypeDraw';
 import { MINI_DRAW_OPTIONS, miniDrawIndexAtCrossing, type MiniDrawOption } from '../draw/miniGameDraw';
 import { DRAW_LAYOUT, DRAW_RAIL, SingleHolePhysics } from '../draw/SingleHolePhysics';
@@ -10,13 +11,14 @@ const RETRY_AFTER_SECONDS = 38;
 const MAX_RAIL_SECONDS = 4.5;
 
 interface Callbacks {
+  onGateResult: (passed: boolean) => void;
   onTypeLocked: (label: string) => void;
   onMiniResult: (result: MiniDrawOption) => void;
   onPrize: (payout: number) => void;
   onReport: (message: string, settled: boolean) => void;
 }
 
-type Mode = 'mini' | 'jp';
+type Mode = 'mini' | ChanceMode | 'jp';
 type Phase = 'idle' | 'rolling' | 'revealing' | 'challenge' | 'complete' | 'error';
 
 export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, boards: Record<JpId, JackpotWheelView>, callbacks: Callbacks) {
@@ -42,15 +44,16 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
   let simulatedSeconds = 0;
   let entering = false;
   let nearMouth = false;
-  let result: { mini?: MiniDrawOption; jp?: JpType } | undefined;
+  let nextDraw: Mode | undefined;
+  let result: { passed?: boolean; mini?: MiniDrawOption; jp?: JpType } | undefined;
   let revealElapsed = 0;
 
   function updateControls(): void {
-    close.hidden = mode !== 'jp' || phase === 'idle';
+    close.hidden = phase !== 'complete' || nextDraw !== undefined;
   }
 
   function drawTitle(): string {
-    return mode === 'mini' ? '小游戏轮盘' : 'JP 类型抽选';
+    return { mini: '小游戏轮盘', gate: '闸门抽选', admission: 'JPC 晋级抽选', jp: 'JP 类型抽选' }[mode];
   }
 
   function disposePhysics(): void {
@@ -68,10 +71,11 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     activeJp = undefined;
     boardRunner.reset();
     phase = 'idle';
+    nextDraw = undefined;
     retry.hidden = true;
     status.textContent = '';
     cabinet.setPresentation('idle');
-    cabinet.setDisplay('小游戏轮盘', '等待正面出球');
+    cabinet.setDisplay('小游戏轮盘', '等待正面落球');
     cabinet.setDial('idle');
     cabinet.setWheel(0);
     updateControls();
@@ -105,15 +109,30 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
 
   function finishReveal(): void {
     if (!result) return;
-    const { mini, jp } = result;
+    const { mini, jp, passed } = result;
     disposePhysics();
     if (mini) {
       cabinet.setPresentation('idle');
       cabinet.setDisplay(drawTitle(), mini.label);
-      const detail = { mini: '从上方投放口入台', balls: '普通球分批回台', charge: '已计入下一次抽选' }[mini.kind];
+      const detail = { mini: '从上方投放口入台', balls: '普通球分批回台', tower: '底层推块将收回升塔' }[mini.kind];
       status.textContent = `抽到 ${mini.label} · ${detail}。`;
-      phase = 'idle';
+      holdResult();
       callbacks.onMiniResult(mini);
+    } else if (passed !== undefined) {
+      const label = mode === 'gate' ? (passed ? '开闸 · 金色资格球' : '获得 6 球')
+        : (passed ? '晋级 · 即将抽 JP 类型' : '获得 12 球');
+      cabinet.setDisplay(drawTitle(), label);
+      cabinet.setPresentation('idle');
+      status.textContent = drawTitle() + ' · ' + label;
+      if (mode === 'gate') callbacks.onGateResult(passed);
+      else if (passed) {
+        nextDraw = 'jp';
+        callbacks.onReport('晋级通过，等待类型抽选。', false);
+      } else {
+        callbacks.onPrize(12);
+        callbacks.onReport('晋级未通过，获得 12 球。', true);
+      }
+      holdResult();
     } else if (jp) {
       callbacks.onTypeLocked(jp.label);
       beginChallenge(jp);
@@ -126,6 +145,8 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     if (mode === 'mini') {
       const index = miniDrawIndexAtCrossing(point);
       result = { mini: MINI_DRAW_OPTIONS[index]! };
+    } else if (mode === 'gate' || mode === 'admission') {
+      result = { passed: passesAtCrossing(mode, point) };
     } else {
       const jp = jpTypeAtCrossing(point.x);
       result = { jp };
@@ -140,7 +161,25 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     cabinet.setWheel(-Math.atan2(z, x) * 180 / Math.PI);
   }
 
+  function holdResult(): void {
+    phase = 'complete';
+    revealElapsed = 0;
+  }
+
   function tick(seconds: number): void {
+    if (phase === 'complete') {
+      revealElapsed += Math.min(seconds, 0.1);
+      if (revealElapsed >= 3) {
+        phase = 'idle';
+        if (nextDraw) {
+          mode = nextDraw;
+          nextDraw = undefined;
+          start();
+        }
+        updateControls();
+      }
+      return;
+    }
     if (phase === 'challenge') {
       tickChallenge(seconds);
       return;
@@ -160,14 +199,14 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     if (phase === 'rolling' && !reducedMotion.matches) trackWheel(draw.ballPosition);
     if (phase === 'rolling' && entering && draw.ballPosition.y < DRAW_LAYOUT.wallTopY) {
       entering = false;
-      status.textContent = '外圈绕行 · 等实体球接近孔口。';
+      status.textContent = drawTitle() + ' · 外圈绕行';
       cabinet.setDisplay(drawTitle(), '外圈绕行');
     }
     if (phase === 'rolling' && !nearMouth) {
       const { x, z } = draw.ballPosition;
       if (Math.hypot(x, z) <= DRAW_LAYOUT.innerTrackRadius) {
         nearMouth = true;
-        status.textContent = '贴孔绕行 · 等实体球完全入孔。';
+        status.textContent = drawTitle() + ' · 贴孔绕行';
         cabinet.setDisplay(drawTitle(), '贴孔绕行');
       }
     }
@@ -230,7 +269,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
   }
 
   function settleChallenge(jp: JpType, slot: number): void {
-    phase = 'complete';
+    holdResult();
     retry.hidden = true;
     board?.dispose();
     board = undefined;
@@ -241,22 +280,26 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     status.textContent = message;
     cabinet.setPresentation('prize', !reducedMotion.matches);
     cabinet.setDisplay(jp.label, prize === 'JP' ? `JACKPOT　${payout} 球` : `获得 ${payout} 球`);
+    updateControls();
     callbacks.onPrize(payout);
     callbacks.onReport(message, true);
   }
 
   retry.addEventListener('click', () => {
     if (retry.hidden) return;
-    if (activeJp) beginChallenge(activeJp);
+    if (mode === 'jp' && activeJp) beginChallenge(activeJp);
     else start();
   });
   close.addEventListener('click', reset);
 
   return {
     get idle() { return phase === 'idle'; },
+    get pendingType() { return nextDraw === 'jp'; },
     get drawingMini() { return mode === 'mini' && phase !== 'idle'; },
     open(next: Mode): void {
       if (phase !== 'idle') return;
+      if (activeJp) boards[activeJp.id].update();
+      activeJp = undefined;
       mode = next;
       start();
     },

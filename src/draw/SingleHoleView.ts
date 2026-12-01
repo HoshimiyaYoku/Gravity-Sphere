@@ -1,14 +1,14 @@
 import * as THREE from 'three';
 
-import { GATE_WINDOW } from './GateChallenge';
+import { CHANCE_DIALS, type ChanceMode } from './GateChallenge';
 import { JP_TYPES } from './JpTypeDraw';
-import { MINI_DRAW_CHARGE, MINI_DRAW_OPTIONS, MINI_SECTOR_ANGLE } from './miniGameDraw';
+import { MINI_DRAW_CHARGE, MINI_DRAW_OPTIONS } from './miniGameDraw';
 import { createBowlMeshData, createDrawGuideMeshData, DRAW_FEED_RAIL, DRAW_LAYOUT, DRAW_RAIL, drawFeedRailPose, drawRailPose, type SingleHolePhysics } from './SingleHolePhysics';
 
 const screenWidth = 4.18;
 const screenHeight = screenWidth * 9 / 16;
 const dialX = 1.18;
-const dialRadius = 0.87;
+const dialRadius = 0.73;
 
 function dialTexture(options: ReadonlyArray<{ label: string; color: number }>): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -87,6 +87,8 @@ export class SingleHoleView {
   private readonly feedRails = new THREE.Group();
   private readonly ball: THREE.Mesh<THREE.SphereGeometry, THREE.MeshStandardMaterial>;
   private readonly miniDial = dialTexture(MINI_DRAW_OPTIONS);
+  private readonly gateDial = dialTexture(CHANCE_DIALS.gate);
+  private readonly admissionDial = dialTexture(CHANCE_DIALS.admission);
   private readonly jpDial = dialTexture(JP_TYPES.map(({ label }, index) => ({ label, color: index === 0 ? 0xd69351 : 0x66b6c8 })));
   private readonly wheel: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   private readonly pointer: THREE.Mesh;
@@ -102,7 +104,7 @@ export class SingleHoleView {
   private animated = false;
   private charge = 0;
   private cooldown = 0;
-  private gateProgress: number | undefined;
+  private pending = '';
   private title = '小游戏轮盘';
   private status = '等待正面出球';
 
@@ -159,13 +161,20 @@ export class SingleHoleView {
     backing.position.z = -0.13;
     this.group.add(openingTrim, outerTrim, base, guide);
     this.displayGroup.add(backing);
-    for (const [index, { color }] of MINI_DRAW_OPTIONS.entries()) {
-      const start = -(index + 0.5) * MINI_SECTOR_ANGLE + 0.03;
-      const mark = new THREE.Mesh(new THREE.RingGeometry(innerRadius + 0.024, innerRadius + 0.078, 12, 1, start, MINI_SECTOR_ANGLE - 0.06),
-        new THREE.MeshBasicMaterial({ color, toneMapped: false }));
-      mark.rotation.x = -Math.PI / 2;
-      mark.position.y = innerY + 0.02;
-      this.sectors.add(mark);
+    const dials = { mini: MINI_DRAW_OPTIONS, ...CHANCE_DIALS, jp: [{ color: 0xd69351 }, { color: 0x66b6c8 }] };
+    for (const [mode, options] of Object.entries(dials)) {
+      const marks = new THREE.Group();
+      marks.name = mode;
+      const arc = 2 * Math.PI / options.length;
+      for (const [index, { color }] of options.entries()) {
+        const start = -(index + 0.5) * arc + 0.03;
+        const mark = new THREE.Mesh(new THREE.RingGeometry(innerRadius + 0.024, innerRadius + 0.078, 12, 1, start, arc - 0.06),
+          new THREE.MeshBasicMaterial({ color, toneMapped: false }));
+        mark.rotation.x = -Math.PI / 2;
+        mark.position.y = innerY + 0.02;
+        marks.add(mark);
+      }
+      this.sectors.add(marks);
     }
     this.sectors.visible = false;
     this.group.add(this.sectors);
@@ -179,10 +188,10 @@ export class SingleHoleView {
       new THREE.MeshBasicMaterial({ map: this.displayTexture, toneMapped: false, fog: false }));
     this.wheel = new THREE.Mesh(new THREE.PlaneGeometry(dialRadius * 2, dialRadius * 2),
       new THREE.MeshBasicMaterial({ map: this.miniDial, transparent: true, toneMapped: false, depthWrite: false, fog: false }));
-    this.wheel.position.set(dialX, 0, 0.015);
+    this.wheel.position.set(dialX, -0.05, 0.015);
     this.pointer = new THREE.Mesh(new THREE.CircleGeometry(0.095, 3, -Math.PI / 2),
       new THREE.MeshBasicMaterial({ color: 0xfff0c0, toneMapped: false, fog: false }));
-    this.pointer.position.set(dialX, dialRadius + 0.045, 0.026);
+    this.pointer.position.set(dialX, dialRadius - 0.005, 0.026);
     this.displayGroup.add(screen, this.wheel, this.pointer);
     this.lightBars = new THREE.InstancedMesh(new THREE.BoxGeometry(0.32, 0.023, 0.025), this.light, 20);
     this.lightBars.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -211,16 +220,17 @@ export class SingleHoleView {
     this.wheel.rotation.z = -THREE.MathUtils.degToRad(degrees);
   }
 
-  setDial(mode: 'idle' | 'mini' | 'jp'): void {
-    this.wheel.material.map = mode === 'jp' ? this.jpDial : this.miniDial;
-    this.sectors.visible = mode === 'mini';
+  setDial(mode: 'idle' | 'mini' | 'jp' | ChanceMode): void {
+    this.wheel.material.map = { mini: this.miniDial, idle: this.miniDial, jp: this.jpDial, admission: this.admissionDial, gate: this.gateDial }[mode];
+    this.sectors.visible = mode !== 'idle';
+    this.sectors.children.forEach(group => { group.visible = group.name === mode; });
   }
 
   setPresentation(mode: typeof this.presentation, animated = false): void {
     this.presentation = mode;
     this.animated = animated;
     this.animationTime = 0;
-    this.wheel.visible = this.pointer.visible = mode !== 'prize' && this.gateProgress === undefined;
+    this.wheel.visible = this.pointer.visible = mode !== 'prize';
     this.light.color.setHex(mode === 'prize' ? 0xffcc57 : 0x73dfcb);
     this.updateLights(mode === 'idle' ? 0.32 : 1);
   }
@@ -257,11 +267,9 @@ export class SingleHoleView {
     this.paintDisplay();
   }
 
-  setGateProgress(position: number | undefined): void {
-    const progress = position === undefined ? undefined : Math.round(position * 64) / 64;
-    if (this.gateProgress === progress) return;
-    this.gateProgress = progress;
-    this.wheel.visible = this.pointer.visible = this.presentation !== 'prize' && progress === undefined;
+  setPending(pending: string): void {
+    if (pending === this.pending) return;
+    this.pending = pending;
     this.paintDisplay();
   }
 
@@ -277,10 +285,10 @@ export class SingleHoleView {
     ctx.strokeRect(8, 9, this.display.width - 16, this.display.height - 18);
     ctx.fillStyle = this.presentation === 'prize' ? '#ffe9ae' : '#a8dccc';
     ctx.font = '40px system-ui, sans-serif';
-    ctx.fillText(this.title, 38, 103, 375);
+    ctx.fillText(this.title, 38, 147, 375);
     ctx.fillStyle = '#ffe2a2';
     ctx.font = `bold ${this.presentation === 'prize' ? 63 : 52}px system-ui, sans-serif`;
-    ctx.fillText(this.status, 38, 207, 375);
+    ctx.fillText(this.status, 38, 225, 375);
     ctx.fillStyle = '#a8dccc';
     ctx.font = '30px system-ui, sans-serif';
     const interval = this.cooldown ? `　休息 ${this.cooldown}s` : '';
@@ -291,26 +299,18 @@ export class SingleHoleView {
     }
     ctx.fillStyle = '#6eb8a7';
     ctx.font = '20px system-ui, sans-serif';
-    ctx.fillText('收集蓝球  ›  开闸  ›  JPC', 38, 380, 375);
-    if (this.gateProgress !== undefined) this.drawGateTrack(ctx, this.gateProgress);
+    ctx.fillStyle = '#102522';
+    ctx.fillRect(16, 16, 736, 65);
+    ctx.fillStyle = '#8dd5c1';
+    ctx.font = 'bold 21px system-ui, sans-serif';
+    ctx.fillText('待处理', 32, 56);
+    ctx.fillStyle = '#e5dabc';
+    const entries = this.pending.split(' · ');
+    const split = entries.length > 4 ? Math.ceil(entries.length / 2) : entries.length;
+    ctx.fillText(entries.slice(0, split).join(' · ') || '暂无', 126, entries.length > split ? 42 : 56, 610);
+    if (entries.length > split) ctx.fillText(entries.slice(split).join(' · '), 126, 69, 610);
     if (this.presentation === 'prize') this.drawPrizeMark(ctx);
     this.displayTexture.needsUpdate = true;
-  }
-
-  private drawGateTrack(ctx: CanvasRenderingContext2D, position: number): void {
-    const x = 450;
-    const width = 280;
-    ctx.fillStyle = '#79b2a7';
-    ctx.font = '26px system-ui, sans-serif';
-    ctx.fillText('开闸区', x + width * GATE_WINDOW.start - 4, 149);
-    ctx.fillStyle = '#364c49';
-    ctx.fillRect(x, 174, width, 44);
-    ctx.fillStyle = '#549f7c';
-    ctx.fillRect(x + width * GATE_WINDOW.start, 174, width * (GATE_WINDOW.end - GATE_WINDOW.start), 44);
-    ctx.fillStyle = position >= GATE_WINDOW.start && position <= GATE_WINDOW.end ? '#ffdb70' : '#e4ffff';
-    ctx.beginPath();
-    ctx.arc(x + width * position, 196, 14, 0, Math.PI * 2);
-    ctx.fill();
   }
 
   private drawPrizeMark(ctx: CanvasRenderingContext2D): void {
@@ -340,6 +340,8 @@ export class SingleHoleView {
   dispose(): void {
     this.displayTexture.dispose();
     this.miniDial.dispose();
+    this.gateDial.dispose();
+    this.admissionDial.dispose();
     this.jpDial.dispose();
   }
 }

@@ -8,7 +8,7 @@ import { MINI_GAME_BALLS, type MiniGameBall } from '../draw/miniGameDraw';
 import { SingleHoleView } from '../draw/SingleHoleView';
 import { JackpotWheelView } from '../jpc/JackpotWheelView';
 import { PIECES, PIECE_SHAPES, type PieceShape, type ShapeSelection } from './pieces';
-import { BALL_TOWER, PUSHER_BOX, STAGES, TABLE_BOXES, UPPER_FEED, UPPER_RAILS, createLowerDeckMeshData, upperRailGeometry, type FeedSide, type TableBox, type UpperFeed } from './tableLayout';
+import { BALL_TOWER, PUSHER_BOX, SIDE_GUIDES, STAGES, TABLE_BOXES, UPPER_FEED, UPPER_RAILS, createLowerDeckMeshData, upperRailGeometry, type FeedSide, type TableBox, type UpperFeed } from './tableLayout';
 import { TableSimulation, type ExperimentEvent } from './TableSimulation';
 
 export type { ExperimentEvent } from './TableSimulation';
@@ -23,6 +23,8 @@ export interface ExperimentSnapshot {
   peak: number;
   queued: number;
   rewardQueued: number;
+  towerQueued: number;
+  towerPhase: TableSimulation['towerPhase'];
   stressFed: number;
   stressTotal: number;
   crowdStress: boolean;
@@ -84,7 +86,7 @@ export class PushTableExperiment {
   private readonly debugLines = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ vertexColors: true, depthTest: false }));
   private readonly pusherViews: THREE.Mesh[] = [];
   private readonly towerView = new THREE.Group();
-  private readonly pusherMaterial = new THREE.MeshStandardMaterial({ color: 0xbd9357, metalness: 0.45, roughness: 0.44 });
+  private readonly pusherMaterial = new THREE.MeshStandardMaterial({ color: 0xb39366, metalness: 0.31, roughness: 0.39 });
   private simulation: TableSimulation;
   private shape: ShapeSelection = 'sphere';
   private paused = false;
@@ -103,9 +105,9 @@ export class PushTableExperiment {
     this.pixelRatio = Math.min(window.devicePixelRatio, window.innerWidth <= 760 ? 1 : 1.25);
     this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.camera.position.set(7.0, 14.1, 13.5);
+    this.camera.position.set(6.7, 14.5, 14.4);
     this.controls = new OrbitControls(this.camera, canvas);
-    this.controls.target.set(0.1, 0.60, -2.4);
+    this.controls.target.set(0.1, 0.60, -1.95);
     this.controls.enableDamping = true;
     this.controls.minDistance = 5.2;
     this.controls.maxDistance = 29;
@@ -186,9 +188,9 @@ export class PushTableExperiment {
     this.emitSnapshot();
   }
 
-  setBallTower(enabled: boolean): void {
-    this.towerView.visible = enabled;
-    this.simulation.setBallTower(enabled);
+  requestTower(): void {
+    this.simulation.requestTower();
+    this.emitSnapshot();
   }
 
   reset(): void { this.rebuild(); }
@@ -257,7 +259,7 @@ export class PushTableExperiment {
     if (crowdCapacity !== undefined) tuning.activeLimit = crowdCapacity;
     this.simulation.dispose();
     this.simulation = new TableSimulation(tuning, this.shape, crowdCapacity === undefined, this.callbacks.onEvent, crowdCapacity === undefined);
-    this.simulation.setBallTower(this.towerView.visible);
+    this.towerView.visible = false;
     for (const slots of this.renderedPieces.values()) slots.length = 0;
     this.stepRunner.reset();
     this.droppedSeconds = 0;
@@ -267,10 +269,15 @@ export class PushTableExperiment {
   }
 
   private createTable(): void {
-    const colors = { upper: 0x8b6e4b, middle: 0x4d6d64, lower: 0x547d73, rail: 0x59412b, chute: 0x2f6662 };
+    const colors = { upper: 0x44786b, middle: 0x386a60, lower: 0x356258, rail: 0x514a3e, chute: 0x22483f };
     const materials = Object.fromEntries(Object.entries(colors).map(([name, color]) => [name,
       new THREE.MeshStandardMaterial({ color, metalness: 0.4, roughness: 0.51 })]));
     for (const { box, material } of TABLE_BOXES) this.scene.add(this.boxMesh(box, materials[material]!));
+    for (const { box, yaw } of SIDE_GUIDES) {
+      const guide = this.boxMesh(box, this.pusherMaterial);
+      guide.rotation.y = yaw;
+      this.scene.add(guide);
+    }
     const { vertices, indices } = createLowerDeckMeshData();
     const lowerDeck = new THREE.BufferGeometry();
     lowerDeck.setAttribute('position', new THREE.BufferAttribute(vertices, 3));
@@ -279,8 +286,38 @@ export class PushTableExperiment {
     lowerDeck.dispose();
     facetedDeck.computeVertexNormals();
     this.scene.add(new THREE.Mesh(facetedDeck, materials.lower));
+    // Flush brass caps and a recessed front apron share one draw call.
+    const { table } = EXPERIMENT_CONFIG;
+    const trim: TableBox[] = [];
+    for (const { box, material } of TABLE_BOXES) {
+      if (material !== 'rail' || box.size[0] > 0.2) continue;
+      trim.push({ size: [0.09, 0.018, box.size[2]], center: [box.center[0], box.center[1] + box.size[1] / 2, box.center[2]] });
+    }
+    for (const stage of STAGES) {
+      trim.push({ size: [table.width, 0.034, 0.016], center: [0, stage.topY - 0.11, stage.frontZ] });
+    }
+    const front = table.lower.frontZ + 1.12;
+    this.scene.add(this.boxMesh({ size: [table.width + 0.12, 0.36, 0.16], center: [0, -1.05, front] }, materials.rail!));
+    for (let i = -5; i <= 5; i += 1) {
+      trim.push({ size: [0.23, 0.024, 0.018], center: [i * 0.39, -1.02, front + 0.086] });
+    }
+    const bands = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), this.pusherMaterial, trim.length);
+    const transform = new THREE.Matrix4();
+    trim.forEach(({ size, center }, i) => bands.setMatrixAt(i, transform.makeScale(...size).setPosition(...center)));
+    this.scene.add(bands);
+    const inlays = new THREE.MeshStandardMaterial({ color: 0x4d625b, metalness: 0.3, roughness: 0.46 });
+    const xEdge = PUSHER_BOX.size[0] / 2;
+    const zEdge = PUSHER_BOX.size[2] / 2;
+    const yTop = PUSHER_BOX.size[1] / 2 + 0.002;
     STAGES.forEach(() => {
       const pusher = this.boxMesh(PUSHER_BOX, this.pusherMaterial);
+      const trim = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), inlays, 6);
+      for (const [i, side] of [-1, 1].entries()) {
+        trim.setMatrixAt(i, transform.makeScale(0.028, 0.006, 2 * zEdge - 0.16).setPosition(side * (xEdge - 0.09), yTop, 0));
+        trim.setMatrixAt(i + 2, transform.makeScale(0.55, 0.006, 0.032).setPosition(side * (xEdge - 0.35), yTop, zEdge - 0.09));
+        trim.setMatrixAt(i + 4, transform.makeScale(0.55, 0.025, 0.018).setPosition(side * (xEdge - 0.35), 0.06, zEdge));
+      }
+      pusher.add(trim);
       this.pusherViews.push(pusher);
       this.scene.add(pusher);
     });
@@ -288,13 +325,13 @@ export class PushTableExperiment {
 
   private createFeedRailView(channel: UpperFeed): THREE.Group {
     const rail = new THREE.Group();
-    const { start, yaw, length, tilt, run, drop, player } = upperRailGeometry(channel);
+    const { start, yaw, length, tilt, run, drop } = upperRailGeometry(channel);
     rail.position.set(start[0], start[1], start[2]);
     rail.rotation.y = yaw;
     const rod = new THREE.CapsuleGeometry(UPPER_FEED.radius, length, 3, 8);
     const steel = new THREE.MeshStandardMaterial({
-      color: player ? 0x9ddfdb : 0xe5c481, metalness: 0.42, roughness: 0.31,
-      emissive: player ? 0x146760 : 0x715023, emissiveIntensity: 0.48,
+      color: 0xa7d4cc, metalness: 0.42, roughness: 0.31,
+      emissive: 0x205d56, emissiveIntensity: 0.48,
     });
     for (const x of [-UPPER_FEED.halfGauge, UPPER_FEED.halfGauge]) {
       const mesh = new THREE.Mesh(rod, steel);
@@ -366,6 +403,12 @@ export class PushTableExperiment {
   }
 
   private syncVisuals(): void {
+    const tower = this.simulation.tower;
+    this.towerView.visible = !!tower;
+    if (tower) {
+      this.towerView.position.copy(tower.translation());
+      this.towerView.quaternion.copy(tower.rotation());
+    }
     this.changedInstances.clear();
     for (const instances of this.instances.values()) instances.count = 0;
     for (const { body, shape, number, qualified, miniGame } of this.simulation.pieces.values()) {
@@ -428,7 +471,7 @@ export class PushTableExperiment {
     this.callbacks.onSnapshot({
       fps: this.fps, active: sim.pieces.size, front: sim.outlets.front, left: sim.outlets.left, right: sim.outlets.right,
       recovered: sim.recovered, peak: sim.peakActive, queued: sim.queued, stressFed: sim.stressFed, stressTotal: sim.stressTotal,
-      rewardQueued: sim.rewardQueued,
+      rewardQueued: sim.rewardQueued, towerQueued: sim.towerQueued, towerPhase: sim.towerPhase,
       crowdStress: sim.crowdStress, physicsStepMilliseconds: this.physicsStepMilliseconds,
       drive: sim.running, paused: this.paused, droppedSeconds: this.droppedSeconds, qualification: sim.qualification,
       debugLimited: this.showDebug && sim.pieces.size > debugLineLimit,

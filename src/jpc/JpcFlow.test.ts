@@ -1,0 +1,49 @@
+import RAPIER from '@dimforge/rapier3d-compat';
+import { afterEach, beforeAll, expect, it, vi } from 'vitest';
+
+import type { SingleHoleView } from '../draw/SingleHoleView';
+import type { JackpotWheelView } from './JackpotWheelView';
+import { createJpcFlow } from './JpcFlow';
+
+beforeAll(async () => { await RAPIER.init(); });
+afterEach(() => vi.unstubAllGlobals());
+
+function runDraw(mode: 'gate' | 'admission', seed: number) {
+  vi.stubGlobal('window', globalThis);
+  vi.stubGlobal('matchMedia', () => ({ matches: true }));
+  vi.stubGlobal('crypto', { getRandomValues: (buffer: Uint32Array) => buffer.fill(seed) });
+  const controls = new Map();
+  const panel = { querySelector(id: string) {
+    if (!controls.has(id)) controls.set(id, { addEventListener() {}, hidden: true });
+    return controls.get(id);
+  } } as HTMLElement;
+  const dials: string[] = [];
+  const display = {
+    setDial(name: string) { dials.push(name); }, setDisplay() {}, setWheel() {}, setPresentation() {}, updateBall() {},
+  } as unknown as SingleHoleView;
+  const board = { update() {}, settle() {} } as unknown as JackpotWheelView;
+  const callbacks = { onGateResult: vi.fn(), onPrize: vi.fn(), onReport: vi.fn(), onTypeLocked: vi.fn(), onMiniResult: vi.fn() };
+  const flow = createJpcFlow(panel, display, { ember: board, star: board }, callbacks);
+  flow.open(mode);
+  for (let frame = 0; frame < 60 * 200 && !flow.idle; frame += 1) flow.tick(1 / 60);
+  expect(flow.idle).toBe(true);
+  return { dials, callbacks };
+}
+
+it.each([[1, true], [2, false]] as const)('resolves the automatic gate with physical seed %i', (seed, passed) => {
+  const { callbacks } = runDraw('gate', seed);
+  expect(callbacks.onGateResult.mock.calls).toEqual([[passed]]);
+  expect(callbacks.onTypeLocked).not.toHaveBeenCalled();
+});
+
+it('only starts the type draw and final board after a physical promotion', () => {
+  const miss = runDraw('admission', 2);
+  expect(miss.dials).toEqual(['admission']);
+  expect(miss.callbacks.onPrize.mock.calls).toEqual([[12]]);
+  expect(miss.callbacks.onTypeLocked).not.toHaveBeenCalled();
+  const win = runDraw('admission', 1);
+  expect(win.dials).toEqual(['admission', 'jp']);
+  expect(win.callbacks.onTypeLocked).toHaveBeenCalledTimes(1);
+  expect(win.callbacks.onPrize).toHaveBeenCalledTimes(1);
+  expect(win.callbacks.onPrize.mock.calls[0]![0]).toBeGreaterThanOrEqual(100);
+});

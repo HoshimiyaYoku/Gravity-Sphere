@@ -1,28 +1,18 @@
-export const GATE_WINDOW = { start: 0.62, end: 0.82 } as const;
-export const GATE_DURATION = 12;
-const traversalSeconds = 2.6;
+import { indexAtCrossing } from './miniGameDraw';
 
-export class GateChallenge {
-  private seconds = 0;
-  outcome: 'won' | 'missed' | undefined;
+const gateWin = { label: '开闸', color: 0x70c5a6, pass: true };
+const gateMiss = { label: '6 球', color: 0x8496a2, pass: false };
+const advance = { label: '晋级', color: 0xe2bc65, pass: true };
+const returnBalls = { label: '12 球', color: 0x8391b6, pass: false };
 
-  get position(): number {
-    const phase = this.seconds / traversalSeconds % 2;
-    return phase <= 1 ? phase : 2 - phase;
-  }
+export const CHANCE_DIALS = {
+  gate: [gateWin, gateMiss, gateMiss, gateWin, gateMiss, gateMiss],
+  admission: [advance, returnBalls, advance, returnBalls],
+} as const;
 
-  get aligned(): boolean {
-    return this.position >= GATE_WINDOW.start && this.position <= GATE_WINDOW.end;
-  }
+export type ChanceMode = keyof typeof CHANCE_DIALS;
 
-  tick(seconds: number): void {
-    if (this.outcome) return;
-    this.seconds = Math.min(GATE_DURATION, this.seconds + seconds);
-    if (this.seconds === GATE_DURATION) this.outcome = 'missed';
-  }
-
-  open(): void {
-    if (this.outcome) return;
-    this.outcome = this.aligned ? 'won' : 'missed';
-  }
+export function passesAtCrossing(mode: ChanceMode, point: { x: number; z: number }): boolean {
+  const sectors = CHANCE_DIALS[mode];
+  return sectors[indexAtCrossing(point, sectors.length)]!.pass;
 }

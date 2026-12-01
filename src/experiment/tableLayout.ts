@@ -18,35 +18,48 @@ const sideEdgeX = halfWidth - table.sideOpening.inset;
 const openingLength = table.sideOpening.frontZ - table.sideOpening.rearZ;
 const openingCenter = (table.sideOpening.frontZ + table.sideOpening.rearZ) / 2;
 
+// Flare the inboard edge of each drain hood out to the sidewall at its entrance.
+const guideRun = 1.20;
+export const SIDE_GUIDES = [-1, 1].map(side => ({
+  box: {
+    size: [0.065, 0.27, Math.hypot(guideRun, halfWidth - sideEdgeX)],
+    center: [side * (halfWidth + sideEdgeX) / 2, table.sideOpening.maxHeight + 0.135,
+      table.sideOpening.rearZ - guideRun / 2],
+  } satisfies TableBox,
+  yaw: -side * Math.atan2(halfWidth - sideEdgeX, guideRun),
+}));
+
 export const STAGES = [table.upper, table.middle, table.lower] as const;
-export const BALL_TOWER: TableBox = { size: [0.78, 1.04, 0.76], center: [-2.69, table.middle.topY + 0.52, 1.10] };
+export const BALL_TOWER: TableBox = { size: [0.78, 1.04, 0.76], center: [0, table.lower.topY + 0.52, table.lower.rearZ + 0.49] };
 
 export const UPPER_FEED = {
   halfGauge: 0.112,
   radius: 0.033,
 } as const;
 
-export const UPPER_RAILS = ['playerLeft', 'playerRight', 'rewardLeft', 'rewardRight'] as const;
+export const UPPER_RAILS = ['playerLeft', 'playerRight'] as const;
 export type UpperFeed = typeof UPPER_RAILS[number];
 export type FeedSide = 'left' | 'right';
 
 export function upperRailGeometry(rail: UpperFeed) {
-  const player = rail === 'playerLeft' || rail === 'playerRight';
-  const direction = rail === 'playerLeft' || rail === 'rewardLeft' ? 1 : -1;
-  const run = player ? 2.53 : 2.69;
-  const drop = player ? 0.94 : 1.16;
-  const start: Triple = [-direction * (run + 0.78), player ? 3.48 : 3.63, player ? -3.37 : -1.74];
-  return { start, yaw: direction * (Math.PI / 2 - 0.08), speed: player ? 2.36 : 2.70,
-    length: Math.hypot(drop, run), tilt: Math.atan2(run, -drop), run, drop, player };
+  const direction = rail === 'playerLeft' ? 1 : -1;
+  const run = 2.53;
+  const drop = 0.94;
+  const start: Triple = [-direction * (run + 0.78), 3.48, -3.37];
+  return { start, yaw: direction * (Math.PI / 2 - 0.08), speed: 2.36,
+    length: Math.hypot(drop, run), tilt: Math.atan2(run, -drop), run, drop };
 }
 
 const pusherWidth = table.width - 0.08;
 export const PUSHER_BOX: TableBox = { size: [pusherWidth, pusherWidth / 10, pusherWidth / 2], center: [0, 0, 0] };
 
-export function pusherStroke(stageIndex: number): { restZ: number; reachZ: number } {
+export function pusherStroke(stageIndex: number) {
   const { rearZ, frontZ } = STAGES[stageIndex]!;
   const halfDepth = PUSHER_BOX.size[2] / 2;
-  return { restZ: rearZ - halfDepth - pusherClearance, reachZ: (rearZ + frontZ) / 2 - halfDepth };
+  const parkedZ = rearZ - halfDepth - pusherClearance;
+  const reachZ = (rearZ + frontZ) / 2 - halfDepth;
+  const restZ = stageIndex === 2 ? (parkedZ + reachZ) / 2 : parkedZ;
+  return { restZ, reachZ, parkedZ };
 }
 
 export function pusherTopY(stageIndex: number): number {
@@ -54,7 +67,7 @@ export function pusherTopY(stageIndex: number): number {
 }
 
 function backingRearZ(stageIndex: number): number {
-  return pusherStroke(stageIndex).restZ - PUSHER_BOX.size[2] / 2 - pusherClearance;
+  return pusherStroke(stageIndex).parkedZ - PUSHER_BOX.size[2] / 2 - pusherClearance;
 }
 
 function boxAcrossZ(width: number, bottom: number, top: number, rearZ: number, frontZ: number, x = 0): TableBox {
@@ -115,13 +128,16 @@ export const TABLE_BOXES: ReadonlyArray<{ box: TableBox; material: TableMaterial
   ...[-1, 1].flatMap((side) => [{
     box: boxAcrossZ(railThickness, table.lower.topY + table.sideOpening.maxHeight,
       table.lower.topY + railHeight, table.sideOpening.rearZ, table.lower.frontZ,
-      side * (sideEdgeX + railThickness / 2)),
+      side * (halfWidth + railThickness / 2)),
     material: 'rail' as const,
   }, {
-    // A short return joins the inlet to the recessed wall above the side opening.
-    box: boxAcrossZ(halfWidth - sideEdgeX + railThickness, table.sideOpening.maxHeight, railHeight,
-      table.sideOpening.rearZ - railThickness, table.sideOpening.rearZ,
-      side * (sideEdgeX + halfWidth + railThickness) / 2),
+    // The outer lip keeps the deck full-width on both sides of the drain.
+    box: boxAcrossZ(0.13, table.lower.topY - table.lower.thickness, table.lower.topY,
+      table.sideOpening.rearZ, table.sideOpening.frontZ, side * (halfWidth - 0.065)),
+    material: 'lower' as const,
+  }, {
+    box: boxAcrossZ(halfWidth - sideEdgeX, table.sideOpening.maxHeight, table.sideOpening.maxHeight + 0.055,
+      table.sideOpening.rearZ, table.sideOpening.frontZ, side * (halfWidth + sideEdgeX) / 2),
     material: 'rail' as const,
   }]),
   { box: boxAcrossZ(table.width, -0.99, -0.87, table.lower.frontZ, table.lower.frontZ + 1.12), material: 'chute' },

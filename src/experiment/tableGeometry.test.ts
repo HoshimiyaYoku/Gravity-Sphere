@@ -44,7 +44,8 @@ describe('half-deck cuboid pushers', () => {
       STAGES.forEach((stage, index) => {
         const midpoint = (stage.frontZ + stage.rearZ) / 2;
         expect(furthestFaces[index]).toBeCloseTo(midpoint, 4);
-        expect(retractedFaces[index]).toBeLessThan(stage.rearZ);
+        if (index === 2) expect(retractedFaces[index]).toBeCloseTo((midpoint + stage.rearZ - 0.012) / 2, 4);
+        else expect(retractedFaces[index]).toBeLessThan(stage.rearZ);
       });
     } finally {
       world.free();

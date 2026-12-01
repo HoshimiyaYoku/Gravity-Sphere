@@ -2,10 +2,10 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import { DEFAULT_TUNING, EXPERIMENT_CONFIG } from '../config/experiment';
-import { GateChallenge } from '../draw/GateChallenge';
+import { passesAtCrossing } from '../draw/GateChallenge';
 import { PIECE_SHAPES, QUALIFICATION_RADIUS } from './pieces';
 import { TableSimulation, type ExperimentEvent } from './TableSimulation';
-import { upperRailGeometry } from './tableLayout';
+import { BALL_TOWER, pusherStroke, upperRailGeometry } from './tableLayout';
 import { applyRollingDrag, createPieceBody } from './tablePhysics';
 
 const { ball, physics } = EXPERIMENT_CONFIG;
@@ -69,6 +69,24 @@ describe('push table physics', () => {
     }
   });
 
+  it('holds rewards behind player balls using the same two rail entrances', () => {
+    const sim = new TableSimulation(DEFAULT_TUNING, 'sphere', false);
+    try {
+      sim.enqueue(6, 'sphere', 'left');
+      sim.enqueue(6, 'sphere', 'right');
+      sim.enqueueJackpotBalls(12);
+      sim.step(dt);
+      expect(sim.totalSpawned).toBe(2);
+      expect(sim.rewardQueued).toBe(12);
+      stepFor(sim, 10);
+      expect(sim.queued).toBe(0);
+      expect(sim.pieces.size).toBe(24);
+      expect(sim.recovered).toBe(0);
+    } finally {
+      sim.dispose();
+    }
+  });
+
   it.each(PIECE_SHAPES)('holds stationary %s on level decks with the pushers stopped', (shape) => {
     const sim = new TableSimulation(DEFAULT_TUNING, shape, true);
     try {
@@ -111,7 +129,7 @@ describe('push table physics', () => {
       const ballOnTable = sim.pieces.values().next().value!;
       expect(ballOnTable.miniGame).toBe('gate');
       expect(ballOnTable.body.translation().y).toBeGreaterThan(EXPERIMENT_CONFIG.table.upper.topY);
-      expect(ballOnTable.body.translation().z).toBeCloseTo(upperRailGeometry('rewardLeft').start[2], 0);
+      expect(ballOnTable.body.translation().z).toBeCloseTo(upperRailGeometry('playerLeft').start[2], 0);
     } finally {
       sim.dispose();
     }
@@ -144,7 +162,7 @@ describe('push table physics', () => {
       sim.step(dt);
       expect(sim.pieces.size).toBe(1);
       expect(sim.rewardQueued).toBe(119);
-      expect(sim.pieces.values().next().value!.body.translation().y).toBeGreaterThan(upperRailGeometry('rewardLeft').start[1]);
+      expect(sim.pieces.values().next().value!.body.translation().y).toBeGreaterThan(upperRailGeometry('playerLeft').start[1]);
       stepFor(sim, 0.24);
       const launched = [...sim.pieces.values()];
       expect(launched).toHaveLength(2);
@@ -177,18 +195,32 @@ describe('push table physics', () => {
     }
   }, 25_000);
 
-  it('represents the optional ball tower with exactly one fixed collider', () => {
-    const sim = new TableSimulation(DEFAULT_TUNING, 'sphere', true);
+  it('only lifts one tower after the last slab fully retracts, then resumes normal half strokes', () => {
+    const sim = new TableSimulation(DEFAULT_TUNING, 'sphere', false);
     try {
       const baseline = sim.world.colliders.len();
-      sim.setBallTower(true);
-      sim.setBallTower(true);
+      const stroke = pusherStroke(2);
+      sim.running = true;
+      sim.requestTower();
+      sim.requestTower();
+      sim.step(dt);
+      expect(sim.tower).toBeUndefined();
+      while (sim.seconds < 3 && !sim.tower) sim.step(dt);
+      expect(sim.towerPhase).toBe('lifting');
+      expect(sim.pushers[2]!.translation().z).toBeCloseTo(stroke.parkedZ);
+      expect(sim.tower!.translation().y).toBeLessThan(0);
       expect(sim.world.colliders.len()).toBe(baseline + 1);
+      expect(sim.towerQueued).toBe(1);
       stepFor(sim, 4);
-      expect(sim.pieces.size).toBe(ball.initialCount);
-      expect(sim.outlets).toEqual({ front: 0, left: 0, right: 0 });
-      sim.setBallTower(false);
-      expect(sim.world.colliders.len()).toBe(baseline);
+      expect(sim.towerPhase).toBe('on-table');
+      expect(sim.tower!.isDynamic()).toBe(true);
+      expect(sim.tower!.translation().y).toBeCloseTo(BALL_TOWER.center[1], 1);
+      expect(sim.pushers[2]!.translation().z).toBeGreaterThanOrEqual(stroke.restZ - 0.001);
+      sim.setTuning('activeLimit', 0);
+      sim.tower!.setTranslation({ x: 0, y: 0.6, z: EXPERIMENT_CONFIG.table.lower.frontZ + 0.65 }, true);
+      stepFor(sim, 0.8);
+      expect(sim.rewardQueued).toBe(36);
+      expect(sim.towerQueued).toBe(0);
     } finally {
       sim.dispose();
     }
@@ -205,7 +237,7 @@ describe('push table physics', () => {
       const qualification = [...sim.pieces.values()].find(({ qualified }) => qualified)!;
       expect(qualification.collider.shapeType()).toBe(RAPIER.ShapeType.Ball);
       expect(qualification.collider.radius()).toBeCloseTo(QUALIFICATION_RADIUS);
-      expect(qualification.body.translation().y).toBeGreaterThan(upperRailGeometry('rewardLeft').start[1]);
+      expect(qualification.body.translation().y).toBeGreaterThan(upperRailGeometry('playerLeft').start[1]);
       expect(sim.totalSpawned).toBe(1);
       const upper = EXPERIMENT_CONFIG.table.upper;
       for (let step = 0; step < 2 / dt; step += 1) {
@@ -231,10 +263,7 @@ describe('push table physics', () => {
       expect(exits.filter((event) => event.miniGame === 'gate')).toEqual([
         expect.objectContaining({ type: 'settled', outlet: 'front' }),
       ]);
-      const gate = new GateChallenge();
-      gate.tick(1.85);
-      gate.open();
-      expect(gate.outcome).toBe('won');
+      expect(passesAtCrossing('gate', { x: 1, z: 0 })).toBe(true);
       expect(sim.requestQualification()).toBe(true);
       expect(sim.requestQualification()).toBe(false);
       stepFor(sim, 1);

@@ -5,8 +5,8 @@ import { SeededRandom } from '../core/SeededRandom';
 import { SettlementLedger } from '../core/SettlementLedger';
 import type { MiniGameBall } from '../draw/miniGameDraw';
 import { PIECES, PIECE_SHAPES, type PieceShape, type ShapeSelection } from './pieces';
-import { STAGES, UPPER_FEED, UPPER_RAILS, upperRailGeometry, type FeedSide, type Outlet, type UpperFeed } from './tableLayout';
-import { applyRollingDrag, createBallTowerCollider, createPieceBody, createTableBodies, createUpperFeedRails, positionPusher } from './tablePhysics';
+import { BALL_TOWER, PUSHER_BOX, pusherStroke, STAGES, UPPER_FEED, UPPER_RAILS, upperRailGeometry, type FeedSide, type Outlet, type UpperFeed } from './tableLayout';
+import { applyRollingDrag, createBallTower, createPieceBody, createTableBodies, createUpperFeedRails, positionPusher } from './tablePhysics';
 
 const { ball, physics, table, seed } = EXPERIMENT_CONFIG;
 type Tuning = typeof DEFAULT_TUNING;
@@ -63,10 +63,14 @@ export class TableSimulation {
   private readonly feedReadyAt: Record<FeedRoute, number> = { playerLeft: 0, playerRight: 0, reward: 0, stress: 0 };
   private readonly lastRailBall: Partial<Record<UpperFeed, LivePiece>> = {};
   private nextFeedRoute = 0;
-  private nextRewardRail: 'rewardLeft' | 'rewardRight' = 'rewardLeft';
+  private nextRewardRail: UpperFeed = 'playerLeft';
   private driveSeconds = 0;
   private readonly exits = new Map<number, Outlet>();
-  private tower: RAPIER.Collider | undefined;
+  tower: RAPIER.RigidBody | undefined;
+  towerPhase: 'idle' | 'retracting' | 'lifting' | 'returning' | 'on-table' = 'idle';
+  towerQueued = 0;
+  private liftSeconds = 0;
+  private lowerDriveSeconds = 0;
 
   constructor(tuning: Tuning, initialShape: ShapeSelection, populate: boolean, private readonly onEvent?: (event: ExperimentEvent) => void, preloadGate = false) {
     this.tuning = { ...tuning };
@@ -86,7 +90,7 @@ export class TableSimulation {
     this.tuning[key] = value;
     if (key === 'friction') {
       for (const collider of this.surfaces) collider.setFriction(value);
-      this.tower?.setFriction(value);
+      this.tower?.collider(0).setFriction(value);
       for (const { collider } of this.pieces.values()) collider.setFriction(value);
     }
     if (key === 'rollingDrag') {
@@ -98,11 +102,46 @@ export class TableSimulation {
     this.feedOrders.push({ route: side === 'left' ? 'playerLeft' : 'playerRight', remaining: count, shape });
   }
 
-  setBallTower(enabled: boolean): void {
-    if (enabled && !this.tower) this.tower = createBallTowerCollider(this.world, this.tuning.friction);
-    else if (!enabled && this.tower) {
-      this.world.removeCollider(this.tower, true);
-      this.tower = undefined;
+  requestTower(): void {
+    this.towerQueued += 1;
+  }
+
+  private stepLowerPusher(dt: number): void {
+    const pusher = this.pushers[2]!;
+    if (this.towerQueued && this.towerPhase === 'idle') {
+      this.towerQueued -= 1;
+      this.towerPhase = 'retracting';
+    }
+    const { restZ, parkedZ } = pusherStroke(2);
+    const pos = pusher.translation();
+    if (this.towerPhase === 'retracting') {
+      const z = Math.max(parkedZ, pos.z - 1.2 * dt);
+      pusher.setNextKinematicTranslation({ ...pos, z });
+      if (Math.abs(pos.z - parkedZ) < 0.0001) {
+        this.tower = createBallTower(this.world, this.tuning.friction);
+        this.liftSeconds = 0;
+        this.towerPhase = 'lifting';
+      }
+    } else if (this.towerPhase === 'lifting') {
+      this.liftSeconds += dt;
+      const [x, y, z] = BALL_TOWER.center;
+      const progress = Math.min(1, this.liftSeconds / 1.25);
+      this.tower!.setNextKinematicTranslation({ x, y: y - BALL_TOWER.size[1] * (1 - progress), z });
+      if (progress === 1 && this.tower!.translation().y >= y - 0.0001) {
+        this.tower!.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
+        this.tower!.setLinvel({ x: 0, y: 0, z: 0 }, true);
+        this.towerPhase = 'returning';
+      }
+    } else if (this.towerPhase === 'returning') {
+      const z = Math.min(restZ, pos.z + 0.85 * dt);
+      pusher.setNextKinematicTranslation({ ...pos, z });
+      if (z === restZ) {
+        this.towerPhase = this.tower ? 'on-table' : 'idle';
+        this.lowerDriveSeconds = 2 * table.cycleSeconds * 0.31;
+      }
+    } else if (this.running) {
+      this.lowerDriveSeconds += dt;
+      positionPusher(pusher, 2, this.lowerDriveSeconds);
     }
   }
 
@@ -129,11 +168,13 @@ export class TableSimulation {
     const columns = 12;
     const slots = STAGES.flatMap((stage) => {
       const rows = Math.floor((stage.frontZ - stage.rearZ - 0.45) / spacing) + 1;
-      return Array.from({ length: columns * rows }, (_, index) => ({
-        x: (index % columns - (columns - 1) / 2) * spacing,
-        z: stage.frontZ - 0.22 - Math.floor(index / columns) * spacing,
-        y: stage.topY + 0.035,
-      }));
+      const lowerFace = pusherStroke(2).restZ + PUSHER_BOX.size[2] / 2;
+      return Array.from({ length: columns * rows }, (_, index) => {
+        const z = stage.frontZ - 0.22 - Math.floor(index / columns) * spacing;
+        const onSlab = stage === table.lower && z < lowerFace + ball.radius;
+        return { x: (index % columns - (columns - 1) / 2) * spacing, z,
+          y: stage.topY + 0.035 + (onSlab ? PUSHER_BOX.size[1] + 0.012 : 0) };
+      });
     });
     for (let index = 0; index < count; index += 1) {
       const { x, y, z } = slots[index % slots.length]!;
@@ -160,13 +201,17 @@ export class TableSimulation {
     }
     this.feed('stress');
 
-    if (this.running) this.driveSeconds += dt;
-    if (this.running) this.pushers.forEach((body, index) => positionPusher(body, index, this.driveSeconds));
+    if (this.running) {
+      this.driveSeconds += dt;
+      for (let index = 0; index < 2; index += 1) positionPusher(this.pushers[index]!, index, this.driveSeconds);
+    }
+    this.stepLowerPusher(dt);
     this.world.step(this.queue);
     this.collectExits();
 
     // Bounds can be sampled at 30 Hz. Exit sensors still run every physics step.
     if (Math.floor((this.seconds - dt) * 30) !== Math.floor(this.seconds * 30)) {
+      if (this.tower && this.towerPhase === 'on-table' && this.tower.translation().y < -1.5) this.removeTower();
       for (const [handle, piece] of this.pieces) {
         if (piece.body.isSleeping()) continue;
         const position = piece.body.translation();
@@ -224,7 +269,7 @@ export class TableSimulation {
         const laneSetback = lower && slot % columns === centerColumn ? 0.23 : 0;
         const z = stage.frontZ - lipSetback - Math.floor(slot / columns) * rowSpacing - laneSetback + this.random.range(-0.005, 0.005);
         // The first session has a visible blue target near the front.
-        const gate = preloadGate && lower && slot === 2;
+        const gate = preloadGate && lower && slot === 0;
         this.createPiece(x, stage.topY + 0.001, z, gate ? 'sphere' : shape, { resting: true, miniGame: gate ? 'gate' : undefined });
       }
     }
@@ -243,7 +288,7 @@ export class TableSimulation {
       const rail = route === 'reward' ? this.nextRewardRail : route;
       if (!this.railHasRoom(rail, order.shape)) return false;
       this.releaseFromUpperRail(rail, order);
-      if (route === 'reward') this.nextRewardRail = rail === 'rewardLeft' ? 'rewardRight' : 'rewardLeft';
+      if (route === 'reward') this.nextRewardRail = rail === 'playerLeft' ? 'playerRight' : 'playerLeft';
     }
     order.remaining -= count;
     if (order.remaining === 0) this.feedOrders.splice(orderIndex, 1);
@@ -296,18 +341,33 @@ export class TableSimulation {
     this.stressFed += count;
   }
 
+  private removeTower(): void {
+    this.world.removeRigidBody(this.tower!);
+    this.tower = undefined;
+    if (this.towerPhase === 'on-table') this.towerPhase = 'idle';
+  }
+
   private collectExits(): void {
     this.exits.clear();
+    let towerExit: Outlet | undefined;
     this.queue.drainCollisionEvents((first, second, started) => {
       if (!started) return;
       const firstOutlet = this.outletByHandle.get(first);
       const outlet = firstOutlet ?? this.outletByHandle.get(second);
       if (!outlet) return;
       const handle = firstOutlet ? second : first;
+      if (this.tower && (this.towerPhase === 'on-table' || this.towerPhase === 'returning') && handle === this.tower.collider(0).handle) {
+        towerExit ??= outlet;
+        return;
+      }
       const piece = this.pieces.get(handle);
       if (piece && this.ledger.settle(piece.id)) this.exits.set(handle, outlet);
     });
 
+    if (towerExit) {
+      this.removeTower();
+      if (towerExit === 'front') this.enqueueJackpotBalls(36);
+    }
     for (const [handle, outlet] of this.exits) {
       const piece = this.pieces.get(handle)!;
       this.remove(handle, piece);
