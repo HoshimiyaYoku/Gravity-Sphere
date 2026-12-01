@@ -139,6 +139,30 @@ describe('push table physics', () => {
     }
   });
 
+  it('feeds a real wheel ball and settles it only at the front outlet', () => {
+    const events: ExperimentEvent[] = [];
+    const sim = new TableSimulation(DEFAULT_TUNING, 'sphere', false, event => events.push(event));
+    const { table } = EXPERIMENT_CONFIG;
+    try {
+      sim.enqueueMiniGameBall('wheel');
+      stepFor(sim, 0.85);
+      const piece = sim.pieces.values().next().value!;
+      expect(piece.miniGame).toBe('wheel');
+      expect(piece.body.translation().y).toBeGreaterThan(table.upper.topY);
+      expect(events).toEqual([]);
+      piece.body.setTranslation({ x: 1.37, y: ball.radius, z: table.sideOpening.rearZ + 0.4 }, true);
+      piece.body.setLinvel({ x: 4, y: 0, z: 0 }, true);
+      stepFor(sim, 0.7);
+      expect(events).toEqual([]);
+      expect(sim.pieces.size).toBe(1);
+      piece.body.setTranslation({ x: 0, y: 0.4, z: table.lower.frontZ + 0.5 }, true);
+      stepFor(sim, 0.8);
+      expect(events).toEqual([expect.objectContaining({ type: 'settled', outlet: 'front', miniGame: 'wheel' })]);
+    } finally {
+      sim.dispose();
+    }
+  });
+
   it.each([600, 1000] as const)('starts the %d crowd test with that many distinct live colliders', (count) => {
     const sim = new TableSimulation({ ...DEFAULT_TUNING, activeLimit: count }, 'sphere', false);
     try {

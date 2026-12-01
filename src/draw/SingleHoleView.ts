@@ -105,6 +105,7 @@ export class SingleHoleView {
   private charge = 0;
   private cooldown = 0;
   private pending = '';
+  private energyResult = '';
   private towerStatus = '';
   private towerCredit = '';
   private towerCreditSeconds = 0;
@@ -289,6 +290,12 @@ export class SingleHoleView {
     this.paintDisplay();
   }
 
+  setEnergyResult(message: string): void {
+    if (this.energyResult === message) return;
+    this.energyResult = message;
+    this.paintDisplay();
+  }
+
   setTowerStatus(status: string): void {
     if (this.towerStatus === status) return;
     this.towerStatus = status;
@@ -322,6 +329,9 @@ export class SingleHoleView {
     ctx.fillStyle = '#efd49c';
     ctx.font = '23px system-ui, sans-serif';
     ctx.fillText(this.towerCredit || this.towerStatus, 38, 265, 365);
+    ctx.fillStyle = '#d1a7fa';
+    ctx.font = '22px system-ui, sans-serif';
+    ctx.fillText(this.energyResult, 38, 361, 365);
     ctx.fillStyle = '#102522';
     ctx.fillRect(16, 16, 736, 65);
     ctx.fillStyle = '#8dd5c1';

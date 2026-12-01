@@ -6,7 +6,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import './style.css';
 import { DEFAULT_TUNING, EXPERIMENT_CONFIG } from './config/experiment';
 import { SeededRandom } from './core/SeededRandom';
-import { earnsCharge, FRONT_CHARGE_CHANCE, MINI_DRAW_CHARGE, MINI_DRAW_INTERVAL, MINI_GAME_BALLS } from './draw/miniGameDraw';
+import { earnsCharge, energyDraw, FRONT_CHARGE_CHANCE, MINI_DRAW_CHARGE, MINI_DRAW_INTERVAL, MINI_GAME_BALLS } from './draw/miniGameDraw';
 import { PushTableExperiment, type ExperimentEvent, type ExperimentSnapshot } from './experiment/PushTableExperiment';
 import { PIECE_SHAPES } from './experiment/pieces';
 import { createJpcFlow } from './jpc/JpcFlow';
@@ -54,12 +54,15 @@ async function boot(): Promise<void> {
   const chargeMeter = element<HTMLProgressElement>('mini-charge');
   const chargeCount = element('mini-charge-count');
   const chargeHint = element('mini-charge-hint');
-  const chargeInstructions = `正面每落一颗普通球，有 ${Math.round(FRONT_CHARGE_CHANCE * 100)}% 概率点亮一格。`;
+  const energyResult = element('energy-result');
+  const chargeInstructions = `正面每落一颗普通球，有 ${Math.round(FRONT_CHARGE_CHANCE * 100)}% 概率点亮一格，满格抽小奖或转盘球。`;
   chargeHint.textContent = chargeInstructions;
   const chargeSlots = Array.from({ length: MINI_DRAW_CHARGE }, () => document.createElement('span'));
   element('mini-charge-slots').replaceChildren(...chargeSlots);
   chargeMeter.max = MINI_DRAW_CHARGE;
   let miniCharge = 0;
+  let wheelBallsOutstanding = 0;
+  let pendingWheels = 0;
   let miniCooldown = 0;
   let shownCooldown = 0;
   let pendingJpc = 0;
@@ -108,10 +111,19 @@ async function boot(): Promise<void> {
         gateStock += 1;
         miniCooldown = Math.max(miniCooldown, MINI_DRAW_INTERVAL);
       }
+      if (event.miniGame === 'wheel' && event.outlet === 'front') {
+        wheelBallsOutstanding -= 1;
+        pendingWheels += 1;
+        reportEnergyDraw('转盘球已落下，等待轮盘');
+      }
       if (event.miniGame === 'balance' && event.outlet === 'front') balanceStock += 1;
     } else {
       appendLog(`${time}  ${event.qualified ? 'JPC 资格球' : event.id} 越界回收`, true);
       if (event.qualified) qualificationReport = '资格球已越界回收，可再投一颗。';
+      if (event.miniGame === 'wheel') {
+        experiment.awardMiniGameBall('wheel');
+        reportEnergyDraw('转盘球越界，已排队补发');
+      }
     }
   };
 
@@ -167,7 +179,8 @@ async function boot(): Promise<void> {
     if (jpc.pendingType) pending.push('JP 类型抽选');
     add('资格球待发', earnedQualifications);
     add('闸门', gateStock);
-    add('小游戏轮盘', Math.floor(miniCharge / MINI_DRAW_CHARGE));
+    add('转盘球待推出', wheelBallsOutstanding);
+    add('小游戏轮盘待抽', pendingWheels);
     add('JP 塔待升', snapshot.jackpotTowersQueued);
     add('普通塔待升', snapshot.towerQueued - snapshot.jackpotTowersQueued);
     const reward = snapshot.activeTowerReward;
@@ -200,6 +213,18 @@ async function boot(): Promise<void> {
     onFrame: (seconds) => {
       miniCooldown = Math.max(0, miniCooldown - Math.min(seconds, 0.1));
       jpc.tick(seconds);
+      while (!stressMode && miniCharge >= MINI_DRAW_CHARGE) {
+        miniCharge -= MINI_DRAW_CHARGE;
+        const result = energyDraw(chargeRandom.next());
+        if (result === 'wheel') {
+          wheelBallsOutstanding += 1;
+          experiment.awardMiniGameBall('wheel');
+          reportEnergyDraw('蓄能抽到紫色转盘球 · 从正面推出开轮盘');
+        } else {
+          experiment.awardBalls(result);
+          reportEnergyDraw(`蓄能抽到 ${result} 颗奖球 · 上层发放`);
+        }
+      }
       if (!stressMode && jpc.idle) {
         if (pendingJpc) {
           pendingJpc -= 1;
@@ -211,12 +236,12 @@ async function boot(): Promise<void> {
         } else if (gateStock) {
           gateStock -= 1;
           jpc.open('gate');
-        } else if (miniCharge >= MINI_DRAW_CHARGE && miniCooldown === 0) {
-          miniCharge -= MINI_DRAW_CHARGE;
+        } else if (pendingWheels > 0 && miniCooldown === 0) {
+          pendingWheels -= 1;
           jpc.open('mini');
         }
       }
-      showCharge(jpc.drawingMini ? MINI_DRAW_CHARGE : Math.min(miniCharge, MINI_DRAW_CHARGE), Math.ceil(miniCooldown));
+      showCharge(Math.min(miniCharge, MINI_DRAW_CHARGE), Math.ceil(miniCooldown));
     },
   });
   const jpc = createJpcFlow(element('jpc-controls'), experiment.cabinet, experiment.jackpotBoards, {
@@ -244,7 +269,16 @@ async function boot(): Promise<void> {
     },
   });
 
+  function reportEnergyDraw(message: string): void {
+    energyResult.textContent = message;
+    experiment.cabinet.setEnergyResult(message);
+    if (message) appendLog(message);
+  }
+
   function clearPending(): void {
+    wheelBallsOutstanding = 0;
+    pendingWheels = 0;
+    reportEnergyDraw('');
     pendingJpc = 0;
     gateStock = 0;
     balanceStock = 0;

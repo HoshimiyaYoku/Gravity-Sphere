@@ -299,7 +299,6 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
   return {
     get idle() { return phase === 'idle'; },
     get pendingType() { return nextDraw === 'jp'; },
-    get drawingMini() { return mode === 'mini' && phase !== 'idle'; },
     open(next: Mode): void {
       if (phase !== 'idle') return;
       if (activeJp) boards[activeJp.id].update();

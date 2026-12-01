@@ -79,7 +79,7 @@ export function createTableBodies(world: RAPIER.World, friction: number) {
 
   const sideEdge = table.width / 2 - table.sideOpening.inset;
   for (const side of [-1, 1]) {
-    // Keep a piled-up qualification ball inside the side lip even if it bounces above the limiter.
+    // Keep a piled-up protected ball inside the side lip even if it bounces above the limiter.
     const z = (table.sideOpening.rearZ + table.lower.frontZ) / 2;
     world.createCollider(RAPIER.ColliderDesc.cuboid(0.025, 3.1, (table.lower.frontZ - table.sideOpening.rearZ) / 2)
       .setTranslation(side * (sideEdge + 0.025), 2.9, z)
@@ -104,7 +104,7 @@ export function applyRollingDrag(body: RAPIER.RigidBody, drag: number, shape?: P
 
 export function createPieceBody(
   world: RAPIER.World, position: RAPIER.Vector, shape: PieceShape, yaw = 0,
-  friction = DEFAULT_TUNING.friction, drag = DEFAULT_TUNING.rollingDrag,
+  friction = DEFAULT_TUNING.friction, drag = DEFAULT_TUNING.rollingDrag, retainAtSides = false,
 ) {
   const vertices = PIECES[shape].vertices;
   const desc = vertices ? RAPIER.ColliderDesc.convexHull(vertices) : RAPIER.ColliderDesc.ball(PIECES[shape].clearance);
@@ -118,6 +118,6 @@ export function createPieceBody(
     .setAdditionalSolverIterations(shape === 'reuleaux' ? 6 : 0));
   applyRollingDrag(body, drag, shape);
   const collider = world.createCollider(desc.setMass(0.015).setFriction(friction).setRestitution(0.035)
-    .setCollisionGroups(collisionGroups(shape === 'qualification' ? qualificationPieces : ordinaryPieces)), body);
+    .setCollisionGroups(collisionGroups(retainAtSides || shape === 'qualification' ? qualificationPieces : ordinaryPieces)), body);
   return { body, collider };
 }

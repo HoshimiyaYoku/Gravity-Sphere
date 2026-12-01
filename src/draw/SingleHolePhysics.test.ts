@@ -1,3 +1,4 @@
+import { energyDraw } from './miniGameDraw';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { beforeAll, describe, expect, it } from 'vitest';
 
@@ -129,4 +130,8 @@ describe('single-hole Rapier draw', () => {
       physics.dispose();
     }
   });
+});
+
+it('uses the configured energy draw probability boundaries', () => {
+  expect([0, 0.599, 0.6, 0.899, 0.9, 0.999].map(energyDraw)).toEqual(['wheel', 'wheel', 3, 3, 6, 6]);
 });

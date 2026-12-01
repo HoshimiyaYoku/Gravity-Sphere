@@ -260,7 +260,7 @@ export class TableSimulation {
     const qualified = shape === 'qualification';
     const { body, collider } = createPieceBody(
       this.world, { x, y: y + PIECES[shape].clearance, z }, shape,
-      qualified ? 0 : this.random.range(-Math.PI, Math.PI), this.tuning.friction, this.tuning.rollingDrag,
+      qualified ? 0 : this.random.range(-Math.PI, Math.PI), this.tuning.friction, this.tuning.rollingDrag, options.miniGame === 'wheel',
     );
     if (options.velocity) body.setLinvel(options.velocity, true);
     const id = `ball-${String(number).padStart(4, '0')}`;

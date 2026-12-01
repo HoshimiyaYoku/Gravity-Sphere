@@ -1,4 +1,5 @@
 export const MINI_GAME_BALLS = {
+  wheel: { label: '转盘球', color: 0xbb69ff },
   gate: { label: '闸门球', color: 0x5eafff },
   balance: { label: '配重球', color: 0xff8f50 },
 } as const;
@@ -8,6 +9,11 @@ export type MiniGameBall = keyof typeof MINI_GAME_BALLS;
 export const MINI_DRAW_CHARGE = 8;
 export const MINI_DRAW_INTERVAL = 10;
 export const FRONT_CHARGE_CHANCE = 0.20;
+
+export function energyDraw(roll: number): 'wheel' | 3 | 6 {
+  if (roll < 0.60) return 'wheel';
+  return roll < 0.90 ? 3 : 6;
+}
 
 export function earnsCharge(event: { outlet: string; qualified: boolean; miniGame?: MiniGameBall }, roll: () => number): boolean {
   return event.outlet === 'front' && !event.qualified && !event.miniGame && roll() < FRONT_CHARGE_CHANCE;

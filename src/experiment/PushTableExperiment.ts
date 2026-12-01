@@ -50,7 +50,7 @@ const { ball, physics } = EXPERIMENT_CONFIG;
 const debugLineLimit = 240;
 const ordinaryColor = new THREE.Color(0xa2c6ba);
 const qualificationColor = new THREE.Color(0xffe058);
-const miniGameColors = { gate: new THREE.Color(MINI_GAME_BALLS.gate.color), balance: new THREE.Color(MINI_GAME_BALLS.balance.color) };
+const miniGameColors = { wheel: new THREE.Color(MINI_GAME_BALLS.wheel.color), gate: new THREE.Color(MINI_GAME_BALLS.gate.color), balance: new THREE.Color(MINI_GAME_BALLS.balance.color) };
 
 function pieceGeometry(shape: PieceShape): THREE.BufferGeometry {
   const vertices = PIECES[shape].vertices;
