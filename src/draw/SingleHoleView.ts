@@ -250,8 +250,8 @@ export class SingleHoleView {
     this.ball.position.set(position.x, position.y, position.z);
   }
 
-  setWheel(degrees: number): void {
-    this.wheel.rotation.z = -THREE.MathUtils.degToRad(degrees);
+  setWheelAngle(radians: number): void {
+    this.wheel.rotation.z = radians;
   }
 
   setDial(mode: 'idle' | 'mini' | 'jp' | ChanceMode): void {

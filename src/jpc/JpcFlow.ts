@@ -10,6 +10,8 @@ import type { JackpotWheelView } from './JackpotWheelView';
 
 const RETRY_AFTER_SECONDS = 38;
 const MAX_RAIL_SECONDS = 4.5;
+const DISPLAY_WHEEL_SPEED = 2; // radians per second
+const STOP_TOLERANCE = 0.002;
 
 interface Callbacks {
   onGateResult: (passed: boolean) => void;
@@ -49,6 +51,8 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
   let nextDraw: Mode | undefined;
   let result: { passed?: boolean; mini?: MiniDrawOption; jp?: JpType } | undefined;
   let revealElapsed = 0;
+  let wheelAngle = 0;
+  let stopAngle: number | undefined;
 
   function updateControls(): void {
     close.hidden = phase !== 'complete' || nextDraw !== undefined;
@@ -79,7 +83,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     cabinet.setPresentation('idle');
     cabinet.setDisplay('小游戏轮盘', '等待正面落球');
     cabinet.setDial('idle');
-    cabinet.setWheel(0);
+    cabinet.setWheelAngle(0);
     updateControls();
   }
 
@@ -90,8 +94,10 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     nearMouth = false;
     result = undefined;
     revealElapsed = 0;
+    wheelAngle = 0;
+    stopAngle = undefined;
     retry.hidden = true;
-    cabinet.setWheel(0);
+    cabinet.setWheelAngle(0);
     cabinet.setPresentation('drawing', !reducedMotion.matches);
     cabinet.setDial(mode);
     status.textContent = '上轨发球 · 抽选球沿钢轨进入环形轨道。';
@@ -99,6 +105,11 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     try {
       physics = new SingleHolePhysics(crypto.getRandomValues(new Uint32Array(1))[0]!);
       cabinet.updateBall(physics);
+      if (!reducedMotion.matches) {
+        const { x, z } = physics.ballPosition;
+        wheelAngle = Math.atan2(z, x);
+        cabinet.setWheelAngle(wheelAngle);
+      }
       phase = 'rolling';
     } catch (error) {
       console.error(error);
@@ -153,14 +164,27 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
       const jp = jpTypeAtCrossing(point.x);
       result = { jp };
     }
-    trackWheel(point);
+    stopAngle = Math.atan2(point.z, point.x);
     phase = 'revealing';
-    status.textContent = '轮盘已停止 · 看球沿双钢轨落下。';
+    status.textContent = '已锁定落点 · 看球沿双钢轨落下。';
     cabinet.setDisplay(drawTitle(), '双轨接球');
   }
 
-  function trackWheel({ x, z }: Readonly<{ x: number; z: number }>): void {
-    cabinet.setWheel(-Math.atan2(z, x) * 180 / Math.PI);
+  function updateWheel(target: number, seconds: number, settling: boolean): boolean {
+    // The ball's bearing can change rapidly as its orbit shrinks into the hole.
+    const difference = target - wheelAngle;
+    const delta = Math.atan2(Math.sin(difference), Math.cos(difference));
+    const dt = Math.min(seconds, 1 / 30);
+    const limit = DISPLAY_WHEEL_SPEED * dt;
+    if (reducedMotion.matches || Math.abs(delta) <= Math.min(STOP_TOLERANCE, limit)) {
+      wheelAngle = target;
+      cabinet.setWheelAngle(wheelAngle);
+      return true;
+    }
+    const step = settling ? delta * -Math.expm1(-9 * dt) : delta;
+    wheelAngle += Math.max(-limit, Math.min(limit, step));
+    cabinet.setWheelAngle(wheelAngle);
+    return false;
   }
 
   function holdResult(): void {
@@ -198,7 +222,10 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
       }
     });
     cabinet.updateBall(physics);
-    if (phase === 'rolling' && !reducedMotion.matches) trackWheel(draw.ballPosition);
+    if (phase === 'rolling' && !reducedMotion.matches) {
+      const { x, z } = draw.ballPosition;
+      updateWheel(Math.atan2(z, x), seconds, false);
+    }
     if (phase === 'rolling' && entering && draw.ballPosition.y < DRAW_LAYOUT.wallTopY) {
       entering = false;
       status.textContent = drawTitle() + ' · 外圈绕行';
@@ -217,7 +244,8 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
       status.textContent = '球尚未穿孔，可以继续等待或复位。';
     }
     if (phase === 'revealing') {
-      if (draw.ballPosition.z >= DRAW_RAIL.endZ || revealElapsed >= MAX_RAIL_SECONDS) finishReveal();
+      const stopped = updateWheel(stopAngle!, seconds, true);
+      if (stopped && (draw.ballPosition.z >= DRAW_RAIL.endZ || revealElapsed >= MAX_RAIL_SECONDS)) finishReveal();
     }
   }
 
