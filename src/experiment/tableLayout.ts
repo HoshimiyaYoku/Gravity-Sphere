@@ -21,6 +21,21 @@ const openingCenter = (table.sideOpening.frontZ + table.sideOpening.rearZ) / 2;
 export const STAGES = [table.upper, table.middle, table.lower] as const;
 export const BALL_TOWER: TableBox = { size: [0.78, 1.04, 0.76], center: [-2.69, table.middle.topY + 0.52, 1.10] };
 
+export const UPPER_FEED = {
+  player: { start: [-0.43, 3.50, -4.44], yaw: 0, lengthZ: 1.62, drop: 0.85, speed: 2.30 },
+  reward: { start: [0.95, 3.72, -4.45], yaw: -0.24, lengthZ: 2.55, drop: 1.27, speed: 2.85 },
+  halfGauge: 0.112,
+  radius: 0.033,
+  maxAimDegrees: 36,
+} as const;
+
+export type UpperFeed = 'player' | 'reward';
+
+export function upperRailGeometry(channel: UpperFeed) {
+  const { lengthZ, drop } = UPPER_FEED[channel];
+  return { length: Math.hypot(drop, lengthZ), tilt: Math.atan2(lengthZ, -drop), lengthZ, drop };
+}
+
 const pusherWidth = table.width - 0.08;
 export const PUSHER_BOX: TableBox = { size: [pusherWidth, pusherWidth / 10, pusherWidth / 2], center: [0, 0, 0] };
 
@@ -93,12 +108,18 @@ export const TABLE_BOXES: ReadonlyArray<{ box: TableBox; material: TableMaterial
     box: boxAcrossZ(railThickness, -0.22, top, rear, front, side * (halfWidth + railThickness / 2)),
     material: 'rail' as const,
   }))),
-  ...[-1, 1].map((side) => ({
-    box: boxAcrossZ(0.69, table.lower.topY + table.sideOpening.maxHeight,
+  ...[-1, 1].flatMap((side) => [{
+    box: boxAcrossZ(railThickness, table.lower.topY + table.sideOpening.maxHeight,
       table.lower.topY + railHeight, table.sideOpening.rearZ, table.lower.frontZ,
-      side * (sideEdgeX + 0.08)),
+      side * (sideEdgeX + railThickness / 2)),
     material: 'rail' as const,
-  })),
+  }, {
+    // A short return joins the inlet to the recessed wall above the side opening.
+    box: boxAcrossZ(halfWidth - sideEdgeX + railThickness, table.sideOpening.maxHeight, railHeight,
+      table.sideOpening.rearZ - railThickness, table.sideOpening.rearZ,
+      side * (sideEdgeX + halfWidth + railThickness) / 2),
+    material: 'rail' as const,
+  }]),
   { box: boxAcrossZ(table.width, -0.99, -0.87, table.lower.frontZ, table.lower.frontZ + 1.12), material: 'chute' },
   ...[-1, 1].map((side) => ({
     box: boxAcrossZ(1.06, -0.99, -0.87, table.sideOpening.rearZ, table.sideOpening.frontZ, side * (sideEdgeX + 0.49)),

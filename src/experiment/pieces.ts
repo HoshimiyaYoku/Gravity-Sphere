@@ -82,15 +82,12 @@ const tetrahedronVertices = new Float32Array([
   0, 0.1755, 0,
 ]);
 
-export const QUALIFICATION_RADII = { x: 0.217, y: 0.217, z: 0.29 } as const;
+export const QUALIFICATION_RADIUS = 0.32;
 
 export const PIECES = {
   sphere: { clearance: radius, vertices: null },
   reuleaux: createReuleauxTetrahedron(radius * 2),
   ellipsoid: { clearance: 0.111, vertices: ellipsoidVertices(0.196, 0.111, 0.129) },
   tetrahedron: { clearance: 0.072, vertices: tetrahedronVertices },
-  qualification: {
-    clearance: QUALIFICATION_RADII.y,
-    vertices: ellipsoidVertices(QUALIFICATION_RADII.x, QUALIFICATION_RADII.y, QUALIFICATION_RADII.z),
-  },
+  qualification: { clearance: QUALIFICATION_RADIUS, vertices: null },
 } satisfies Record<PieceShape, { clearance: number; vertices: Float32Array | null }>;

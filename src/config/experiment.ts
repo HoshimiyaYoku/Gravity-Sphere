@@ -25,5 +25,5 @@ export const EXPERIMENT_CONFIG = {
 export const DEFAULT_TUNING = {
   friction: 1.45,
   rollingDrag: 3.5,
-  activeLimit: 180,
+  activeLimit: 300,
 };

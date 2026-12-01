@@ -55,6 +55,10 @@
           <button id="reset" class="button" type="button">同种子重置</button>
         </div>
 
+        <label class="tuning-row aim-row" for="feed-aim">
+          <span>普通投球角度 <output id="feed-aim-value" for="feed-aim">0°</output></span>
+          <input type="range" id="feed-aim" min="-36" max="36" step="1" value="0" />
+        </label>
         <label class="select-row" for="piece-shape">
           <span>投放形状</span>
           <select id="piece-shape">
@@ -104,7 +108,7 @@
             <span>常规同屏上限</span>
             <select id="active-limit">
               <option value="144">144</option><option value="180">180</option>
-              <option value="360">360</option><option value="600">600</option><option value="1000">1000</option>
+              <option value="300">300</option><option value="360">360</option><option value="600">600</option><option value="1000">1000</option>
             </select>
           </label>
           <label class="switch-row">

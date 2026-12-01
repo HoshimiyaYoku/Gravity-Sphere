@@ -6,6 +6,7 @@ import { GATE_WINDOW, GateChallenge } from './draw/GateChallenge';
 import { MINI_DRAW_CHARGE, MINI_DRAW_INTERVAL, MINI_GAME_BALLS } from './draw/miniGameDraw';
 import { PushTableExperiment, type ExperimentEvent, type ExperimentSnapshot } from './experiment/PushTableExperiment';
 import { PIECE_SHAPES } from './experiment/pieces';
+import { UPPER_FEED } from './experiment/tableLayout';
 import { createJpcFlow } from './jpc/JpcFlow';
 
 function element<T extends HTMLElement>(id: string): T {
@@ -114,18 +115,16 @@ async function boot(): Promise<void> {
     drive.textContent = snapshot.drive ? '停止推块' : '启动推块';
     drive.setAttribute('aria-pressed', String(snapshot.drive));
     pause.textContent = snapshot.paused ? '继续实验' : '暂停实验';
-    spawn.textContent = snapshot.feedingEarnedQualification ? '末段补球 6 颗' : '投放 6 颗';
     const stress = snapshot.crowdStress ? `同屏档 ${snapshot.stressTotal} · 当前 ${snapshot.active} · 峰值 ${snapshot.peak}`
       : snapshot.stressTotal ? `累计测试 ${snapshot.stressFed}/${snapshot.stressTotal} 已投放` : '';
-    const queued = snapshot.queued - snapshot.jackpotQueued;
-    const waiting = queued ? `待投放 ${queued}${!snapshot.drive && !snapshot.stressTotal ? ' · 启动推块后投放' : ''}` : '';
-    feed.textContent = [stress, waiting, snapshot.jackpotQueued ? `末段待投 ${snapshot.jackpotQueued}` : ''].filter(Boolean).join(' · ');
+    const queued = snapshot.queued - snapshot.rewardQueued;
+    const waiting = queued ? `普通待投 ${queued}` : '';
+    feed.textContent = [stress, waiting, snapshot.rewardQueued ? `上层奖励待放 ${snapshot.rewardQueued}` : ''].filter(Boolean).join(' · ');
     feed.hidden = !feed.textContent;
     qualify.disabled = snapshot.qualification !== 'idle' || snapshot.stressTotal > 0 || pendingJpc || !jpc.idle || !!gate || earnedQualifications > 0;
     qualificationState.textContent = snapshot.stressTotal ? '重置推台后可投放 JPC 测试资格球。'
-      : snapshot.qualification === 'queued' ? '等待末段腾出资格球的位置。'
-      : snapshot.feedingEarnedQualification ? '金球在末段。用「末段补球」把它向前挤出。'
-      : snapshot.qualification === 'on-table' ? '金色资格球在末段。把它从正面推出可开启 JPC。'
+      : snapshot.qualification === 'queued' ? '金色资格球在上层奖励轨排队。'
+      : snapshot.qualification === 'on-table' ? '金色资格球已从上层入台。把它从正面推出可开启 JPC。'
       : qualificationReport || '测试入口。金色资格球从正面推出后开启 JPC。';
     const lineNote = snapshot.debugLimited ? ' · 超过 240 件时隐藏调试线' : '';
     stats.textContent = `左侧 ${snapshot.left} · 右侧 ${snapshot.right} · 峰值 ${snapshot.peak} · 越界 ${snapshot.recovered} · 物理步 ${snapshot.physicsStepMilliseconds.toFixed(1)} ms · 追帧丢弃 ${snapshot.droppedSeconds.toFixed(1)} s${lineNote}`;
@@ -147,10 +146,10 @@ async function boot(): Promise<void> {
           pendingJpc = false;
           qualificationReport = '资格球已从正面落下。';
           jpc.open('jp');
-        } else if (earnedQualifications > 0 && experiment.requestQualification('earned')) {
+        } else if (earnedQualifications > 0 && experiment.requestQualification()) {
           earnedQualifications -= 1;
           qualificationReport = '闸门挑战达标，已赢得金色资格球。';
-        } else if (miniCharge >= MINI_DRAW_CHARGE && miniCooldown === 0 && !experiment.feedingEarnedQualification) {
+        } else if (miniCharge >= MINI_DRAW_CHARGE && miniCooldown === 0) {
           miniCharge -= MINI_DRAW_CHARGE;
           jpc.open('mini');
         }
@@ -261,6 +260,15 @@ async function boot(): Promise<void> {
   bindTuning('friction', 'friction');
   bindTuning('rolling-drag', 'rollingDrag');
   bindTuning('active-limit', 'activeLimit');
+  const aim = element<HTMLInputElement>('feed-aim');
+  const aimValue = element('feed-aim-value');
+  aim.min = String(-UPPER_FEED.maxAimDegrees);
+  aim.max = String(UPPER_FEED.maxAimDegrees);
+  aim.value = '0';
+  aim.addEventListener('input', () => {
+    aimValue.textContent = `${aim.value}°`;
+    experiment.setAim(Number(aim.value));
+  });
 
   const shape = element<HTMLSelectElement>('piece-shape');
   shape.value = 'sphere';

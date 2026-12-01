@@ -8,7 +8,7 @@ import { MINI_GAME_BALLS, type MiniGameBall } from '../draw/miniGameDraw';
 import { SingleHoleView } from '../draw/SingleHoleView';
 import { JackpotWheelView } from '../jpc/JackpotWheelView';
 import { PIECES, PIECE_SHAPES, type PieceShape, type ShapeSelection } from './pieces';
-import { BALL_TOWER, PUSHER_BOX, STAGES, TABLE_BOXES, createLowerDeckMeshData, type TableBox } from './tableLayout';
+import { BALL_TOWER, PUSHER_BOX, STAGES, TABLE_BOXES, UPPER_FEED, createLowerDeckMeshData, upperRailGeometry, type TableBox, type UpperFeed } from './tableLayout';
 import { TableSimulation, type ExperimentEvent } from './TableSimulation';
 
 export type { ExperimentEvent } from './TableSimulation';
@@ -22,7 +22,7 @@ export interface ExperimentSnapshot {
   recovered: number;
   peak: number;
   queued: number;
-  jackpotQueued: number;
+  rewardQueued: number;
   stressFed: number;
   stressTotal: number;
   crowdStress: boolean;
@@ -31,7 +31,6 @@ export interface ExperimentSnapshot {
   paused: boolean;
   droppedSeconds: number;
   qualification: TableSimulation['qualification'];
-  feedingEarnedQualification: boolean;
   debugLimited: boolean;
 }
 
@@ -57,6 +56,7 @@ function pieceGeometry(shape: PieceShape): THREE.BufferGeometry {
     return new ConvexGeometry(points);
   }
 
+  if (shape === 'qualification') return new THREE.SphereGeometry(PIECES.qualification.clearance, 18, 12);
   const geometry = new THREE.SphereGeometry(ball.radius, 10, 8);
   const positions = geometry.getAttribute('position');
   const colors = new Float32Array(positions.count * 3);
@@ -84,6 +84,8 @@ export class PushTableExperiment {
   private readonly debugLines = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ vertexColors: true, depthTest: false }));
   private readonly pusherViews: THREE.Mesh[] = [];
   private readonly towerView = new THREE.Group();
+  private readonly playerRails = this.createFeedRailView('player');
+  private aimDegrees = 0;
   private readonly pusherMaterial = new THREE.MeshStandardMaterial({ color: 0xbd9357, metalness: 0.45, roughness: 0.44 });
   private simulation: TableSimulation;
   private shape: ShapeSelection = 'sphere';
@@ -123,6 +125,7 @@ export class PushTableExperiment {
     this.simulation = new TableSimulation(DEFAULT_TUNING, this.shape, true, callbacks.onEvent, true);
     this.createTable();
     this.createBallTower();
+    this.scene.add(this.playerRails, this.createFeedRailView('reward'));
     this.cabinet.group.scale.setScalar(0.52);
     this.cabinet.group.position.set(-4.08, 1.50, -4.55);
     this.cabinet.group.rotation.y = -Math.PI / 3;
@@ -192,16 +195,18 @@ export class PushTableExperiment {
 
   reset(): void { this.rebuild(); }
 
-  get feedingEarnedQualification(): boolean { return this.simulation.feedingEarnedQualification; }
+  setAim(degrees: number): void {
+    this.aimDegrees = degrees;
+    this.simulation.setAim(degrees);
+  }
 
   spawnBatch(): void {
-    if (this.feedingEarnedQualification) this.simulation.enqueueQualificationSupport();
-    else this.simulation.enqueue(ball.spawnBatchSize, this.shape);
+    this.simulation.enqueue(ball.spawnBatchSize, this.shape);
     this.emitSnapshot();
   }
 
-  requestQualification(source: 'test' | 'earned' = 'test'): boolean {
-    const accepted = this.simulation.requestQualification(source);
+  requestQualification(): boolean {
+    const accepted = this.simulation.requestQualification();
     if (accepted) this.emitSnapshot();
     return accepted;
   }
@@ -259,6 +264,7 @@ export class PushTableExperiment {
     if (crowdCapacity !== undefined) tuning.activeLimit = crowdCapacity;
     this.simulation.dispose();
     this.simulation = new TableSimulation(tuning, this.shape, crowdCapacity === undefined, this.callbacks.onEvent, crowdCapacity === undefined);
+    this.simulation.setAim(this.aimDegrees);
     this.simulation.setBallTower(this.towerView.visible);
     for (const slots of this.renderedPieces.values()) slots.length = 0;
     this.stepRunner.reset();
@@ -286,6 +292,26 @@ export class PushTableExperiment {
       this.pusherViews.push(pusher);
       this.scene.add(pusher);
     });
+  }
+
+  private createFeedRailView(channel: UpperFeed): THREE.Group {
+    const rail = new THREE.Group();
+    const { start, yaw } = UPPER_FEED[channel];
+    const { length, tilt, lengthZ, drop } = upperRailGeometry(channel);
+    rail.position.set(start[0], start[1], start[2]);
+    rail.rotation.y = yaw;
+    const rod = new THREE.CapsuleGeometry(UPPER_FEED.radius, length, 3, 8);
+    const steel = new THREE.MeshStandardMaterial({
+      color: channel === 'player' ? 0x9ddfdb : 0xe5c481, metalness: 0.42, roughness: 0.31,
+      emissive: channel === 'player' ? 0x146760 : 0x715023, emissiveIntensity: 0.48,
+    });
+    for (const x of [-UPPER_FEED.halfGauge, UPPER_FEED.halfGauge]) {
+      const mesh = new THREE.Mesh(rod, steel);
+      mesh.position.set(x, -drop / 2, lengthZ / 2);
+      mesh.rotation.x = tilt;
+      rail.add(mesh);
+    }
+    return rail;
   }
 
   private boxMesh(box: TableBox, material: THREE.MeshStandardMaterial): THREE.Mesh {
@@ -349,6 +375,7 @@ export class PushTableExperiment {
   }
 
   private syncVisuals(): void {
+    this.playerRails.rotation.y = this.simulation.playerRailAngle;
     this.changedInstances.clear();
     for (const instances of this.instances.values()) instances.count = 0;
     for (const { body, shape, number, qualified, miniGame } of this.simulation.pieces.values()) {
@@ -411,10 +438,9 @@ export class PushTableExperiment {
     this.callbacks.onSnapshot({
       fps: this.fps, active: sim.pieces.size, front: sim.outlets.front, left: sim.outlets.left, right: sim.outlets.right,
       recovered: sim.recovered, peak: sim.peakActive, queued: sim.queued, stressFed: sim.stressFed, stressTotal: sim.stressTotal,
-      jackpotQueued: sim.jackpotQueued,
+      rewardQueued: sim.rewardQueued,
       crowdStress: sim.crowdStress, physicsStepMilliseconds: this.physicsStepMilliseconds,
       drive: sim.running, paused: this.paused, droppedSeconds: this.droppedSeconds, qualification: sim.qualification,
-      feedingEarnedQualification: sim.feedingEarnedQualification,
       debugLimited: this.showDebug && sim.pieces.size > debugLineLimit,
     });
   }

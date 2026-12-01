@@ -3,9 +3,9 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { DEFAULT_TUNING, EXPERIMENT_CONFIG } from '../config/experiment';
 import { smoothPingPong } from '../core/motion';
 import { PIECES, type PieceShape } from './pieces';
-import { BALL_TOWER, OUTLETS, PUSHER_BOX, STAGES, TABLE_BOXES, createLowerDeckMeshData, pusherStroke, pusherTopY, type Outlet, type TableBox } from './tableLayout';
+import { BALL_TOWER, OUTLETS, PUSHER_BOX, STAGES, TABLE_BOXES, UPPER_FEED, createLowerDeckMeshData, pusherStroke, pusherTopY, upperRailGeometry, type Outlet, type TableBox, type UpperFeed } from './tableLayout';
 
-const { table, ball } = EXPERIMENT_CONFIG;
+const { table } = EXPERIMENT_CONFIG;
 const ordinaryPieces = 0x0001;
 const qualificationPieces = 0x0002;
 const qualificationGuard = 0x0004;
@@ -22,6 +22,19 @@ function yawRotation(yaw: number): RAPIER.Rotation {
 function boxCollider(box: TableBox): RAPIER.ColliderDesc {
   return RAPIER.ColliderDesc.cuboid(box.size[0] / 2, box.size[1] / 2, box.size[2] / 2)
     .setTranslation(...box.center);
+}
+
+export function createUpperFeedRails(world: RAPIER.World, channel: UpperFeed): RAPIER.RigidBody {
+  const feed = UPPER_FEED[channel];
+  const [startX, startY, startZ] = feed.start;
+  const body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(startX, startY, startZ).setRotation(yawRotation(feed.yaw)));
+  const { length, lengthZ, drop, tilt } = upperRailGeometry(channel);
+  for (const x of [-UPPER_FEED.halfGauge, UPPER_FEED.halfGauge]) {
+    world.createCollider(RAPIER.ColliderDesc.capsule(length / 2, UPPER_FEED.radius)
+      .setTranslation(x, -drop / 2, lengthZ / 2)
+      .setRotation({ x: Math.sin(tilt / 2), y: 0, z: 0, w: Math.cos(tilt / 2) }).setFriction(0.08), body);
+  }
+  return body;
 }
 
 export function createBallTowerCollider(world: RAPIER.World, friction: number): RAPIER.Collider {
@@ -69,7 +82,8 @@ export function positionPusher(pusher: RAPIER.RigidBody, stageIndex: number, sec
   pusher.setNextKinematicTranslation({ x: 0, y: pusherTopY(stageIndex) - PUSHER_BOX.size[1] / 2, z: restZ + progress * (reachZ - restZ) });
 }
 
-export function applyRollingDrag(body: RAPIER.RigidBody, drag: number): void {
+export function applyRollingDrag(body: RAPIER.RigidBody, drag: number, shape?: PieceShape): void {
+  if (shape === 'qualification') drag *= 0.48;
   body.setLinearDamping(0.18 + drag * 0.17);
   body.setAngularDamping(drag);
 }
@@ -79,7 +93,7 @@ export function createPieceBody(
   friction = DEFAULT_TUNING.friction, drag = DEFAULT_TUNING.rollingDrag,
 ) {
   const vertices = PIECES[shape].vertices;
-  const desc = vertices ? RAPIER.ColliderDesc.convexHull(vertices) : RAPIER.ColliderDesc.ball(ball.radius);
+  const desc = vertices ? RAPIER.ColliderDesc.convexHull(vertices) : RAPIER.ColliderDesc.ball(PIECES[shape].clearance);
   if (!desc) throw new Error(`Invalid convex collider: ${shape}`);
 
   const body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic()
@@ -88,7 +102,7 @@ export function createPieceBody(
     .setCcdEnabled(shape === 'sphere' || shape === 'qualification')
     .setSoftCcdPrediction(shape === 'sphere' || shape === 'qualification' ? 0 : 0.06)
     .setAdditionalSolverIterations(shape === 'reuleaux' ? 6 : 0));
-  applyRollingDrag(body, drag);
+  applyRollingDrag(body, drag, shape);
   const collider = world.createCollider(desc.setMass(0.015).setFriction(friction).setRestitution(0.035)
     .setCollisionGroups(collisionGroups(shape === 'qualification' ? qualificationPieces : ordinaryPieces)), body);
   return { body, collider };

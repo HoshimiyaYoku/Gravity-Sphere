@@ -2,7 +2,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import { DEFAULT_TUNING, EXPERIMENT_CONFIG } from '../config/experiment';
-import { QUALIFICATION_RADII } from './pieces';
+import { QUALIFICATION_RADIUS } from './pieces';
 import { PUSHER_BOX, STAGES, TABLE_BOXES, pusherStroke, pusherTopY } from './tableLayout';
 import { createPieceBody, createTableBodies, positionPusher } from './tablePhysics';
 
@@ -139,17 +139,16 @@ describe('half-deck cuboid pushers', () => {
     expect(run(7)).toBe(true);
   });
 
-  it.each([-1, 1])('passes ordinary balls but stops a tilted qualification ball at side %d', (side) => {
-    const escaped = (shape: 'sphere' | 'qualification', tilt = 0, lift = 0): boolean => {
+  it.each([-1, 1])('passes ordinary balls but retains a large spherical qualification at side %d', (side) => {
+    const escaped = (shape: 'sphere' | 'qualification', lift = 0): boolean => {
       const world = new RAPIER.World(physics.gravity);
       world.timestep = physics.fixedStepSeconds;
       const events = new RAPIER.EventQueue(true);
       try {
         const { outletByHandle } = createTableBodies(world, DEFAULT_TUNING.friction);
-        const height = shape === 'sphere' ? ball.radius : Math.hypot(QUALIFICATION_RADII.y * Math.cos(tilt), QUALIFICATION_RADII.z * Math.sin(tilt));
+        const height = shape === 'sphere' ? ball.radius : QUALIFICATION_RADIUS;
         const z = (table.sideOpening.rearZ + table.sideOpening.frontZ) / 2;
         const { body, collider } = createPieceBody(world, { x: side * 1.37, y: height + 0.003 + lift, z }, shape);
-        body.setRotation({ x: Math.sin(tilt / 2), y: 0, z: 0, w: Math.cos(tilt / 2) }, true);
         body.setLinvel({ x: side * 4, y: 0, z: 0 }, true);
         for (let step = 0; step < 2 / world.timestep; step += 1) {
           world.step(events);
@@ -168,7 +167,7 @@ describe('half-deck cuboid pushers', () => {
       }
     };
     expect(escaped('sphere')).toBe(true);
-    for (const angle of [0, Math.PI / 4, Math.PI / 2]) expect(escaped('qualification', angle)).toBe(false);
-    expect(escaped('qualification', Math.PI / 4, 1.7)).toBe(false);
+    expect(escaped('qualification')).toBe(false);
+    expect(escaped('qualification', 1.7)).toBe(false);
   });
 });
