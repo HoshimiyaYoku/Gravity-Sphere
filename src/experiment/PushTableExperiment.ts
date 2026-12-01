@@ -48,6 +48,7 @@ interface ExperimentCallbacks {
 
 const { ball, physics } = EXPERIMENT_CONFIG;
 const debugLineLimit = 240;
+const cabinetFov = 45;
 const ordinaryColor = new THREE.Color(0xd4dccc);
 const qualificationColor = new THREE.Color(0xffcd45);
 const miniGameColors = { wheel: new THREE.Color(MINI_GAME_BALLS.wheel.color), gate: new THREE.Color(MINI_GAME_BALLS.gate.color), balance: new THREE.Color(MINI_GAME_BALLS.balance.color) };
@@ -83,7 +84,7 @@ export class PushTableExperiment {
   readonly jackpotBoards = { ember: new JackpotWheelView('ember'), star: new JackpotWheelView('star') };
   private readonly scene = new THREE.Scene();
   private readonly renderer: THREE.WebGLRenderer;
-  private readonly camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
+  private readonly camera = new THREE.PerspectiveCamera(cabinetFov, 1, 0.1, 100);
   private readonly controls: OrbitControls;
   private readonly resizeObserver: ResizeObserver;
   private readonly stepRunner = new FixedStepRunner(physics.fixedStepSeconds, physics.maxSubSteps);
@@ -102,6 +103,8 @@ export class PushTableExperiment {
   private shape: ShapeSelection = 'sphere';
   private paused = false;
   private showDebug = false;
+  private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  private introSeconds = 0;
   private lastFrame = 0;
   private lastSnapshot = 0;
   private lastDebugFrame = -Infinity;
@@ -118,8 +121,10 @@ export class PushTableExperiment {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.camera.position.set(6.7, 14.5, 14.4);
     this.controls = new OrbitControls(this.camera, canvas);
-    this.controls.target.set(0.1, 0.60, -1.95);
-    this.controls.enableDamping = true;
+    this.controls.target.set(0.1, 0.60, -1.25);
+    this.controls.rotateSpeed = 0.78;
+    this.controls.zoomSpeed = 0.82;
+    this.controls.enableDamping = !this.reducedMotion.matches;
     this.controls.minDistance = 5.2;
     this.controls.maxDistance = 29;
     this.controls.maxPolarAngle = Math.PI * 0.48;
@@ -478,6 +483,8 @@ export class PushTableExperiment {
       this.droppedSeconds += report.droppedSeconds;
       this.callbacks.onFrame(frameSeconds);
       this.cabinet.tickPresentation(frameSeconds);
+      this.jackpotBoards.ember.tickPresentation(frameSeconds, this.reducedMotion.matches);
+      this.jackpotBoards.star.tickPresentation(frameSeconds, this.reducedMotion.matches);
     }
     if (frameSeconds > 0) this.fps = this.fps === 0 ? 1 / frameSeconds : THREE.MathUtils.lerp(this.fps, 1 / frameSeconds, 0.08);
     this.syncVisuals();
@@ -486,6 +493,14 @@ export class PushTableExperiment {
       this.lastDebugFrame = time;
       this.updateDebugLines();
     }
+    const cameraSeconds = Math.min(frameSeconds, 0.1);
+    if (this.introSeconds < 0.85) {
+      this.introSeconds = this.reducedMotion.matches ? 0.85 : Math.min(0.85, this.introSeconds + cameraSeconds);
+      this.camera.zoom = 1 - 0.045 * (1 - this.introSeconds / 0.85) ** 3;
+      this.camera.updateProjectionMatrix();
+    }
+    this.controls.enableDamping = !this.reducedMotion.matches;
+    this.controls.dampingFactor = 1 - Math.exp(-8 * cameraSeconds);
     this.controls.update();
     this.renderer.render(this.scene, this.camera);
     if (time - this.lastSnapshot >= 250) {
@@ -563,8 +578,8 @@ export class PushTableExperiment {
     const height = Math.max(canvas.clientHeight, 1);
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / height;
-    const widthFov = 2 * Math.atan(Math.tan(21 * Math.PI / 180) / this.camera.aspect) * 180 / Math.PI;
-    this.camera.fov = Math.min(95, Math.max(42, widthFov));
+    const widthFov = 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(cabinetFov / 2)) / this.camera.aspect) * 180 / Math.PI;
+    this.camera.fov = Math.min(95, Math.max(cabinetFov, widthFov));
     this.camera.updateProjectionMatrix();
   }
 

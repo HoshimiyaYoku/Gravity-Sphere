@@ -18,6 +18,7 @@ export class JackpotWheelView {
   private readonly ball: THREE.Mesh;
   private readonly labels: THREE.CanvasTexture;
   private readonly highlight: THREE.Mesh;
+  private revealSeconds = 0;
 
   constructor(variant: JpId) {
     const { innerRadius, outerRadius, ballRadius, wallTop, shutterY, floorY } = JACKPOT_WHEEL;
@@ -111,6 +112,7 @@ export class JackpotWheelView {
   update(physics?: JackpotWheelPhysics): void {
     this.ball.visible = physics !== undefined;
     this.highlight.visible = false;
+    this.revealSeconds = 0;
     if (!physics) return;
     this.rotor.rotation.y = -physics.angle;
     this.shutter.rotation.y = -physics.shutterAngle;
@@ -123,6 +125,15 @@ export class JackpotWheelView {
     const radius = (JACKPOT_WHEEL.innerRadius + JACKPOT_WHEEL.outerRadius) / 2;
     this.highlight.position.set(radius * Math.cos(angle), 0.12, radius * Math.sin(angle));
     this.highlight.visible = true;
+    this.highlight.scale.setScalar(1);
+    this.revealSeconds = 0.72;
+  }
+
+  tickPresentation(seconds: number, reducedMotion: boolean): void {
+    if (this.revealSeconds <= 0) return;
+    this.revealSeconds = reducedMotion ? 0 : Math.max(0, this.revealSeconds - Math.min(seconds, 0.1));
+    const remaining = this.revealSeconds / 0.72;
+    this.highlight.scale.setScalar(1 + 0.6 * remaining ** 2);
   }
 
   dispose(): void { this.labels.dispose(); }

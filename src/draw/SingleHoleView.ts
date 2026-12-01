@@ -118,6 +118,8 @@ export class SingleHoleView {
   private presentation: 'idle' | 'drawing' | 'prize' = 'idle';
   private animationTime = 0;
   private animated = false;
+  private ballCollected = false;
+  private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   private charge = 0;
   private cooldown = 0;
   private pending = '';
@@ -238,11 +240,14 @@ export class SingleHoleView {
 
   updateBall(physics?: SingleHolePhysics): void {
     this.ball.visible = physics !== undefined;
-    if (!physics) return;
+    this.ballCollected = !!physics?.collectionPoint;
+    if (!physics) {
+      this.ball.material.emissiveIntensity = 0.48;
+      return;
+    }
     const position = physics.ballPosition;
     this.feedRails.rotation.y = physics.feedYaw;
     this.ball.position.set(position.x, position.y, position.z);
-    this.ball.material.emissiveIntensity = physics.collectionPoint ? 1.7 : 0.48;
   }
 
   setWheel(degrees: number): void {
@@ -261,7 +266,7 @@ export class SingleHoleView {
     this.animationTime = 0;
     this.wheel.visible = this.pointer.visible = mode !== 'prize';
     this.light.color.setHex(mode === 'prize' ? 0xffcc57 : 0x73dfcb);
-    this.updateLights(mode === 'idle' ? 0.32 : 1);
+    this.updateLights(mode === 'idle' ? 0.32 : animated ? 0.52 : 1);
   }
 
   tickPresentation(seconds: number): void {
@@ -272,17 +277,30 @@ export class SingleHoleView {
         this.paintDisplay();
       }
     }
+    const dt = Math.min(seconds, 0.1);
+    if (this.ball.visible) {
+      const glow = this.ballCollected ? 1.35 : 0.48;
+      this.ball.material.emissiveIntensity = this.reducedMotion.matches ? glow
+        : THREE.MathUtils.damp(this.ball.material.emissiveIntensity, glow, 8, dt);
+    }
     if (!this.animated) return;
-    this.animationTime += Math.min(seconds, 0.1);
-    const speed = this.presentation === 'prize' ? 11 : 4;
-    this.updateLights(1, this.animationTime * speed);
-    if (this.presentation === 'prize' && this.animationTime >= 5) this.setPresentation('prize');
+    if (this.reducedMotion.matches) {
+      this.setPresentation(this.presentation);
+      return;
+    }
+    this.animationTime += dt;
+    const prize = this.presentation === 'prize';
+    const sweep = this.animationTime * (prize ? 5.4 : 3.2);
+    const strength = prize ? 1 - THREE.MathUtils.smoothstep(this.animationTime, 0.65, 2.8) : 1;
+    if (strength === 0) this.setPresentation('prize');
+    else this.updateLights(prize ? 1 : 0.52, sweep, strength);
   }
 
-  private updateLights(width: number, phase?: number): void {
+  private updateLights(width: number, phase = 0, strength = 0): void {
     for (let index = 0; index < this.lightBars.count; index += 1) {
       const column = index % 10;
-      const scale = phase === undefined ? width : 0.22 + Math.max(0, Math.sin(phase - column * 0.72)) ** 2 * 0.78;
+      const wave = (1 + Math.sin(phase - column * 0.54)) / 2;
+      const scale = THREE.MathUtils.lerp(width, 0.4 + 0.6 * wave * wave, strength);
       const y = screenHeight / 2 + 0.057;
       this.lightMatrix.makeScale(scale, 1, 1).setPosition((column - 4.5) * 0.42, index < 10 ? -y : y, 0.013);
       this.lightBars.setMatrixAt(index, this.lightMatrix);
