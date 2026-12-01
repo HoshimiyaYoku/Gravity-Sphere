@@ -3,12 +3,12 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { DEFAULT_TUNING, EXPERIMENT_CONFIG } from '../config/experiment';
 import { smoothPingPong } from '../core/motion';
 import { PIECES, type PieceShape } from './pieces';
-import { ballTowerVertices, OUTLETS, PUSHER_BOX, SIDE_GUIDES, STAGES, TABLE_BOXES, UPPER_FEED, createLowerDeckMeshData, pusherStroke, pusherTopY, upperRailGeometry, type Outlet, type TableBox, type UpperFeed } from './tableLayout';
+import { ballTowerVertices, OUTLETS, PUSHER_BOX, STAGES, TABLE_BOXES, UPPER_FEED, createLowerDeckMeshData, pusherStroke, pusherTopY, upperRailGeometry, type Outlet, type TableBox, type UpperFeed } from './tableLayout';
 
 const { table } = EXPERIMENT_CONFIG;
 const ordinaryPieces = 0x0001;
-const qualificationPieces = 0x0002;
-const qualificationGuard = 0x0004;
+const protectedPieces = 0x0002;
+const sideGuard = 0x0004;
 
 function collisionGroups(member: number, filter = 0xffff): number {
   return (member << 16) | filter;
@@ -47,19 +47,14 @@ export function createBallTower(world: RAPIER.World, layout: TableBox, cylinder:
     : RAPIER.ColliderDesc.convexHull(ballTowerVertices(layout.size))!.setMass(0.09);
   body.setAngularDamping(cylinder ? 1.25 : 0);
   world.createCollider(collider.setFriction(0.27).setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min).setRestitution(0)
-    .setCollisionGroups(collisionGroups(qualificationPieces)), body);
+    .setCollisionGroups(collisionGroups(protectedPieces)), body);
   return body;
 }
 
 export function createTableBodies(world: RAPIER.World, friction: number) {
   const surfaces = TABLE_BOXES.map(({ box }) => world.createCollider(boxCollider(box).setFriction(friction)));
-  for (const { box, yaw } of SIDE_GUIDES) {
-    world.createCollider(boxCollider(box).setRotation(yawRotation(yaw)).setFriction(0.08)
-      .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min));
-  }
   const { vertices, indices } = createLowerDeckMeshData();
-  surfaces.push(world.createCollider(RAPIER.ColliderDesc.trimesh(vertices, indices, RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES)
-    .setFriction(friction)));
+  surfaces.push(world.createCollider(RAPIER.ColliderDesc.trimesh(vertices, indices, RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES).setFriction(friction)));
   const pushers = STAGES.map((_, index) => {
     const body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased()
       .setTranslation(0, pusherTopY(index) - PUSHER_BOX.size[1] / 2, pusherStroke(index).restZ));
@@ -77,13 +72,13 @@ export function createTableBodies(world: RAPIER.World, friction: number) {
     outletByHandle.set(sensor.handle, outlet);
   }
 
-  const sideEdge = table.width / 2 - table.sideOpening.inset;
+  const sideEdge = table.width / 2;
   for (const side of [-1, 1]) {
     // Keep a piled-up protected ball inside the side lip even if it bounces above the limiter.
     const z = (table.sideOpening.rearZ + table.lower.frontZ) / 2;
     world.createCollider(RAPIER.ColliderDesc.cuboid(0.025, 3.1, (table.lower.frontZ - table.sideOpening.rearZ) / 2)
       .setTranslation(side * (sideEdge + 0.025), 2.9, z)
-      .setCollisionGroups(collisionGroups(qualificationGuard, qualificationPieces)));
+      .setCollisionGroups(collisionGroups(sideGuard, protectedPieces)));
   }
 
   return { surfaces, pushers, outletByHandle };
@@ -118,6 +113,6 @@ export function createPieceBody(
     .setAdditionalSolverIterations(shape === 'reuleaux' ? 6 : 0));
   applyRollingDrag(body, drag, shape);
   const collider = world.createCollider(desc.setMass(0.015).setFriction(friction).setRestitution(0.035)
-    .setCollisionGroups(collisionGroups(retainAtSides || shape === 'qualification' ? qualificationPieces : ordinaryPieces)), body);
+    .setCollisionGroups(collisionGroups(retainAtSides || shape === 'qualification' ? protectedPieces : ordinaryPieces)), body);
   return { body, collider };
 }

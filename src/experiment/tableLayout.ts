@@ -15,21 +15,6 @@ const halfWidth = table.width / 2;
 const railThickness = 0.16;
 const railHeight = 1.04;
 const pusherClearance = 0.012;
-const sideEdgeX = halfWidth - table.sideOpening.inset;
-const openingLength = table.sideOpening.frontZ - table.sideOpening.rearZ;
-const openingCenter = (table.sideOpening.frontZ + table.sideOpening.rearZ) / 2;
-
-// Flare the inboard edge of each drain hood out to the sidewall at its entrance.
-const guideRun = 1.20;
-export const SIDE_GUIDES = [-1, 1].map(side => ({
-  box: {
-    size: [0.065, 0.27, Math.hypot(guideRun, halfWidth - sideEdgeX)],
-    center: [side * (halfWidth + sideEdgeX) / 2, table.sideOpening.maxHeight + 0.135,
-      table.sideOpening.rearZ - guideRun / 2],
-  } satisfies TableBox,
-  yaw: -side * Math.atan2(halfWidth - sideEdgeX, guideRun),
-}));
-
 export const STAGES = [table.upper, table.middle, table.lower] as const;
 export const BALL_TOWER: TableBox = { size: [0.98, 0.66, 0.98], center: [0, table.lower.topY + 0.33, table.lower.rearZ + 0.52] };
 
@@ -116,31 +101,33 @@ const sideRails = [
   [table.middle.frontZ, table.sideOpening.rearZ, table.lower.topY + railHeight],
 ] as const;
 
-export function createLowerDeckMeshData(): { vertices: Float32Array; indices: Uint32Array } {
-  const deck = table.lower;
-  const widths = [-halfWidth, -sideEdgeX, sideEdgeX, halfWidth];
-  const depths = [backingRearZ(2), table.sideOpening.rearZ, table.sideOpening.frontZ, deck.frontZ];
-  const vertices = [deck.topY, deck.topY - deck.thickness].flatMap((y) =>
-    depths.flatMap((z) => widths.flatMap((x) => [x, y, z])));
-  const bottom = widths.length * depths.length;
+// A shallow continuous bevel beside each side slot guides moving balls to the lip.
+const bevelStartX = halfWidth - 0.36;
+export function lowerDeckHeight(x: number, z: number): number {
+  const edge = Math.min(1, Math.max(0, (Math.abs(x) - bevelStartX) / (halfWidth - bevelStartX)));
+  const entrance = Math.min(1, Math.max(0, (z - table.sideOpening.rearZ) / 0.40));
+  return table.lower.topY - table.sideOpening.edgeDrop * edge * entrance;
+}
+
+export function createLowerDeckMeshData() {
+  const widths = [-halfWidth, -bevelStartX, bevelStartX, halfWidth];
+  const depths = [backingRearZ(2), table.sideOpening.rearZ, table.sideOpening.rearZ + 0.40, table.lower.frontZ];
+  const top = depths.flatMap(z => widths.flatMap(x => [x, lowerDeckHeight(x, z), z]));
+  const base = depths.flatMap(z => widths.flatMap(x => [x, table.lower.topY - table.lower.thickness, z]));
   const indices: number[] = [];
-  for (let row = 0; row < depths.length - 1; row += 1) {
-    for (let column = 0; column < widths.length - 1; column += 1) {
-      if (row === 1 && column !== 1) continue;
-      const a = row * widths.length + column;
-      const b = a + 1;
-      const c = a + widths.length;
-      const d = c + 1;
-      indices.push(a, c, b, b, c, d, a + bottom, b + bottom, c + bottom, b + bottom, d + bottom, c + bottom);
+  for (let row = 0; row < 3; row += 1) {
+    for (let col = 0; col < 3; col += 1) {
+      const a = row * 4 + col;
+      indices.push(a, a + 4, a + 1, a + 1, a + 4, a + 5,
+        a + 16, a + 17, a + 20, a + 17, a + 21, a + 20);
     }
   }
-  // Join the outline of the side cutouts and front lip to the bottom face.
-  const outline = [0, 1, 2, 3, 7, 6, 10, 11, 15, 14, 13, 12, 8, 9, 5, 4];
-  outline.forEach((a, index) => {
-    const b = outline[(index + 1) % outline.length]!;
-    indices.push(a, b, a + bottom, b, b + bottom, a + bottom);
+  const perimeter = [0, 1, 2, 3, 7, 11, 15, 14, 13, 12, 8, 4];
+  perimeter.forEach((a, i) => {
+    const b = perimeter[(i + 1) % perimeter.length]!;
+    indices.push(a, b, a + 16, b, b + 16, a + 16);
   });
-  return { vertices: new Float32Array(vertices), indices: new Uint32Array(indices) };
+  return { vertices: new Float32Array([...top, ...base]), indices: new Uint32Array(indices) };
 }
 
 export const TABLE_BOXES: ReadonlyArray<{ box: TableBox; material: TableMaterial }> = [
@@ -158,34 +145,27 @@ export const TABLE_BOXES: ReadonlyArray<{ box: TableBox; material: TableMaterial
     box: boxAcrossZ(railThickness, -0.22, top, rear, front, side * (halfWidth + railThickness / 2)),
     material: 'rail' as const,
   }))),
-  ...[-1, 1].flatMap((side) => [{
+  ...[-1, 1].map((side) => ({
     box: boxAcrossZ(railThickness, table.lower.topY + table.sideOpening.maxHeight,
-      table.lower.topY + railHeight, table.sideOpening.rearZ, table.lower.frontZ,
+      table.lower.topY + railHeight, table.sideOpening.rearZ, table.sideOpening.frontZ,
       side * (halfWidth + railThickness / 2)),
     material: 'rail' as const,
-  }, {
-    // The outer lip keeps the deck full-width on both sides of the drain.
-    box: boxAcrossZ(0.13, table.lower.topY - table.lower.thickness, table.lower.topY,
-      table.sideOpening.rearZ, table.sideOpening.frontZ, side * (halfWidth - 0.065)),
-    material: 'lower' as const,
-  }, {
-    box: boxAcrossZ(halfWidth - sideEdgeX, table.sideOpening.maxHeight, table.sideOpening.maxHeight + 0.055,
-      table.sideOpening.rearZ, table.sideOpening.frontZ, side * (halfWidth + sideEdgeX) / 2),
-    material: 'rail' as const,
-  }]),
+  })),
   { box: boxAcrossZ(table.width, -0.99, -0.87, table.lower.frontZ, table.lower.frontZ + 1.12), material: 'chute' },
   ...[-1, 1].map((side) => ({
-    box: boxAcrossZ(1.06, -0.99, -0.87, table.sideOpening.rearZ, table.sideOpening.frontZ, side * (sideEdgeX + 0.49)),
+    box: boxAcrossZ(1.06, -0.99, -0.87, table.sideOpening.rearZ, table.sideOpening.frontZ, side * (halfWidth + 0.53)),
     material: 'chute' as const,
   })),
 ];
 
-// Sensor tops are below the table, beyond the lip. Only actual overlaps are counted.
+// Side sensors begin far enough past the edge that a regular ball's center must leave the deck.
+const sideSensorWidth = 1.05;
+const sideSensorX = halfWidth + EXPERIMENT_CONFIG.ball.radius + 0.01 + sideSensorWidth / 2;
 export const OUTLETS: ReadonlyArray<{ outlet: Outlet; box: TableBox }> = [
   { outlet: 'front', box: boxAcrossZ(table.width + 0.2, -0.81, -0.19, table.lower.frontZ, table.lower.frontZ + 1.6) },
   ...([-1, 1] as const).map((side): { outlet: Outlet; box: TableBox } => ({
     outlet: side < 0 ? 'left' : 'right',
-    box: { size: [1.55, 0.62, openingLength], center: [side * (sideEdgeX + 0.775), -0.5, openingCenter] },
+    box: boxAcrossZ(sideSensorWidth, -0.85, 0.33, table.sideOpening.rearZ, table.sideOpening.frontZ, side * sideSensorX),
   })),
 ];
 

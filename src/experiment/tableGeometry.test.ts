@@ -140,8 +140,8 @@ describe('half-deck cuboid pushers', () => {
     expect(run(7)).toBe(true);
   });
 
-  it.each([-1, 1])('passes ordinary balls but retains a large spherical qualification at side %d', (side) => {
-    const escaped = (shape: 'sphere' | 'qualification', lift = 0): boolean => {
+  it.each([-1, 1])('has a continuous side shelf and only leaks unprotected balls through the side wall at %d', (side) => {
+    const escaped = (shape: 'sphere' | 'qualification', lift = 0, protectedBall = shape === 'qualification'): boolean => {
       const world = new RAPIER.World(physics.gravity);
       world.timestep = physics.fixedStepSeconds;
       const events = new RAPIER.EventQueue(true);
@@ -149,11 +149,14 @@ describe('half-deck cuboid pushers', () => {
         const { outletByHandle } = createTableBodies(world, DEFAULT_TUNING.friction);
         const height = shape === 'sphere' ? ball.radius : QUALIFICATION_RADIUS;
         const z = (table.sideOpening.rearZ + table.sideOpening.frontZ) / 2;
-        const { body, collider } = createPieceBody(world, { x: side * 1.37, y: height + 0.003 + lift, z }, shape);
+        const { body, collider } = createPieceBody(world, { x: side * 1.94, y: height + 0.003 + lift, z }, shape, 0, DEFAULT_TUNING.friction, DEFAULT_TUNING.rollingDrag, protectedBall);
+        world.step();
+        const shelf = new RAPIER.Ray({ x: side * 2.36, y: 0.24, z }, { x: 0, y: -1, z: 0 });
+        expect(world.castRay(shelf, 0.38, true)).not.toBeNull();
         body.setLinvel({ x: side * 4, y: 0, z: 0 }, true);
         for (let step = 0; step < 2 / world.timestep; step += 1) {
           world.step(events);
-          if (shape === 'qualification' && Math.abs(body.translation().x) >= table.width / 2 - table.sideOpening.inset) return true;
+          if (protectedBall && Math.abs(body.translation().x) >= table.width / 2) return true;
           let settled = false;
           events.drainCollisionEvents((first, second, started) => {
             const outlet = outletByHandle.get(first) ?? outletByHandle.get(second);
@@ -168,6 +171,7 @@ describe('half-deck cuboid pushers', () => {
       }
     };
     expect(escaped('sphere')).toBe(true);
+    expect(escaped('sphere', 0, true)).toBe(false);
     expect(escaped('qualification')).toBe(false);
     expect(escaped('qualification', 1.7)).toBe(false);
   });

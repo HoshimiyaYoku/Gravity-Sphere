@@ -9,7 +9,7 @@ import { MINI_GAME_BALLS, type MiniGameBall } from '../draw/miniGameDraw';
 import { SingleHoleView } from '../draw/SingleHoleView';
 import { JackpotWheelView } from '../jpc/JackpotWheelView';
 import { PIECES, PIECE_SHAPES, type PieceShape, type ShapeSelection } from './pieces';
-import { BALL_TOWER, CYLINDER_TOWER_BALLS, JP_TOWER_SCALE, ballTowerLayout, ballTowerVertices, PUSHER_BOX, SIDE_GUIDES, STAGES, TABLE_BOXES, UPPER_FEED, UPPER_RAILS, createLowerDeckMeshData, upperRailGeometry, type FeedSide, type TableBox, type UpperFeed } from './tableLayout';
+import { BALL_TOWER, CYLINDER_TOWER_BALLS, JP_TOWER_SCALE, ballTowerLayout, ballTowerVertices, PUSHER_BOX, STAGES, TABLE_BOXES, UPPER_FEED, UPPER_RAILS, createLowerDeckMeshData, upperRailGeometry, type FeedSide, type TableBox, type UpperFeed } from './tableLayout';
 import { TableSimulation, type ExperimentEvent } from './TableSimulation';
 
 export type { ExperimentEvent } from './TableSimulation';
@@ -327,17 +327,12 @@ export class PushTableExperiment {
     const materials = Object.fromEntries(Object.entries(colors).map(([name, color]) => [name,
       new THREE.MeshStandardMaterial({ color, metalness: 0.4, roughness: 0.51 })]));
     for (const { box, material } of TABLE_BOXES) this.scene.add(this.boxMesh(box, materials[material]!));
-    for (const { box, yaw } of SIDE_GUIDES) {
-      const guide = this.boxMesh(box, this.pusherMaterial);
-      guide.rotation.y = yaw;
-      this.scene.add(guide);
-    }
     const { vertices, indices } = createLowerDeckMeshData();
-    const lowerDeck = new THREE.BufferGeometry();
-    lowerDeck.setAttribute('position', new THREE.BufferAttribute(vertices, 3));
-    lowerDeck.setIndex(new THREE.BufferAttribute(indices, 1));
-    const facetedDeck = lowerDeck.toNonIndexed();
-    lowerDeck.dispose();
+    const deck = new THREE.BufferGeometry();
+    deck.setAttribute('position', new THREE.BufferAttribute(vertices, 3));
+    deck.setIndex(new THREE.BufferAttribute(indices, 1));
+    const facetedDeck = deck.toNonIndexed();
+    deck.dispose();
     facetedDeck.computeVertexNormals();
     this.scene.add(new THREE.Mesh(facetedDeck, materials.lower));
     // Flush brass caps and a recessed front apron share one draw call.

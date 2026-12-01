@@ -108,14 +108,17 @@ describe('push table physics', () => {
     }
   });
 
-  it('moves a mixed load through the physical outlets by crowd pressure', () => {
-    const sim = new TableSimulation(DEFAULT_TUNING, 'mixed', true);
+  it('keeps the physical outlets working when mixed balls are added to an ordinary table', () => {
+    const sim = new TableSimulation(DEFAULT_TUNING, 'sphere', true);
     try {
       sim.running = true;
-      sim.enqueue(48, 'mixed');
-      stepFor(sim, 30);
+      for (let frame = 0; frame < 32 / dt; frame += 1) {
+        if (frame % 120 === 0 && sim.queued < 48) sim.enqueue(6, 'mixed', frame % 240 ? 'left' : 'right');
+        sim.step(dt);
+      }
       const { front, left, right } = sim.outlets;
       expect(front + left + right).toBeGreaterThan(0);
+      expect([...sim.pieces.values()].some(piece => piece.shape !== 'sphere')).toBe(true);
     } finally {
       sim.dispose();
     }
@@ -207,7 +210,8 @@ describe('push table physics', () => {
   });
 
   it('clears all 600 jackpot balls on the populated table without increasing the default capacity', () => {
-    const sim = new TableSimulation(DEFAULT_TUNING, 'sphere', true);
+    const events: ExperimentEvent[] = [];
+    const sim = new TableSimulation(DEFAULT_TUNING, 'sphere', true, event => events.push(event));
     try {
       sim.running = true;
       stepFor(sim, 12);
@@ -221,6 +225,9 @@ describe('push table physics', () => {
       expect(sim.towerPhase).toBe('idle');
       expect(sim.peakActive).toBeLessThanOrEqual(DEFAULT_TUNING.activeLimit);
       expect(sim.recovered).toBe(0);
+      const settledAwards = events.filter(event => event.type === 'settled' && Number(event.id.slice(5)) > before);
+      expect(settledAwards.length).toBeGreaterThan(0);
+      expect(settledAwards.every(event => event.type === 'settled' && event.outlet === 'front')).toBe(true);
     } finally {
       sim.dispose();
     }
@@ -384,11 +391,10 @@ describe('push table physics', () => {
       stepFor(sim, 1);
       expect(sim.totalSpawned).toBe(ball.initialCount + 1);
       expect(exits.filter((event) => event.type !== 'tower-settled' && event.qualified)).toEqual([]);
-      for (let batch = 0; batch < 18; batch += 1) {
-        sim.enqueue(6, 'sphere', 'left');
-        sim.enqueue(6, 'sphere', 'right');
+      for (let frame = 0; frame < 170 / dt && sim.qualification !== 'idle'; frame += 1) {
+        if (frame % 120 === 0 && sim.queued < 60) sim.enqueue(6, 'sphere', frame % 240 ? 'left' : 'right');
+        sim.step(dt);
       }
-      for (let time = 0; time < 170 && sim.qualification !== 'idle'; time += dt) sim.step(dt);
       expect(exits.filter((event) => event.type !== 'tower-settled' && event.qualified)).toEqual([
         expect.objectContaining({ type: 'settled', outlet: 'front' }),
       ]);

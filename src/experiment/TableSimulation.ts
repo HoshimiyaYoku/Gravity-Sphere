@@ -6,7 +6,7 @@ import { SeededRandom } from '../core/SeededRandom';
 import { SettlementLedger } from '../core/SettlementLedger';
 import type { MiniGameBall } from '../draw/miniGameDraw';
 import { PIECES, PIECE_SHAPES, type PieceShape, type ShapeSelection } from './pieces';
-import { ballTowerLayout, CYLINDER_TOWER_BALLS, PUSHER_BOX, pusherStroke, STAGES, UPPER_FEED, UPPER_RAILS, upperRailGeometry, type FeedSide, type Outlet, type UpperFeed } from './tableLayout';
+import { ballTowerLayout, CYLINDER_TOWER_BALLS, lowerDeckHeight, PUSHER_BOX, pusherStroke, STAGES, UPPER_FEED, UPPER_RAILS, upperRailGeometry, type FeedSide, type Outlet, type UpperFeed } from './tableLayout';
 import { applyRollingDrag, createBallTower, createPieceBody, createTableBodies, createUpperFeedRails, positionPusher } from './tablePhysics';
 
 const { ball, physics, table, seed } = EXPERIMENT_CONFIG;
@@ -253,14 +253,14 @@ export class TableSimulation {
   }
 
   private createPiece(x: number, y: number, z: number, selection: ShapeSelection | 'qualification', options: {
-    resting?: boolean; gold?: boolean; miniGame?: MiniGameBall; velocity?: RAPIER.Vector;
+    resting?: boolean; protectedReward?: boolean; gold?: boolean; miniGame?: MiniGameBall; velocity?: RAPIER.Vector;
   } = {}): LivePiece {
     const number = this.totalSpawned + 1;
     const shape = selection === 'mixed' ? PIECE_SHAPES[(number - 1) % PIECE_SHAPES.length]! : selection;
     const qualified = shape === 'qualification';
     const { body, collider } = createPieceBody(
       this.world, { x, y: y + PIECES[shape].clearance, z }, shape,
-      qualified ? 0 : this.random.range(-Math.PI, Math.PI), this.tuning.friction, this.tuning.rollingDrag, options.miniGame === 'wheel',
+      qualified ? 0 : this.random.range(-Math.PI, Math.PI), this.tuning.friction, this.tuning.rollingDrag, options.protectedReward || options.gold || !!options.miniGame,
     );
     if (options.velocity) body.setLinvel(options.velocity, true);
     const id = `ball-${String(number).padStart(4, '0')}`;
@@ -294,7 +294,7 @@ export class TableSimulation {
         const z = stage.frontZ - lipSetback - Math.floor(slot / columns) * rowSpacing - laneSetback + this.random.range(-0.005, 0.005);
         // The first session has a visible blue target near the front.
         const gate = preloadGate && lower && slot === 0;
-        this.createPiece(x, stage.topY + 0.001, z, gate ? 'sphere' : shape, { resting: true, miniGame: gate ? 'gate' : undefined });
+        this.createPiece(x, (lower ? lowerDeckHeight(x, z) : stage.topY) + 0.001, z, gate ? 'sphere' : shape, { resting: true, miniGame: gate ? 'gate' : undefined });
       }
     }
   }
@@ -348,7 +348,7 @@ export class TableSimulation {
     const sin = Math.sin(yaw);
     const cos = Math.cos(yaw);
     this.lastRailBall[rail] = this.createPiece(start[0] + onward * sin, start[1] - onward * drop / run + height + 0.007 - clearance,
-      start[2] + onward * cos, order.shape, { miniGame: order.miniGame, velocity: { x: speed * sin, y: -speed * drop / run, z: speed * cos } });
+      start[2] + onward * cos, order.shape, { miniGame: order.miniGame, protectedReward: order.route === 'reward', velocity: { x: speed * sin, y: -speed * drop / run, z: speed * cos } });
     if (order.shape === 'qualification') this.qualification = 'on-table';
   }
 
