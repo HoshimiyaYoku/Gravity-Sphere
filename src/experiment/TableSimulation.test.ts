@@ -1,0 +1,149 @@
+import RAPIER from '@dimforge/rapier3d-compat';
+import { beforeAll, describe, expect, it } from 'vitest';
+
+import { DEFAULT_TUNING, EXPERIMENT_CONFIG } from '../config/experiment';
+import { PIECE_SHAPES } from './pieces';
+import { TableSimulation, type ExperimentEvent } from './TableSimulation';
+import { PUSHER_BOX, pusherTopY } from './tableLayout';
+import { applyRollingDrag, createPieceBody } from './tablePhysics';
+
+const { ball, physics } = EXPERIMENT_CONFIG;
+const dt = physics.fixedStepSeconds;
+
+beforeAll(async () => { await RAPIER.init(); });
+
+function stepFor(sim: TableSimulation, seconds: number): void {
+  for (let index = 0; index < seconds / dt; index += 1) sim.step(dt);
+}
+
+describe('push table physics', () => {
+  it.each([0, 0.9, 1.8, 2.7])('lands a normal feed batch on the upper slab at drive time %ss', (phase) => {
+    const sim = new TableSimulation(DEFAULT_TUNING, 'sphere', false);
+    try {
+      sim.running = true;
+      stepFor(sim, phase);
+      sim.enqueue(ball.spawnBatchSize, 'sphere');
+      sim.step(dt);
+      for (const { body } of sim.pieces.values()) {
+        expect(body.translation().y).toBeGreaterThan(pusherTopY(0) + ball.radius + 0.25);
+      }
+      stepFor(sim, 0.5);
+      expect(sim.pieces.size).toBe(ball.spawnBatchSize);
+      const center = sim.pushers[0]!.translation().z;
+      for (const { body } of sim.pieces.values()) {
+        const { y, z } = body.translation();
+        expect(y).toBeCloseTo(pusherTopY(0) + ball.radius, 2);
+        expect(Math.abs(z - center)).toBeLessThan(PUSHER_BOX.size[2] / 2);
+      }
+    } finally {
+      sim.dispose();
+    }
+  });
+
+  it.each(PIECE_SHAPES)('holds stationary %s on level decks with the pushers stopped', (shape) => {
+    const sim = new TableSimulation(DEFAULT_TUNING, shape, true);
+    try {
+      const initial = [...sim.pieces.values()].map(({ body }) => body.translation());
+      stepFor(sim, 15);
+      expect(sim.pieces.size).toBe(ball.initialCount);
+      expect(sim.outlets).toEqual({ front: 0, left: 0, right: 0 });
+      for (const [index, { body }] of [...sim.pieces.values()].entries()) {
+        const start = initial[index]!;
+        const now = body.translation();
+        expect(Math.hypot(start.x - now.x, start.z - now.z)).toBeLessThan(0.035);
+      }
+    } finally {
+      sim.dispose();
+    }
+  });
+
+  it('moves a mixed load through the physical outlets by crowd pressure', () => {
+    const sim = new TableSimulation(DEFAULT_TUNING, 'mixed', true);
+    try {
+      sim.running = true;
+      sim.enqueue(48, 'mixed');
+      stepFor(sim, 30);
+      const { front, left, right } = sim.outlets;
+      expect(front + left + right).toBeGreaterThan(0);
+    } finally {
+      sim.dispose();
+    }
+  });
+
+  it('releases a single JPC test qualification through the front only after the drive starts', () => {
+    const qualifications: ExperimentEvent[] = [];
+    const sim = new TableSimulation(DEFAULT_TUNING, 'sphere', true, (event) => {
+      if (event.qualified) qualifications.push(event);
+    });
+    try {
+      sim.requestQualification();
+      sim.requestQualification();
+      expect(sim.qualification).toBe('on-table');
+      expect(sim.totalSpawned).toBe(ball.initialCount + 1);
+      stepFor(sim, 5);
+      expect(qualifications).toEqual([]);
+      sim.running = true;
+      stepFor(sim, 25);
+      expect(qualifications).toEqual([expect.objectContaining({ type: 'settled', outlet: 'front' })]);
+      expect(sim.qualification).toBe('idle');
+    } finally {
+      sim.dispose();
+    }
+  });
+
+  it('updates the contact coefficient and damping of existing pieces', () => {
+    const sim = new TableSimulation(DEFAULT_TUNING, 'sphere', true);
+    try {
+      sim.setTuning('friction', 2.25);
+      sim.setTuning('rollingDrag', 7);
+      const piece = sim.pieces.values().next().value!;
+      expect(piece.collider.friction()).toBeCloseTo(2.25);
+      expect(piece.body.angularDamping()).toBeCloseTo(7);
+    } finally {
+      sim.dispose();
+    }
+  });
+
+  it('shortens rolling distance at the new default damping', () => {
+    const distance = (drag: number): number => {
+      const world = new RAPIER.World(physics.gravity);
+      world.timestep = dt;
+      world.createCollider(RAPIER.ColliderDesc.cuboid(4, 0.1, 4).setTranslation(0, -0.1, 0).setFriction(1.45));
+      const { body } = createPieceBody(world, { x: 0, y: ball.radius, z: 0 }, 'sphere');
+      applyRollingDrag(body, drag);
+      body.setLinvel({ x: 0, y: 0, z: 1 }, true);
+      body.setAngvel({ x: 1 / ball.radius, y: 0, z: 0 }, true);
+      for (let step = 0; step < 240; step += 1) world.step();
+      const result = body.translation().z;
+      world.free();
+      return result;
+    };
+    expect(distance(DEFAULT_TUNING.rollingDrag)).toBeLessThan(distance(1.6) * 0.78);
+  });
+
+  it('keeps the thousand-piece feed bounded and accounts for physical pieces separately from the queue', () => {
+    const ids = new Set<string>();
+    const tuning = { ...DEFAULT_TUNING, activeLimit: 360 };
+    const sim = new TableSimulation(tuning, 'sphere', true, (event) => {
+      expect(ids.has(event.id)).toBe(false);
+      ids.add(event.id);
+    });
+    try {
+      sim.running = true;
+      sim.startStressFeed('sphere');
+      stepFor(sim, 115);
+      const { front, left, right } = sim.outlets;
+      const exits = front + left + right;
+      expect(sim.stressFed).toBe(ball.stressCount);
+      expect(sim.totalSpawned).toBe(sim.stressFed);
+      expect(sim.queued + sim.stressFed).toBe(ball.stressCount);
+      expect(sim.peakActive).toBeLessThanOrEqual(tuning.activeLimit);
+      expect(sim.pieces.size + exits + sim.recovered).toBe(sim.stressFed);
+      expect(exits).toBeGreaterThan(0);
+      expect((left + right) / exits).toBeGreaterThanOrEqual(1 / 3);
+      expect((left + right) / exits).toBeLessThanOrEqual(2 / 3);
+    } finally {
+      sim.dispose();
+    }
+  }, 60_000);
+});

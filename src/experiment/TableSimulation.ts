@@ -1,0 +1,227 @@
+import RAPIER from '@dimforge/rapier3d-compat';
+
+import { DEFAULT_TUNING, EXPERIMENT_CONFIG } from '../config/experiment';
+import { SeededRandom } from '../core/SeededRandom';
+import { SettlementLedger } from '../core/SettlementLedger';
+import { PIECES, PIECE_SHAPES, type PieceShape, type ShapeSelection } from './pieces';
+import { PUSHER_BOX, STAGES, pusherTopY, type Outlet } from './tableLayout';
+import { applyRollingDrag, createPieceBody, createTableBodies, positionPusher } from './tablePhysics';
+
+const { ball, physics, table, seed } = EXPERIMENT_CONFIG;
+type Tuning = typeof DEFAULT_TUNING;
+
+export type ExperimentEvent =
+  | { type: 'settled'; id: string; outlet: Outlet; qualified: boolean; total: number; simulationSeconds: number }
+  | { type: 'recovered'; id: string; qualified: boolean; simulationSeconds: number };
+
+interface LivePiece {
+  id: string;
+  number: number;
+  shape: PieceShape;
+  qualified: boolean;
+  body: RAPIER.RigidBody;
+  collider: RAPIER.Collider;
+}
+
+const feedInterval = 0.55;
+const stressBatchSize = 12;
+
+export class TableSimulation {
+  readonly world = new RAPIER.World(physics.gravity);
+  readonly pieces = new Map<number, LivePiece>();
+  readonly outlets = { front: 0, left: 0, right: 0 };
+  readonly tuning: Tuning;
+  readonly pushers: ReturnType<typeof createTableBodies>['pushers'];
+  running = false;
+  recovered = 0;
+  peakActive = 0;
+  totalSpawned = 0;
+  seconds = 0;
+  stressFed = 0;
+  stressTotal = 0;
+  qualification: 'idle' | 'queued' | 'on-table' = 'idle';
+
+  private readonly queue = new RAPIER.EventQueue(true);
+  private readonly surfaces: ReturnType<typeof createTableBodies>['surfaces'];
+  private readonly outletByHandle: ReturnType<typeof createTableBodies>['outletByHandle'];
+  private readonly random = new SeededRandom(seed);
+  private readonly ledger = new SettlementLedger();
+  private readonly feedOrders: Array<{ remaining: number; shape: ShapeSelection; stress: boolean }> = [];
+  private feedTimer = 0;
+  private nextQualificationAttempt = 0;
+  private driveSeconds = 0;
+  private readonly exits = new Map<number, Outlet>();
+
+  constructor(tuning: Tuning, initialShape: ShapeSelection, populate: boolean, private readonly onEvent?: (event: ExperimentEvent) => void) {
+    this.tuning = { ...tuning };
+    this.world.timestep = physics.fixedStepSeconds;
+    const { surfaces, pushers, outletByHandle } = createTableBodies(this.world, tuning.friction);
+    this.surfaces = surfaces;
+    this.pushers = pushers;
+    this.outletByHandle = outletByHandle;
+    if (populate) this.populate(initialShape);
+  }
+
+  get queued(): number { return this.feedOrders.reduce((sum, order) => sum + order.remaining, 0); }
+
+  setTuning<K extends keyof Tuning>(key: K, value: Tuning[K]): void {
+    this.tuning[key] = value;
+    if (key === 'friction') {
+      for (const collider of this.surfaces) collider.setFriction(value);
+      for (const { collider } of this.pieces.values()) collider.setFriction(value);
+    }
+    if (key === 'rollingDrag') {
+      for (const { body } of this.pieces.values()) applyRollingDrag(body, value);
+    }
+  }
+
+  enqueue(count: number, shape: ShapeSelection, stress = false): void {
+    this.feedOrders.push({ remaining: count, shape, stress });
+    if (stress) this.stressTotal += count;
+  }
+
+  startStressFeed(shape: ShapeSelection): void {
+    this.stressFed = this.totalSpawned;
+    this.stressTotal = this.stressFed;
+    this.enqueue(ball.stressCount - this.stressFed, shape, true);
+  }
+
+  requestQualification(): void {
+    if (this.qualification !== 'idle' || this.stressTotal) return;
+    this.qualification = 'queued';
+    this.placeQualification();
+  }
+
+  step(dt: number): void {
+    this.seconds += dt;
+    this.feedTimer -= dt;
+    if (this.qualification === 'queued' && this.seconds >= this.nextQualificationAttempt) this.placeQualification();
+    if (this.feedTimer <= 0) this.feed();
+
+    if (this.running) this.driveSeconds += dt;
+    if (this.running) this.pushers.forEach((body, index) => positionPusher(body, index, this.driveSeconds));
+    this.world.step(this.queue);
+    this.collectExits();
+
+    // Bounds can be sampled at 30 Hz. Exit sensors still run every physics step.
+    if (Math.floor((this.seconds - dt) * 30) !== Math.floor(this.seconds * 30)) {
+      for (const [handle, piece] of this.pieces) {
+        if (piece.body.isSleeping()) continue;
+        const position = piece.body.translation();
+        if (position.y >= -1.5 && Math.abs(position.x) <= 6 && Math.abs(position.z) <= 7) continue;
+        this.remove(handle, piece);
+        this.recovered += 1;
+        this.onEvent?.({ type: 'recovered', id: piece.id, qualified: piece.qualified, simulationSeconds: this.seconds });
+      }
+    }
+  }
+
+  dispose(): void {
+    this.queue.free();
+    this.world.free();
+  }
+
+  private createPiece(x: number, y: number, z: number, selection: ShapeSelection, resting = false, qualified = false): void {
+    const number = this.totalSpawned + 1;
+    const shape = selection === 'mixed' ? PIECE_SHAPES[(number - 1) % PIECE_SHAPES.length]! : selection;
+    const { body, collider } = createPieceBody(
+      this.world, { x, y: y + PIECES[shape].clearance, z }, shape,
+      this.random.range(-Math.PI, Math.PI), this.tuning.friction, this.tuning.rollingDrag,
+    );
+    const id = `ball-${String(number).padStart(4, '0')}`;
+    this.pieces.set(collider.handle, { id, number, shape, qualified, body, collider });
+    if (resting) body.sleep();
+    this.totalSpawned = number;
+    this.peakActive = Math.max(this.peakActive, this.pieces.size);
+  }
+
+  private populate(shape: ShapeSelection): void {
+    const count = ball.initialCount / STAGES.length;
+    for (const stage of STAGES) {
+      // Fit the starting rows in front of the parked slabs, with a center slot for JPC on the lower deck.
+      const lower = stage === table.lower;
+      const columns = lower ? 8 : stage === table.middle ? 10 : 7;
+      const columnSpacing = (lower ? 4.36 : 4.08) / (columns - 1);
+      const lipSetback = lower ? 0.14 : 0.18;
+      const rowSpacing = lower ? 0.30 : 0.305;
+      for (let index = 0; index < count; index += 1) {
+        const x = (index % columns - (columns - 1) / 2) * columnSpacing + this.random.range(-0.013, 0.013);
+        const z = stage.frontZ - lipSetback - Math.floor(index / columns) * rowSpacing + this.random.range(-0.005, 0.005);
+        this.createPiece(x, stage.topY + 0.001, z, shape, true);
+      }
+    }
+  }
+
+  private placeQualification(): void {
+    this.nextQualificationAttempt = this.seconds + 0.25;
+    if (this.pieces.size >= this.tuning.activeLimit) return;
+    const minClearance = ball.radius * 2 + 0.013;
+    const positions = Array.from(this.pieces.values(), ({ body }) => body.translation());
+    for (const offset of [0.20, 0.70, 1.045, 1.15]) {
+      const z = table.lower.frontZ - offset;
+      for (const x of [0, -0.68, 0.68]) {
+        const occupied = positions.some((point) => point.y < 0.45 && Math.hypot(point.x - x, point.z - z) < minClearance);
+        if (occupied) continue;
+        this.createPiece(x, table.lower.topY + 0.001, z, 'sphere', true, true);
+        this.qualification = 'on-table';
+        return;
+      }
+    }
+  }
+
+  private feed(): void {
+    const order = this.feedOrders[0];
+    if (!order) return;
+    const count = Math.min(order.remaining, order.stress ? stressBatchSize : ball.spawnBatchSize, this.tuning.activeLimit - this.pieces.size);
+    if (count <= 0) return;
+
+    const laneCount = 12;
+    const lanes = Array.from({ length: laneCount }, (_, index) => index);
+    for (let index = lanes.length - 1; index > 0; index -= 1) {
+      const other = Math.floor(this.random.next() * (index + 1));
+      [lanes[index], lanes[other]] = [lanes[other]!, lanes[index]!];
+    }
+    const upperFront = this.pushers[0]!.translation().z + PUSHER_BOX.size[2] / 2;
+    for (let index = 0; index < count; index += 1) {
+      const x = (lanes[index]! - (laneCount - 1) / 2) * 0.383 + this.random.range(-0.015, 0.015);
+      const stageIndex = order.stress ? (this.stressFed + index) % STAGES.length : 0;
+      if (stageIndex === 0) {
+        this.createPiece(x, pusherTopY(0) + 0.30, upperFront - 0.38 + this.random.range(-0.07, 0.07), order.shape);
+      } else {
+        const stage = STAGES[stageIndex]!;
+        const z = (stage.rearZ + stage.frontZ) / 2 + 0.23 + this.random.range(-0.11, 0.11);
+        this.createPiece(x, stage.topY + 0.30, z, order.shape);
+      }
+    }
+    order.remaining -= count;
+    if (order.stress) this.stressFed += count;
+    if (order.remaining === 0) this.feedOrders.shift();
+    this.feedTimer = feedInterval;
+  }
+
+  private collectExits(): void {
+    this.exits.clear();
+    this.queue.drainCollisionEvents((first, second, started) => {
+      if (!started) return;
+      const firstOutlet = this.outletByHandle.get(first);
+      const outlet = firstOutlet ?? this.outletByHandle.get(second);
+      if (!outlet) return;
+      const handle = firstOutlet ? second : first;
+      const piece = this.pieces.get(handle);
+      if (piece && this.ledger.settle(piece.id)) this.exits.set(handle, outlet);
+    });
+
+    for (const [handle, outlet] of this.exits) {
+      const piece = this.pieces.get(handle)!;
+      this.remove(handle, piece);
+      const total = ++this.outlets[outlet];
+      this.onEvent?.({ type: 'settled', id: piece.id, outlet, qualified: piece.qualified, total, simulationSeconds: this.seconds });
+    }
+  }
+
+  private remove(handle: number, piece: LivePiece): void {
+    this.pieces.delete(handle);
+    this.world.removeRigidBody(piece.body);
+    if (piece.qualified) this.qualification = 'idle';
+  }
+}
