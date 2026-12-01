@@ -106,6 +106,8 @@ export class SingleHoleView {
   private cooldown = 0;
   private pending = '';
   private towerStatus = '';
+  private towerCredit = '';
+  private towerCreditSeconds = 0;
   private title = '小游戏轮盘';
   private status = '等待正面出球';
 
@@ -237,6 +239,13 @@ export class SingleHoleView {
   }
 
   tickPresentation(seconds: number): void {
+    if (this.towerCreditSeconds > 0) {
+      this.towerCreditSeconds -= Math.min(seconds, 0.1);
+      if (this.towerCreditSeconds <= 0) {
+        this.towerCredit = '';
+        this.paintDisplay();
+      }
+    }
     if (!this.animated) return;
     this.animationTime += Math.min(seconds, 0.1);
     const speed = this.presentation === 'prize' ? 11 : 4;
@@ -274,6 +283,12 @@ export class SingleHoleView {
     this.paintDisplay();
   }
 
+  setTowerCredit(amount: number, balance: number): void {
+    this.towerCredit = `入账 +${amount} 球　余额 ${balance}`;
+    this.towerCreditSeconds = 6;
+    this.paintDisplay();
+  }
+
   setTowerStatus(status: string): void {
     if (this.towerStatus === status) return;
     this.towerStatus = status;
@@ -306,7 +321,7 @@ export class SingleHoleView {
     }
     ctx.fillStyle = '#efd49c';
     ctx.font = '23px system-ui, sans-serif';
-    ctx.fillText(this.towerStatus, 38, 265, 365);
+    ctx.fillText(this.towerCredit || this.towerStatus, 38, 265, 365);
     ctx.fillStyle = '#102522';
     ctx.fillRect(16, 16, 736, 65);
     ctx.fillStyle = '#8dd5c1';

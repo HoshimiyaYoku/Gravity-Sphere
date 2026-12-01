@@ -9,8 +9,10 @@ import { MINI_GAME_BALLS, type MiniGameBall } from '../draw/miniGameDraw';
 import { SingleHoleView } from '../draw/SingleHoleView';
 import { JackpotWheelView } from '../jpc/JackpotWheelView';
 import { PIECES, PIECE_SHAPES, type PieceShape, type ShapeSelection } from './pieces';
-import { BALL_TOWER, ballTowerVertices, PUSHER_BOX, SIDE_GUIDES, STAGES, TABLE_BOXES, UPPER_FEED, UPPER_RAILS, createLowerDeckMeshData, upperRailGeometry, type FeedSide, type TableBox, type UpperFeed } from './tableLayout';
+import { BALL_TOWER, JP_TOWER_SCALE, ballTowerVertices, PUSHER_BOX, SIDE_GUIDES, STAGES, TABLE_BOXES, UPPER_FEED, UPPER_RAILS, createLowerDeckMeshData, upperRailGeometry, type FeedSide, type TableBox, type UpperFeed } from './tableLayout';
 import { TableSimulation, type ExperimentEvent } from './TableSimulation';
+
+import { TowerCollapseView } from './TowerCollapseView';
 
 export type { ExperimentEvent } from './TableSimulation';
 
@@ -90,6 +92,7 @@ export class PushTableExperiment {
   private readonly debugLines = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ vertexColors: true, depthTest: false }));
   private readonly pusherViews: THREE.Mesh[] = [];
   private readonly towerView = new THREE.Group();
+  private readonly towerCollapse = new TowerCollapseView();
   private readonly pusherMaterial = new THREE.MeshStandardMaterial({ color: 0xb39366, metalness: 0.31, roughness: 0.39 });
   private simulation: TableSimulation;
   private shape: ShapeSelection = 'sphere';
@@ -126,9 +129,10 @@ export class PushTableExperiment {
     accent.position.set(3.6, 2.2, -2.4);
     this.scene.add(accent);
 
-    this.simulation = new TableSimulation(DEFAULT_TUNING, this.shape, true, callbacks.onEvent, true);
+    this.simulation = new TableSimulation(DEFAULT_TUNING, this.shape, true, this.handleEvent, true);
     this.createTable();
     this.createBallTower();
+    this.scene.add(this.towerCollapse.group);
     this.scene.add(...UPPER_RAILS.map((rail) => this.createFeedRailView(rail)));
     this.cabinet.group.scale.setScalar(0.52);
     this.cabinet.group.position.set(-4.08, 1.50, -4.55);
@@ -257,13 +261,19 @@ export class PushTableExperiment {
     this.renderer.dispose();
   }
 
+  private handleEvent = (event: ExperimentEvent): void => {
+    if (event.type === 'tower-settled') this.towerCollapse.play(event);
+    this.callbacks.onEvent(event);
+  };
+
   private rebuild(crowdCapacity?: number): void {
     const tuning = { ...this.simulation.tuning, activeLimit: this.normalCapacity ?? this.simulation.tuning.activeLimit };
     this.normalCapacity = crowdCapacity === undefined ? undefined : tuning.activeLimit;
     if (crowdCapacity !== undefined) tuning.activeLimit = crowdCapacity;
     this.simulation.dispose();
-    this.simulation = new TableSimulation(tuning, this.shape, crowdCapacity === undefined, this.callbacks.onEvent, crowdCapacity === undefined);
+    this.simulation = new TableSimulation(tuning, this.shape, crowdCapacity === undefined, this.handleEvent, crowdCapacity === undefined);
     this.towerView.visible = false;
+    this.towerCollapse.reset();
     for (const slots of this.renderedPieces.values()) slots.length = 0;
     this.stepRunner.reset();
     this.droppedSeconds = 0;
@@ -397,6 +407,7 @@ export class PushTableExperiment {
       this.droppedSeconds += report.droppedSeconds;
       this.callbacks.onFrame(frameSeconds);
       this.cabinet.tickPresentation(frameSeconds);
+      this.towerCollapse.tick(frameSeconds);
     }
     if (frameSeconds > 0) this.fps = this.fps === 0 ? 1 / frameSeconds : THREE.MathUtils.lerp(this.fps, 1 / frameSeconds, 0.08);
     this.syncVisuals();
@@ -423,6 +434,8 @@ export class PushTableExperiment {
     const tower = this.simulation.tower;
     this.towerView.visible = !!tower;
     if (tower) {
+      if (this.simulation.activeTowerReward?.kind === 'jackpot') this.towerView.scale.set(...JP_TOWER_SCALE);
+      else this.towerView.scale.setScalar(1);
       this.towerView.position.copy(tower.translation());
       this.towerView.quaternion.copy(tower.rotation());
     }

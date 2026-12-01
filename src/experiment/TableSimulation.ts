@@ -6,14 +6,14 @@ import { SeededRandom } from '../core/SeededRandom';
 import { SettlementLedger } from '../core/SettlementLedger';
 import type { MiniGameBall } from '../draw/miniGameDraw';
 import { PIECES, PIECE_SHAPES, type PieceShape, type ShapeSelection } from './pieces';
-import { BALL_TOWER, PUSHER_BOX, pusherStroke, STAGES, UPPER_FEED, UPPER_RAILS, upperRailGeometry, type FeedSide, type Outlet, type UpperFeed } from './tableLayout';
+import { ballTowerLayout, PUSHER_BOX, pusherStroke, STAGES, UPPER_FEED, UPPER_RAILS, upperRailGeometry, type FeedSide, type Outlet, type UpperFeed } from './tableLayout';
 import { applyRollingDrag, createBallTower, createPieceBody, createTableBodies, createUpperFeedRails, positionPusher } from './tablePhysics';
 
 const { ball, physics, table, seed } = EXPERIMENT_CONFIG;
 type Tuning = typeof DEFAULT_TUNING;
 
 export type ExperimentEvent =
-  | { type: 'tower-settled'; reward: BallTowerReward; simulationSeconds: number }
+  | { type: 'tower-settled'; reward: BallTowerReward; position: RAPIER.Vector; simulationSeconds: number }
   | { type: 'settled'; id: string; outlet: Outlet; qualified: boolean; miniGame?: MiniGameBall; total: number; simulationSeconds: number }
   | { type: 'recovered'; id: string; qualified: boolean; miniGame?: MiniGameBall; simulationSeconds: number };
 
@@ -71,6 +71,7 @@ export class TableSimulation {
   tower: RAPIER.RigidBody | undefined;
   towerPhase: 'idle' | 'retracting' | 'lifting' | 'returning' | 'on-table' = 'idle';
   towerProgress = 0;
+  towerCredits = 0;
   activeTowerReward: BallTowerReward | undefined;
   private readonly towerOrders: BallTowerReward[] = [];
   private liftSeconds = 0;
@@ -124,15 +125,16 @@ export class TableSimulation {
       const z = Math.max(parkedZ, pos.z - 1.2 * dt);
       pusher.setNextKinematicTranslation({ ...pos, z });
       if (Math.abs(pos.z - parkedZ) < 0.0001) {
-        this.tower = createBallTower(this.world);
+        this.tower = createBallTower(this.world, ballTowerLayout(this.activeTowerReward!.kind === 'jackpot'));
         this.liftSeconds = 0;
         this.towerPhase = 'lifting';
       }
     } else if (this.towerPhase === 'lifting') {
       this.liftSeconds += dt;
-      const [x, y, z] = BALL_TOWER.center;
+      const layout = ballTowerLayout(this.activeTowerReward!.kind === 'jackpot');
+      const [x, y, z] = layout.center;
       const progress = Math.min(1, this.liftSeconds / 1.25);
-      this.tower!.setNextKinematicTranslation({ x, y: y - BALL_TOWER.size[1] * (1 - progress), z });
+      this.tower!.setNextKinematicTranslation({ x, y: y - layout.size[1] * (1 - progress), z });
       if (progress === 1 && this.tower!.translation().y >= y - 0.0001) {
         this.tower!.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
         this.tower!.setLinvel({ x: 0, y: 0, z: 0 }, true);
@@ -377,9 +379,10 @@ export class TableSimulation {
 
     if (towerExit === 'front') {
       const reward = this.activeTowerReward!;
+      const position = this.tower!.translation();
       this.removeTower();
-      this.enqueueJackpotBalls(towerPayout(reward));
-      this.onEvent?.({ type: 'tower-settled', reward, simulationSeconds: this.seconds });
+      this.towerCredits += towerPayout(reward);
+      this.onEvent?.({ type: 'tower-settled', reward, position, simulationSeconds: this.seconds });
     }
     for (const [handle, outlet] of this.exits) {
       const piece = this.pieces.get(handle)!;

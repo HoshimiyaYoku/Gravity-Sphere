@@ -35,6 +35,19 @@ async function boot(): Promise<void> {
   const eventLog = element('event-log');
   const qualify = element<HTMLButtonElement>('qualify');
   const qualificationState = element('qualification-state');
+  const towerAccount = element('tower-account');
+  const accountKey = 'gravity-sphere:ball-account';
+  let balance = 0;
+  try {
+    const saved = Number(localStorage.getItem(accountKey));
+    if (Number.isSafeInteger(saved) && saved >= 0) balance = saved;
+  } catch {
+    // Storage may be unavailable in private browsing.
+  }
+  const showBalance = () => {
+    towerAccount.textContent = `奖球账户　${balance.toLocaleString('zh-CN')} 球`;
+  };
+  showBalance();
   const towerStatus = element('tower-status');
   const pendingStatus = element('pending-status');
   let chargeRandom = new SeededRandom(EXPERIMENT_CONFIG.seed);
@@ -70,7 +83,16 @@ async function boot(): Promise<void> {
     const time = `${event.simulationSeconds.toFixed(2)}s`;
     if (event.type === 'tower-settled') {
       const label = event.reward.kind === 'jackpot' ? 'JP 球塔' : '球塔';
-      appendLog(`${time}  ${label}正面落下 · ${towerPayout(event.reward)} 球进入奖励队列`);
+      const payout = towerPayout(event.reward);
+      balance += payout;
+      try {
+        localStorage.setItem(accountKey, String(balance));
+      } catch {
+        // Keep the balance available for the current page session.
+      }
+      showBalance();
+      experiment.cabinet.setTowerCredit(payout, balance);
+      appendLog(`${time}  ${label}正面落下 · ${payout} 球已入账`);
       return;
     }
     if (event.type === 'settled') {

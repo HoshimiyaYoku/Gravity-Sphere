@@ -219,7 +219,8 @@ describe('push table physics', () => {
       sim.setTuning('activeLimit', 0);
       sim.tower!.setTranslation({ x: 0, y: 0.6, z: EXPERIMENT_CONFIG.table.lower.frontZ + 0.65 }, true);
       stepFor(sim, 0.8);
-      expect(sim.rewardQueued).toBe(150);
+      expect(sim.towerCredits).toBe(150);
+      expect(sim.rewardQueued).toBe(0);
       expect(sim.towerQueued).toBe(0);
     } finally {
       sim.dispose();
@@ -241,7 +242,7 @@ describe('push table physics', () => {
     }
   });
 
-  it('lets the player push a JP pyramid off the front and queues its full payout once', () => {
+  it('lets the player push a tall JP pyramid off the front and credits its full payout once', () => {
     const exits: ExperimentEvent[] = [];
     const sim = new TableSimulation(DEFAULT_TUNING, 'sphere', true, event => {
       if (event.type === 'tower-settled') exits.push(event);
@@ -252,14 +253,16 @@ describe('push table physics', () => {
       sim.running = true;
       for (let frame = 0; frame < 110 / dt && !exits.length; frame += 1) {
         if (frame % 96 === 0 && sim.queued < 60) sim.enqueue(6, 'sphere', frame % 192 ? 'left' : 'right');
-        expect(sim.rewardQueued).toBe(0);
+        expect(sim.towerCredits).toBe(0);
         sim.step(dt);
       }
       expect(exits).toEqual([expect.objectContaining({ type: 'tower-settled', reward })]);
-      expect(sim.rewardQueued).toBe(1500);
+      expect(sim.towerCredits).toBe(1500);
+      expect(sim.rewardQueued).toBe(0);
       expect(sim.tower).toBeUndefined();
       stepFor(sim, 1);
       expect(exits).toHaveLength(1);
+      expect(sim.towerCredits).toBe(1500);
       expect(sim.peakActive).toBeLessThanOrEqual(DEFAULT_TUNING.activeLimit);
     } finally {
       sim.dispose();
