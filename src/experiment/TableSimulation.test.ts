@@ -70,17 +70,21 @@ describe('push table physics', () => {
   });
 
   it('holds rewards behind player balls using the same two rail entrances', () => {
-    const sim = new TableSimulation(DEFAULT_TUNING, 'sphere', false);
+    let playerLaunches = 0;
+    const sim = new TableSimulation(DEFAULT_TUNING, 'sphere', false, undefined, false, () => { playerLaunches += 1; });
     try {
       sim.enqueue(6, 'sphere', 'left');
       sim.enqueue(6, 'sphere', 'right');
       sim.enqueueJackpotBalls(12);
+      expect(playerLaunches).toBe(0);
       sim.step(dt);
+      expect(playerLaunches).toBe(2);
       expect(sim.totalSpawned).toBe(2);
       expect(sim.rewardQueued).toBe(12);
       stepFor(sim, 10);
       expect(sim.queued).toBe(0);
       expect(sim.pieces.size).toBe(24);
+      expect(playerLaunches).toBe(12);
       expect(sim.recovered).toBe(0);
     } finally {
       sim.dispose();

@@ -79,7 +79,7 @@ export class TableSimulation {
   private cylinderFrontReached = false;
   private lowerDriveSeconds = 0;
 
-  constructor(tuning: Tuning, initialShape: ShapeSelection, populate: boolean, private readonly onEvent?: (event: ExperimentEvent) => void, preloadGate = false) {
+  constructor(tuning: Tuning, initialShape: ShapeSelection, populate: boolean, private readonly onEvent?: (event: ExperimentEvent) => void, preloadGate = false, private readonly onPlayerLaunch?: () => void) {
     this.tuning = { ...tuning };
     this.world.timestep = physics.fixedStepSeconds;
     const { surfaces, pushers, outletByHandle } = createTableBodies(this.world, tuning.friction);
@@ -319,6 +319,7 @@ export class TableSimulation {
     order.remaining -= count;
     if (order.remaining === 0) this.feedOrders.splice(orderIndex, 1);
     this.feedReadyAt[route] = this.seconds + (route === 'stress' ? stressFeedInterval : railFeedInterval);
+    if (route === 'playerLeft' || route === 'playerRight') this.onPlayerLaunch?.();
     return true;
   }
 

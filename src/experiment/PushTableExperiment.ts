@@ -42,6 +42,7 @@ export interface ExperimentSnapshot {
 interface ExperimentCallbacks {
   onSnapshot: (snapshot: ExperimentSnapshot) => void;
   onEvent: (event: ExperimentEvent) => void;
+  onPlayerLaunch: () => void;
   onFrame: (seconds: number) => void;
 }
 
@@ -127,7 +128,7 @@ export class PushTableExperiment {
     accent.position.set(3.6, 2.2, -2.4);
     this.scene.add(accent);
 
-    this.simulation = new TableSimulation(DEFAULT_TUNING, this.shape, true, callbacks.onEvent, true);
+    this.simulation = new TableSimulation(DEFAULT_TUNING, this.shape, true, callbacks.onEvent, true, callbacks.onPlayerLaunch);
     this.createTable();
     this.createBallTower();
     this.scene.add(...UPPER_RAILS.map((rail) => this.createFeedRailView(rail)));
@@ -263,7 +264,7 @@ export class PushTableExperiment {
     this.normalCapacity = crowdCapacity === undefined ? undefined : tuning.activeLimit;
     if (crowdCapacity !== undefined) tuning.activeLimit = crowdCapacity;
     this.simulation.dispose();
-    this.simulation = new TableSimulation(tuning, this.shape, crowdCapacity === undefined, this.callbacks.onEvent, crowdCapacity === undefined);
+    this.simulation = new TableSimulation(tuning, this.shape, crowdCapacity === undefined, this.callbacks.onEvent, crowdCapacity === undefined, this.callbacks.onPlayerLaunch);
     this.towerView.visible = false;
     for (const slots of this.renderedPieces.values()) slots.length = 0;
     this.stepRunner.reset();

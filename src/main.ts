@@ -1,3 +1,4 @@
+import { BallAccount } from './core/BallAccount';
 import { JP_TYPES } from './draw/JpTypeDraw';
 import { BALL_TOWER_GOLD_COUNT, CYLINDER_TOWER_GOLD_COUNT } from './config/ballTower';
 import RAPIER from '@dimforge/rapier3d-compat';
@@ -35,19 +36,18 @@ async function boot(): Promise<void> {
   const eventLog = element('event-log');
   const qualify = element<HTMLButtonElement>('qualify');
   const qualificationState = element('qualification-state');
-  const towerAccount = element('tower-account');
-  const accountKey = 'gravity-sphere:ball-account';
-  let balance = 0;
-  try {
-    const saved = Number(localStorage.getItem(accountKey));
-    if (Number.isSafeInteger(saved) && saved >= 0) balance = saved;
-  } catch {
-    // Storage may be unavailable in private browsing.
-  }
-  const showBalance = () => {
-    towerAccount.textContent = `奖球账户　${balance.toLocaleString('zh-CN')} 球`;
+  const accountBalance = element('tower-account');
+  let storage: Storage | undefined;
+  try { storage = window.localStorage; } catch { /* Storage is optional. */ }
+  const account = new BallAccount(storage);
+  const spent = element('account-spent');
+  const returned = element('account-returned');
+  const awards = element('account-awards');
+  const net = element('account-net');
+  const accountHint = element('account-hint');
+  const spawnButtons = {
+    left: element<HTMLButtonElement>('spawn-left'), right: element<HTMLButtonElement>('spawn-right'),
   };
-  showBalance();
   const towerStatus = element('tower-status');
   const pendingStatus = element('pending-status');
   let chargeRandom = new SeededRandom(EXPERIMENT_CONFIG.seed);
@@ -84,18 +84,17 @@ async function boot(): Promise<void> {
     if (event.type === 'tower-settled') {
       const label = event.reward.kind === 'jackpot' ? 'JP 球塔' : '球塔';
       const payout = event.reward.payout;
-      balance += payout;
-      try {
-        localStorage.setItem(accountKey, String(balance));
-      } catch {
-        // Keep the balance available for the current page session.
-      }
-      showBalance();
-      experiment.cabinet.setTowerCredit(payout, balance);
+      account.record('towerAwards', payout);
+      updateAccount();
+      experiment.cabinet.setTowerCredit(payout, account.balance);
       appendLog(`${time}  ${label}${event.cause === 'tipped' ? '倾倒散球' : '正面落下'} · ${payout} 球已入账`);
       return;
     }
     if (event.type === 'settled') {
+      if (event.outlet === 'front' && !event.qualified && !event.miniGame) {
+        account.record('returned', 1);
+        updateAccount();
+      }
       const outlet = { front: '正面出球', left: '左侧漏球', right: '右侧漏球' }[event.outlet];
       if (event.qualified && event.outlet === 'front') {
         pendingJpc += 1;
@@ -122,6 +121,20 @@ async function boot(): Promise<void> {
     line.textContent = message;
     eventLog.replaceChildren(line);
   };
+
+  function updateAccount(): void {
+    const count = Number(feedCount.value);
+    accountBalance.textContent = `持有 ${account.balance.toLocaleString('zh-CN')} 球`;
+    spent.textContent = String(account.spent);
+    returned.textContent = String(account.returned);
+    awards.textContent = String(account.towerAwards);
+    net.textContent = `${account.net > 0 ? '+' : ''}${account.net}`;
+    const insufficient = account.available < count;
+    const hint = stressMode ? '压测期间暂停账户投球' : insufficient ? `可用 ${account.available} 球，余额不足`
+      : account.queued ? `可用 ${account.available} 球 · 待发 ${account.queued} 球` : '每发出 1 球扣 1 球';
+    if (accountHint.textContent !== hint) accountHint.textContent = hint;
+    spawnButtons.left.disabled = spawnButtons.right.disabled = stressMode || insufficient;
+  }
 
   const updatePanel = (snapshot: ExperimentSnapshot): void => {
     const sideCount = snapshot.left + snapshot.right;
@@ -180,6 +193,10 @@ async function boot(): Promise<void> {
   const experiment = new PushTableExperiment(element<HTMLCanvasElement>('scene'), {
     onSnapshot: updatePanel,
     onEvent: appendEvent,
+    onPlayerLaunch: () => {
+      account.launch();
+      updateAccount();
+    },
     onFrame: (seconds) => {
       miniCooldown = Math.max(0, miniCooldown - Math.min(seconds, 0.1));
       jpc.tick(seconds);
@@ -231,6 +248,8 @@ async function boot(): Promise<void> {
     pendingJpc = 0;
     gateStock = 0;
     balanceStock = 0;
+    account.queued = 0;
+    updateAccount();
     earnedQualifications = 0;
     chargeRandom = new SeededRandom(EXPERIMENT_CONFIG.seed);
   }
@@ -277,9 +296,16 @@ async function boot(): Promise<void> {
   }
   drive.addEventListener('click', () => experiment.toggleDrive());
   pause.addEventListener('click', () => experiment.togglePause());
+  feedCount.addEventListener('change', updateAccount);
   for (const side of ['left', 'right'] as const) {
-    element(`spawn-${side}`).addEventListener('click', () => experiment.spawnBatch(side, Number(feedCount.value)));
+    spawnButtons[side].addEventListener('click', () => {
+      const count = Number(feedCount.value);
+      if (stressMode || !account.reserve(count)) return;
+      updateAccount();
+      experiment.spawnBatch(side, count);
+    });
   }
+  updateAccount();
   element('reset').addEventListener('click', () => {
     qualificationReport = '';
     miniCharge = 0;

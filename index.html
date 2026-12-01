@@ -77,7 +77,16 @@
         </label>
         <p id="feed-status" class="debug-note" hidden></p>
 
-        <p id="tower-account" class="debug-note" role="status">奖球账户　0 球</p>
+        <section class="ball-account" aria-label="球账户与输赢">
+          <strong id="tower-account">持有 300 球</strong>
+          <p id="account-hint" class="debug-note"></p>
+          <dl>
+            <div><dt>投入</dt><dd id="account-spent">0</dd></div>
+            <div><dt>回收</dt><dd id="account-returned">0</dd></div>
+            <div><dt>球塔奖励</dt><dd id="account-awards">0</dd></div>
+            <div><dt>净输赢</dt><dd id="account-net">0</dd></div>
+          </dl>
+        </section>
         <p id="tower-status" class="debug-note" hidden></p>
         <p id="pending-status" class="pending-status" role="status">待处理　暂无</p>
         <section id="jpc-controls" class="jpc-entry" aria-label="机台抽选">
