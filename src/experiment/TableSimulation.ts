@@ -21,7 +21,6 @@ interface LivePiece {
   shape: PieceShape;
   qualified: boolean;
   miniGame?: MiniGameBall;
-  jackpot?: true;
   body: RAPIER.RigidBody;
   collider: RAPIER.Collider;
 }
@@ -180,7 +179,7 @@ export class TableSimulation {
     );
     if (options.jackpot) body.setLinvel({ x: 0, y: 0, z: 0.85 }, true);
     const id = `ball-${String(number).padStart(4, '0')}`;
-    this.pieces.set(collider.handle, { id, number, shape, qualified, miniGame: options.miniGame, jackpot: options.jackpot, body, collider });
+    this.pieces.set(collider.handle, { id, number, shape, qualified, miniGame: options.miniGame, body, collider });
     if (options.resting) body.sleep();
     this.totalSpawned = number;
     this.peakActive = Math.max(this.peakActive, this.pieces.size);

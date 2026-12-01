@@ -279,7 +279,11 @@ input {
 .button:disabled { cursor: default; opacity: 0.5; }
 
 .charge-meter { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: #c4ddd6; font-size: 12px; }
-.charge-meter progress { width: 55%; accent-color: #77dfc5; }
+.charge-meter span { color: #92dfcb; font-variant-numeric: tabular-nums; }
+.charge-meter__semantic { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+.charge-slots { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; margin-top: 6px; }
+.charge-slots span { height: 7px; border: 1px solid #41645b; background: #203b35; }
+.charge-slots .filled { border-color: #9cf3de; background: #75dfc9; }
 .jpc-actions { grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); }
 .jpc-actions:not(:has(button:not([hidden]))) { display: none; }
 #jpc-status:empty { display: none; }
@@ -468,27 +472,36 @@ input {
 @media (max-width: 760px) {
   #app {
     display: grid;
-    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(0, 1fr) auto;
   }
 
   #scene {
     position: static;
+    grid-row: 2;
     min-height: 0;
   }
 
   .brand {
-    top: 18px;
-    left: 18px;
+    position: relative;
+    inset: auto;
+    grid-row: 1;
+    gap: 9px;
+    margin: 9px 12px 0;
   }
 
   .brand__mark {
-    width: 36px;
-    height: 36px;
+    width: 30px;
+    height: 30px;
+    font-size: 18px;
   }
+
+  .brand .eyebrow { font-size: 8px; }
+  .brand h1 { font-size: 18px; }
 
   .lab-panel {
     position: relative;
     inset: auto;
+    grid-row: 3;
     width: auto;
     max-height: min(57dvh, 468px);
     margin: 0 12px 12px;

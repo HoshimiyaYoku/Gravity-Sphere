@@ -32,6 +32,9 @@ async function boot(): Promise<void> {
   const qualify = element<HTMLButtonElement>('qualify');
   const qualificationState = element('qualification-state');
   const chargeMeter = element<HTMLProgressElement>('mini-charge');
+  const chargeCount = element('mini-charge-count');
+  const chargeSlots = Array.from({ length: MINI_DRAW_CHARGE }, () => document.createElement('span'));
+  element('mini-charge-slots').replaceChildren(...chargeSlots);
   chargeMeter.max = MINI_DRAW_CHARGE;
   let miniCharge = 0;
   let pendingJpc = false;
@@ -60,7 +63,7 @@ async function boot(): Promise<void> {
       }
       const name = event.qualified ? 'JPC 资格球' : event.miniGame ? MINI_GAME_BALLS[event.miniGame].label : event.id;
       appendLog(`${time}  ${name} · ${outlet}`);
-      if (event.miniGame && event.outlet === 'front') qualificationReport = `已收集${name}。`;
+      if (event.miniGame && event.outlet === 'front') qualificationReport = `已收集${name}。小游戏和资格奖励待接入。`;
     } else {
       appendLog(`${time}  ${event.qualified ? 'JPC 资格球' : event.id} 越界回收`, true);
       if (event.qualified) qualificationReport = '资格球已越界回收，可再投一颗。';
@@ -98,7 +101,7 @@ async function boot(): Promise<void> {
     qualificationState.textContent = snapshot.stressTotal ? '重置推台后可投放 JPC 测试资格球。'
       : snapshot.qualification === 'queued' ? '等待末段腾出资格球的位置。'
       : snapshot.qualification === 'on-table' ? '金色资格球在末段。启动推块，让球群把它挤出正面。'
-      : qualificationReport || '金色资格球被挤出正面出口后，开启 JPC。';
+      : qualificationReport || '测试入口。金色资格球从正面推出后开启 JPC。';
     const lineNote = snapshot.debugLimited ? ' · 超过 240 件时隐藏调试线' : '';
     stats.textContent = `左侧 ${snapshot.left} · 右侧 ${snapshot.right} · 峰值 ${snapshot.peak} · 越界 ${snapshot.recovered} · 物理步 ${snapshot.physicsStepMilliseconds.toFixed(1)} ms · 追帧丢弃 ${snapshot.droppedSeconds.toFixed(1)} s${lineNote}`;
   };
@@ -118,20 +121,20 @@ async function boot(): Promise<void> {
           jpc.open('mini');
         }
       }
-      const charge = Math.min(miniCharge, MINI_DRAW_CHARGE);
-      if (chargeMeter.value !== charge) {
-        chargeMeter.value = charge;
-        if (jpc.idle) experiment.cabinet.setDisplay('小游戏球蓄能', `${charge} / ${MINI_DRAW_CHARGE}`);
-      }
+      showCharge(jpc.drawingMini ? MINI_DRAW_CHARGE : Math.min(miniCharge, MINI_DRAW_CHARGE));
     },
   });
   const jpc = createJpcFlow(element('jpc-controls'), experiment.cabinet, experiment.jackpotBoards, {
     onTypeLocked: (label) => appendLog(`JPC 实体球穿孔 · 类型锁定 ${label}`),
-    onMiniGameBall: (ball) => {
-      experiment.awardMiniGameBall(ball);
-      appendLog(`实体抽选 · ${MINI_GAME_BALLS[ball].label}进入投放队列`);
+    onMiniResult: (result) => {
+      switch (result.kind) {
+        case 'mini': experiment.awardMiniGameBall(result.ball); break;
+        case 'balls': experiment.awardBalls(result.amount); break;
+        case 'charge': miniCharge += result.amount; break;
+      }
+      appendLog(`实体小游戏轮盘 · ${result.label}`);
     },
-    onPrize: (payout) => experiment.awardJackpot(payout),
+    onPrize: (payout) => experiment.awardBalls(payout),
     onReport: (message, settled) => {
       if (settled) {
         qualificationReport = 'JPC 资格已结算。';
@@ -139,6 +142,15 @@ async function boot(): Promise<void> {
       }
     },
   });
+
+  function showCharge(value: number): void {
+    if (chargeMeter.value === value) return;
+    chargeMeter.value = value;
+    chargeCount.textContent = `${value} / ${MINI_DRAW_CHARGE}`;
+    chargeSlots.forEach((slot, index) => slot.classList.toggle('filled', index < value));
+    experiment.cabinet.setCharge(value);
+  }
+
   const bindTuning = <K extends keyof typeof DEFAULT_TUNING>(id: string, key: K, suffix = ''): void => {
     const input = element<HTMLInputElement | HTMLSelectElement>(id);
     const output = document.getElementById(`${id}-value`);
@@ -173,7 +185,7 @@ async function boot(): Promise<void> {
     miniCharge = 0;
     pendingJpc = false;
     stressMode = false;
-    chargeMeter.value = 0;
+    showCharge(0);
     jpc.reset();
     setLogNote('已用相同种子重建实验。');
     experiment.reset();
@@ -182,7 +194,7 @@ async function boot(): Promise<void> {
     stressMode = true;
     miniCharge = 0;
     pendingJpc = false;
-    chargeMeter.value = 0;
+    showCharge(0);
     jpc.reset();
   };
   element('stress-test').addEventListener('click', () => {

@@ -4,24 +4,32 @@ import { SeededRandom } from '../core/SeededRandom';
 
 export const DRAW_LAYOUT = {
   stepSeconds: 1 / 120,
-  segments: 64,
+  segments: 96,
   ballRadius: 0.20,
   innerRadius: 0.49,
+  innerTrackRadius: 0.98,
   outerRadius: 2.14,
   innerY: 0.52,
-  outerY: 0.94,
+  outerY: 0.982,
   wallTopY: 1.4,
   chuteBottomY: 0.03,
 } as const;
 
 const passageY = DRAW_LAYOUT.innerY - DRAW_LAYOUT.ballRadius - 0.04;
 
+function floorY(radius: number): number {
+  const distance = radius - DRAW_LAYOUT.innerRadius;
+  // A gentle inner profile lets the orbit tighten gradually before the open lip.
+  return DRAW_LAYOUT.innerY + distance * (0.14 + 0.085 * distance);
+}
+
 /** The collider and the view share the annulus, outer wall and open collection chute. */
 export function createBowlMeshData(): { vertices: Float32Array; indices: Uint32Array } {
   const layout = DRAW_LAYOUT;
-  const rings = [
+  const rings: ReadonlyArray<readonly [number, number]> = [
     [layout.innerRadius, layout.chuteBottomY],
-    [layout.innerRadius, layout.innerY],
+    ...[layout.innerRadius, 0.61, 0.73, 0.85, layout.innerTrackRadius, 1.12, 1.32, 1.56, 1.85]
+      .map((radius) => [radius, floorY(radius)] as const),
     [layout.outerRadius, layout.outerY],
     [layout.outerRadius, layout.wallTopY],
   ] as const;
@@ -61,7 +69,7 @@ export class SingleHolePhysics {
   private readonly ballCollider: RAPIER.Collider;
   private readonly collectionSensor: RAPIER.Collider;
   private collected = false;
-  private crossingX: number | undefined;
+  private crossing: { x: number; z: number } | undefined;
   private disposed = false;
 
   constructor(seed: number) {
@@ -82,19 +90,18 @@ export class SingleHolePhysics {
     this.collectionSensor = this.world.createCollider(RAPIER.ColliderDesc.cylinder(0.16, layout.innerRadius - 0.025)
       .setTranslation(0, passageY, 0).setSensor(true));
 
-    const trackY = layout.innerY + (layout.outerY - layout.innerY) *
-      (launchRadius - layout.innerRadius) / (layout.outerRadius - layout.innerRadius);
+    const trackY = floorY(launchRadius);
     // Momentum starts the orbit. The stationary track and gravity bring the ball to the hole.
     this.ball = this.world.createRigidBody(RAPIER.RigidBodyDesc.dynamic()
       .setTranslation(Math.cos(launchAzimuth) * launchRadius, trackY + layout.ballRadius + 0.055, Math.sin(launchAzimuth) * launchRadius)
       .setLinvel(Math.cos(heading) * speed, 0, Math.sin(heading) * speed)
-      .setLinearDamping(0.15).setAngularDamping(0.48).setCcdEnabled(true));
+      .setLinearDamping(0.064).setAngularDamping(0.275).setCcdEnabled(true));
     this.ballCollider = this.world.createCollider(RAPIER.ColliderDesc.ball(layout.ballRadius)
       .setDensity(1).setFriction(0.43).setRestitution(0.22), this.ball);
   }
 
   get ballPosition(): RAPIER.Vector { return this.ball.translation(); }
-  get collectionX(): number | undefined { return this.crossingX; }
+  get collectionPoint(): Readonly<{ x: number; z: number }> | undefined { return this.crossing; }
 
   /** Only the first downward passage of the whole ball into the sole chute emits a signal. */
   step(): boolean {
@@ -112,7 +119,7 @@ export class SingleHolePhysics {
     if (Math.hypot(crossingX, crossingZ) > DRAW_LAYOUT.innerRadius - DRAW_LAYOUT.ballRadius + 0.015) return false;
 
     this.collected = true;
-    this.crossingX = crossingX;
+    this.crossing = { x: crossingX, z: crossingZ };
     return true;
   }
 

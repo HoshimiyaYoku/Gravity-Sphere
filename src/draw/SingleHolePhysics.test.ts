@@ -2,26 +2,37 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import { createBowlMeshData, DRAW_LAYOUT, SingleHolePhysics } from './SingleHolePhysics';
-import { miniGameBallAtCrossing } from './miniGameDraw';
+import { MINI_DRAW_OPTIONS, MINI_SECTOR_ANGLE, miniDrawIndexAtCrossing } from './miniGameDraw';
 
 beforeAll(async () => { await RAPIER.init(); });
 
 function run(seed: number) {
   const physics = new SingleHolePhysics(seed);
   try {
-    const maxSteps = Math.ceil(15 / DRAW_LAYOUT.stepSeconds);
+    const maxSteps = Math.ceil(38 / DRAW_LAYOUT.stepSeconds);
     let angle = Math.atan2(physics.ballPosition.z, physics.ballPosition.x);
     let totalAngle = 0;
+    const innerOrbit: number[] = [];
     for (let step = 1; step <= maxSteps; step += 1) {
       const collected = physics.step();
       const position = physics.ballPosition;
       const nextAngle = Math.atan2(position.z, position.x);
-      totalAngle += Math.atan2(Math.sin(nextAngle - angle), Math.cos(nextAngle - angle));
+      const travel = Math.atan2(Math.sin(nextAngle - angle), Math.cos(nextAngle - angle));
+      totalAngle += travel;
       angle = nextAngle;
+      const radius = Math.hypot(position.x, position.z);
+      if (radius <= DRAW_LAYOUT.innerTrackRadius && radius >= DRAW_LAYOUT.innerRadius && position.y >= DRAW_LAYOUT.innerY) innerOrbit.push(travel);
       if (!collected) continue;
       // Leave the chute running after the result to exercise the one-shot latch.
       for (let check = 0; check < 120; check += 1) expect(physics.step()).toBe(false);
-      return { step, position, laps: Math.abs(totalAngle) / (2 * Math.PI), crossingX: physics.collectionX! };
+      const sweep = (steps: number[]) => Math.abs(steps.reduce((sum, delta) => sum + delta, 0));
+      return {
+        step, position, laps: Math.abs(totalAngle) / (2 * Math.PI), crossing: physics.collectionPoint!,
+        nearSeconds: innerOrbit.length * DRAW_LAYOUT.stepSeconds,
+        nearLaps: sweep(innerOrbit) / (2 * Math.PI),
+        firstSweep: sweep(innerOrbit.slice(0, 120)),
+        lastSweep: sweep(innerOrbit.slice(-120)),
+      };
     }
     throw new Error(`Seed ${seed} did not cross the sole hole; last pose ${JSON.stringify(physics.ballPosition)}`);
   } finally {
@@ -85,14 +96,26 @@ describe('single-hole Rapier draw', () => {
   it('signals genuine downward collection once across varied launches and replays from the same seed', () => {
     const seeds = [1, 2, 7, 13, 23, 35, 72, 109, 2000, 20261201];
     const runs = seeds.map(run);
-    for (const { step, position, laps } of runs) {
-      expect(step * DRAW_LAYOUT.stepSeconds).toBeGreaterThan(10);
+    for (const { step, position, laps, nearSeconds, nearLaps, firstSweep, lastSweep } of runs) {
+      expect(step * DRAW_LAYOUT.stepSeconds).toBeGreaterThan(22);
       expect(laps).toBeGreaterThan(2.5);
+      expect(nearSeconds).toBeGreaterThan(8.5);
+      expect(nearLaps).toBeGreaterThan(1.85);
+      expect(lastSweep).toBeGreaterThan(firstSweep);
       expect(position.y + DRAW_LAYOUT.ballRadius).toBeLessThan(DRAW_LAYOUT.innerY);
       expect(Math.hypot(position.x, position.z)).toBeLessThan(DRAW_LAYOUT.innerRadius);
     }
     expect(new Set(runs.map(({ step }) => step)).size).toBeGreaterThan(2);
-    expect(new Set(runs.map(({ crossingX }) => miniGameBallAtCrossing(crossingX)))).toEqual(new Set(['gate', 'balance']));
+    expect(new Set(runs.map(({ crossing }) => miniDrawIndexAtCrossing(crossing))).size).toBeGreaterThan(2);
     expect(run(35)).toEqual(runs[5]);
+  }, 15_000);
+
+  it('maps each direction of the actual crossing to its matching wheel option', () => {
+    for (const index of MINI_DRAW_OPTIONS.keys()) {
+      for (const offset of [-0.49, 0, 0.49]) {
+        const bearing = (index + offset) * MINI_SECTOR_ANGLE;
+        expect(miniDrawIndexAtCrossing({ x: Math.cos(bearing), z: Math.sin(bearing) })).toBe(index);
+      }
+    }
   });
 });

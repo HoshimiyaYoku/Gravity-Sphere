@@ -42,9 +42,8 @@ interface ExperimentCallbacks {
 
 const { ball, physics } = EXPERIMENT_CONFIG;
 const debugLineLimit = 240;
-const palette = [0x68e6d5, 0xd9a14a, 0xd66b4d, 0xb7c7d9].map((color) => new THREE.Color(color));
+const ordinaryColor = new THREE.Color(0xa2c6ba);
 const qualificationColor = new THREE.Color(0xffe058);
-const jackpotColor = new THREE.Color(0xffc45b);
 const miniGameColors = { gate: new THREE.Color(MINI_GAME_BALLS.gate.color), balance: new THREE.Color(MINI_GAME_BALLS.balance.color) };
 
 function pieceGeometry(shape: PieceShape): THREE.BufferGeometry {
@@ -125,8 +124,8 @@ export class PushTableExperiment {
     this.createBallTower();
     this.cabinet.group.scale.setScalar(0.52);
     this.cabinet.group.position.set(-3.9, 1.50, -4.55);
-    this.cabinet.displayGroup.scale.set(1.94, 1.72, 1.64);
-    this.cabinet.displayGroup.position.set(0, 0.79, -2.70);
+    this.cabinet.displayGroup.scale.setScalar(1.94);
+    this.cabinet.displayGroup.position.set(0, 4.20, -6.35);
     const { ember, star } = this.jackpotBoards;
     ember.group.position.set(3.94, 0.77, 0.08);
     star.group.position.set(4.06, 1.70, -3.51);
@@ -206,7 +205,7 @@ export class PushTableExperiment {
     this.emitSnapshot();
   }
 
-  awardJackpot(count: number): void {
+  awardBalls(count: number): void {
     this.simulation.enqueueJackpotBalls(count);
     this.emitSnapshot();
   }
@@ -301,7 +300,7 @@ export class PushTableExperiment {
       const level = Math.floor(index / 9);
       matrix.makeTranslation((index % 3 - 1) * 0.225, -0.35 + level * 0.225, (Math.floor(index / 3) % 3 - 1) * 0.225);
       balls.setMatrixAt(index, matrix);
-      balls.setColorAt(index, level % 2 ? jackpotColor : palette[0]!);
+      balls.setColorAt(index, ordinaryColor);
     }
     this.towerView.add(balls, casing, edge);
     this.towerView.visible = false;
@@ -346,7 +345,7 @@ export class PushTableExperiment {
   private syncVisuals(): void {
     this.changedInstances.clear();
     for (const instances of this.instances.values()) instances.count = 0;
-    for (const { body, shape, number, qualified, miniGame, jackpot } of this.simulation.pieces.values()) {
+    for (const { body, shape, number, qualified, miniGame } of this.simulation.pieces.values()) {
       const instances = this.instances.get(shape)!;
       const index = instances.count++;
       const slots = this.renderedPieces.get(instances)!;
@@ -361,7 +360,7 @@ export class PushTableExperiment {
       this.changedInstances.add(instances);
       if (changed) {
         slots[index] = number;
-        const color = qualified ? qualificationColor : jackpot ? jackpotColor : miniGame ? miniGameColors[miniGame] : palette[(number - 1) % palette.length]!;
+        const color = qualified ? qualificationColor : miniGame ? miniGameColors[miniGame] : ordinaryColor;
         instances.setColorAt(index, color);
         instances.instanceColor!.needsUpdate = true;
       }

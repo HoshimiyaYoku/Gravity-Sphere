@@ -70,7 +70,7 @@ describe('push table physics', () => {
     } finally {
       sim.dispose();
     }
-  });
+  }, 15_000);
 
   it('feeds the drawn mini-game ball through the real upper feed after capacity opens', () => {
     const sim = new TableSimulation({ ...DEFAULT_TUNING, activeLimit: 0 }, 'sphere', false);

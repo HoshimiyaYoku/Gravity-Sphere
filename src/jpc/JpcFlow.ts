@@ -1,18 +1,18 @@
 import { FixedStepRunner } from '../core/FixedStepRunner';
 import { JP_TYPES, WHEEL_POCKETS, jpTypeAtCrossing, type JpType, type JpId } from '../draw/JpTypeDraw';
-import { MINI_GAME_BALLS, miniGameBallAtCrossing, type MiniGameBall } from '../draw/miniGameDraw';
+import { MINI_DRAW_OPTIONS, miniDrawIndexAtCrossing, type MiniDrawOption } from '../draw/miniGameDraw';
 import { DRAW_LAYOUT, SingleHolePhysics } from '../draw/SingleHolePhysics';
 import type { SingleHoleView } from '../draw/SingleHoleView';
 import { JACKPOT_WHEEL, JackpotWheelPhysics } from './JackpotWheelPhysics';
 import type { JackpotWheelView } from './JackpotWheelView';
 
-const RETRY_AFTER_SECONDS = 18;
+const RETRY_AFTER_SECONDS = 38;
 const REVEAL_SECONDS = 0.78;
 const WHEEL_DEGREES_PER_SECOND = 300;
 
 interface Callbacks {
   onTypeLocked: (label: string) => void;
-  onMiniGameBall: (ball: MiniGameBall) => void;
+  onMiniResult: (result: MiniDrawOption) => void;
   onPrize: (payout: number) => void;
   onReport: (message: string, settled: boolean) => void;
 }
@@ -41,12 +41,17 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
   let activeJp: JpType | undefined;
   let lastChallengeSecond = -1;
   let simulatedSeconds = 0;
+  let nearMouth = false;
   let angle = 0;
-  let result: { label: string; target: number; miniGame?: MiniGameBall; jp?: JpType } | undefined;
+  let result: { target: number; mini?: MiniDrawOption; jp?: JpType } | undefined;
   let reveal: { elapsed: number; from: number; to: number } | undefined;
 
   function updateControls(): void {
     close.hidden = mode !== 'jp' || phase === 'idle';
+  }
+
+  function drawTitle(): string {
+    return mode === 'mini' ? '小游戏轮盘' : 'JP 类型抽选';
   }
 
   function disposePhysics(): void {
@@ -67,8 +72,8 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     retry.hidden = true;
     status.textContent = '';
     cabinet.setPresentation('idle');
-    cabinet.setDisplay('单孔抽选', '等待蓄能或 JPC');
-    cabinet.showMiniSectors(false);
+    cabinet.setDisplay('小游戏轮盘', '等待正面出球');
+    cabinet.setDial('idle');
     cabinet.setWheel(0);
     updateControls();
   }
@@ -77,15 +82,15 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     disposePhysics();
     angle = 0;
     simulatedSeconds = 0;
+    nearMouth = false;
     result = undefined;
     reveal = undefined;
     retry.hidden = true;
     cabinet.setWheel(0);
     cabinet.setPresentation('drawing', !reducedMotion.matches);
-    const title = mode === 'mini' ? '小游戏球抽选' : 'JP 类型抽选';
-    cabinet.showMiniSectors(mode === 'mini');
-    status.textContent = `${title}进行中，等待实体球穿孔。`;
-    cabinet.setDisplay(title, '等待球穿孔');
+    cabinet.setDial(mode);
+    status.textContent = '外圈绕行 · 等实体球接近孔口。';
+    cabinet.setDisplay(drawTitle(), '外圈绕行');
     try {
       physics = new SingleHolePhysics(crypto.getRandomValues(new Uint32Array(1))[0]!);
       cabinet.updateBall(physics);
@@ -101,30 +106,31 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
 
   function finishReveal(): void {
     if (!result) return;
-    const { label, target, miniGame, jp } = result;
+    const { target, mini, jp } = result;
     disposePhysics();
     cabinet.setWheel(target);
-    cabinet.setDisplay(mode === 'mini' ? '小游戏球抽选' : 'JP 类型抽选', label);
-    if (miniGame) {
+    if (mini) {
       cabinet.setPresentation('idle');
-      status.textContent = `抽到${label}，已加入推台投放队列。`;
+      cabinet.setDisplay(drawTitle(), mini.label);
+      const detail = { mini: '从上方投放口入台', balls: '普通球分批回台', charge: '已计入下一次抽选' }[mini.kind];
+      status.textContent = `抽到 ${mini.label} · ${detail}。`;
       phase = 'idle';
-      callbacks.onMiniGameBall(miniGame);
+      callbacks.onMiniResult(mini);
     } else if (jp) {
-      callbacks.onTypeLocked(label);
+      callbacks.onTypeLocked(jp.label);
       beginChallenge(jp);
     }
     updateControls();
   }
 
-  function capture(crossingX: number): void {
+  function capture(point: Readonly<{ x: number; z: number }>): void {
     retry.hidden = true;
     if (mode === 'mini') {
-      const miniGame = miniGameBallAtCrossing(crossingX);
-      result = { miniGame, label: MINI_GAME_BALLS[miniGame].label, target: miniGame === 'balance' ? 0 : 180 };
+      const index = miniDrawIndexAtCrossing(point);
+      result = { mini: MINI_DRAW_OPTIONS[index]!, target: (1 - index / MINI_DRAW_OPTIONS.length) * 360 % 360 };
     } else {
-      const jp = jpTypeAtCrossing(crossingX);
-      result = { jp, label: jp.label, target: jp.id === JP_TYPES[0].id ? 0 : 180 };
+      const jp = jpTypeAtCrossing(point.x);
+      result = { jp, target: jp.id === JP_TYPES[0].id ? 0 : 180 };
     }
     if (reducedMotion.matches) {
       finishReveal();
@@ -134,6 +140,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     reveal = { elapsed: 0, from: angle, to: angle + distance + (distance < 180 ? 360 : 0) };
     phase = 'revealing';
     status.textContent = '实体球已穿孔，轮盘正在停下。';
+    cabinet.setDisplay(drawTitle(), '落孔揭晓');
   }
 
   function tick(seconds: number): void {
@@ -145,18 +152,26 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     const draw = physics;
     const elapsed = Math.min(seconds, 0.10);
     if (phase === 'rolling' && !reducedMotion.matches) {
-      angle += elapsed * WHEEL_DEGREES_PER_SECOND;
+      angle += elapsed * WHEEL_DEGREES_PER_SECOND * (nearMouth ? 0.34 : 1);
       cabinet.setWheel(angle);
     }
     stepRunner.advance(seconds, (dt) => {
       if (phase === 'rolling') {
         simulatedSeconds += dt;
-        if (draw.step()) capture(draw.collectionX!);
+        if (draw.step()) capture(draw.collectionPoint!);
       } else if (phase === 'revealing') {
         draw.step();
       }
     });
     cabinet.updateBall(physics);
+    if (phase === 'rolling' && !nearMouth) {
+      const { x, z } = draw.ballPosition;
+      if (Math.hypot(x, z) <= DRAW_LAYOUT.innerTrackRadius) {
+        nearMouth = true;
+        status.textContent = '贴孔绕行 · 等实体球完全入孔。';
+        cabinet.setDisplay(drawTitle(), '贴孔绕行');
+      }
+    }
     if (phase === 'rolling' && retry.hidden && simulatedSeconds >= RETRY_AFTER_SECONDS) {
       retry.hidden = false;
       status.textContent = '球尚未穿孔，可以继续等待或复位。';
@@ -243,6 +258,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
 
   return {
     get idle() { return phase === 'idle'; },
+    get drawingMini() { return mode === 'mini' && phase !== 'idle'; },
     open(next: Mode): void {
       if (phase !== 'idle') return;
       mode = next;

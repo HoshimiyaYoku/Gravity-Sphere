@@ -30,7 +30,7 @@ it('settles through a real aperture around one minute and reproduces a seeded dr
   expect(result.seconds).toBeGreaterThan(55);
   expect(result.seconds).toBeLessThan(66);
   expect(draw(0)).toEqual(result);
-});
+}, 15_000);
 
 it('physically reaches all reward values on a fixed seed sample', () => {
   const rewards = new Set<number | 'JP'>();

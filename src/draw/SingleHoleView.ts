@@ -1,7 +1,49 @@
 import * as THREE from 'three';
 
-import { MINI_GAME_BALLS } from './miniGameDraw';
+import { JP_TYPES } from './JpTypeDraw';
+import { MINI_DRAW_CHARGE, MINI_DRAW_OPTIONS, MINI_SECTOR_ANGLE } from './miniGameDraw';
 import { createBowlMeshData, DRAW_LAYOUT, type SingleHolePhysics } from './SingleHolePhysics';
+
+const screenWidth = 4.18;
+const screenHeight = screenWidth * 9 / 16;
+const dialX = 1.18;
+const dialRadius = 0.87;
+
+function dialTexture(options: ReadonlyArray<{ label: string; color: number }>): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 384;
+  const ctx = canvas.getContext('2d')!;
+  const step = Math.PI * 2 / options.length;
+  ctx.translate(192, 192);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = 'bold 31px system-ui, sans-serif';
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = '#162321';
+  for (const [index, { label, color }] of options.entries()) {
+    ctx.save();
+    ctx.rotate(-Math.PI / 2 + index * step);
+    ctx.fillStyle = `#${color.toString(16).padStart(6, '0')}`;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.arc(0, 0, 189, -step / 2, step / 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.translate(115, 0);
+    ctx.rotate(Math.PI / 2);
+    ctx.fillStyle = '#102723';
+    ctx.fillText(label, 0, 0, 106);
+    ctx.restore();
+  }
+  ctx.beginPath();
+  ctx.arc(0, 0, 24, 0, Math.PI * 2);
+  ctx.fillStyle = '#ead4a1';
+  ctx.fill();
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
 
 function bowlGeometry(): THREE.BufferGeometry {
   const { vertices, indices } = createBowlMeshData();
@@ -42,7 +84,9 @@ export class SingleHoleView {
   readonly group = new THREE.Group();
   readonly displayGroup = new THREE.Group();
   private readonly ball: THREE.Mesh;
-  private readonly wheel = new THREE.Group();
+  private readonly miniDial = dialTexture(MINI_DRAW_OPTIONS);
+  private readonly jpDial = dialTexture(JP_TYPES.map(({ label }, index) => ({ label, color: index === 0 ? 0xd69351 : 0x66b6c8 })));
+  private readonly wheel: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   private readonly pointer: THREE.Mesh;
   private readonly sectors = new THREE.Group();
   private readonly display = document.createElement('canvas');
@@ -54,6 +98,9 @@ export class SingleHoleView {
   private presentation: 'idle' | 'drawing' | 'prize' = 'idle';
   private animationTime = 0;
   private animated = false;
+  private charge = 0;
+  private title = '小游戏轮盘';
+  private status = '等待正面出球';
 
   constructor() {
     const { innerRadius, outerRadius, innerY, wallTopY, ballRadius } = DRAW_LAYOUT;
@@ -71,14 +118,15 @@ export class SingleHoleView {
     outerTrim.position.y = wallTopY - 0.018;
     const housing = new THREE.Mesh(new THREE.BoxGeometry(4.85, 3.28, 5.1), brass);
     housing.position.set(0, -1.65, -0.06);
-    const backing = new THREE.Mesh(new THREE.BoxGeometry(4.85, 2.25, 0.24), brass);
-    backing.position.set(0, 1.82, -2.37);
+    const backing = new THREE.Mesh(new THREE.BoxGeometry(screenWidth + 0.32, screenHeight + 0.26, 0.24), brass);
+    backing.position.z = -0.13;
     this.group.add(openingTrim, outerTrim, housing);
     this.displayGroup.add(backing);
-    for (const [color, angle] of [[MINI_GAME_BALLS.gate.color, -Math.PI / 2], [MINI_GAME_BALLS.balance.color, Math.PI / 2]] as const) {
-      const mark = new THREE.Mesh(new THREE.TorusGeometry(innerRadius + 0.055, 0.022, 4, 24, Math.PI),
-        new THREE.MeshBasicMaterial({ color }));
-      mark.rotation.set(Math.PI / 2, 0, angle);
+    for (const [index, { color }] of MINI_DRAW_OPTIONS.entries()) {
+      const start = -(index + 0.5) * MINI_SECTOR_ANGLE + 0.03;
+      const mark = new THREE.Mesh(new THREE.RingGeometry(innerRadius + 0.024, innerRadius + 0.078, 12, 1, start, MINI_SECTOR_ANGLE - 0.06),
+        new THREE.MeshBasicMaterial({ color, toneMapped: false }));
+      mark.rotation.x = -Math.PI / 2;
       mark.position.y = innerY + 0.02;
       this.sectors.add(mark);
     }
@@ -86,25 +134,25 @@ export class SingleHoleView {
     this.group.add(this.sectors);
 
     this.display.width = 768;
-    this.display.height = 264;
+    this.display.height = 432;
     this.text = this.display.getContext('2d')!;
     this.displayTexture = new THREE.CanvasTexture(this.display);
     this.displayTexture.colorSpace = THREE.SRGBColorSpace;
-    const screen = new THREE.Mesh(new THREE.PlaneGeometry(4.18, 1.43), new THREE.MeshBasicMaterial({ map: this.displayTexture, toneMapped: false }));
-    screen.position.set(0, 2.08, -2.23);
-    const dial = new THREE.Mesh(new THREE.CircleGeometry(0.49, 32, 0, Math.PI), new THREE.MeshBasicMaterial({ color: 0xd69351 }));
-    const other = new THREE.Mesh(new THREE.CircleGeometry(0.49, 32, Math.PI, Math.PI), new THREE.MeshBasicMaterial({ color: 0x439eb1 }));
-    this.wheel.add(dial, other);
-    this.wheel.position.set(1.35, 2.08, -2.21);
-    this.pointer = new THREE.Mesh(new THREE.CircleGeometry(0.075, 3, -Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xfff0c0 }));
-    this.pointer.position.set(1.35, 2.61, -2.20);
+    const screen = new THREE.Mesh(new THREE.PlaneGeometry(screenWidth, screenHeight),
+      new THREE.MeshBasicMaterial({ map: this.displayTexture, toneMapped: false, fog: false }));
+    this.wheel = new THREE.Mesh(new THREE.PlaneGeometry(dialRadius * 2, dialRadius * 2),
+      new THREE.MeshBasicMaterial({ map: this.miniDial, transparent: true, toneMapped: false, depthWrite: false, fog: false }));
+    this.wheel.position.set(dialX, 0, 0.015);
+    this.pointer = new THREE.Mesh(new THREE.CircleGeometry(0.095, 3, -Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0xfff0c0, toneMapped: false, fog: false }));
+    this.pointer.position.set(dialX, dialRadius + 0.045, 0.026);
     this.displayGroup.add(screen, this.wheel, this.pointer);
     this.lightBars = new THREE.InstancedMesh(new THREE.BoxGeometry(0.32, 0.023, 0.025), this.light, 20);
     this.lightBars.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.lightBars.frustumCulled = false;
     this.displayGroup.add(this.lightBars);
     this.setPresentation('idle');
-    this.setDisplay('单孔抽选', '等待蓄能或 JPC');
+    this.paintDisplay();
 
     this.ball = new THREE.Mesh(new THREE.SphereGeometry(ballRadius, 12, 8), new THREE.MeshStandardMaterial({
       color: 0xffd467, emissive: 0x81560d, emissiveIntensity: 0.48, metalness: 0.25, roughness: 0.3,
@@ -124,8 +172,9 @@ export class SingleHoleView {
     this.wheel.rotation.z = -THREE.MathUtils.degToRad(degrees);
   }
 
-  showMiniSectors(visible: boolean): void {
-    this.sectors.visible = visible;
+  setDial(mode: 'idle' | 'mini' | 'jp'): void {
+    this.wheel.material.map = mode === 'jp' ? this.jpDial : this.miniDial;
+    this.sectors.visible = mode === 'mini';
   }
 
   setPresentation(mode: typeof this.presentation, animated = false): void {
@@ -149,13 +198,26 @@ export class SingleHoleView {
     for (let index = 0; index < this.lightBars.count; index += 1) {
       const column = index % 10;
       const scale = phase === undefined ? width : 0.22 + Math.max(0, Math.sin(phase - column * 0.72)) ** 2 * 0.78;
-      this.lightMatrix.makeScale(scale, 1, 1).setPosition((column - 4.5) * 0.44, index < 10 ? 1.19 : 2.98, -2.21);
+      const y = screenHeight / 2 + 0.057;
+      this.lightMatrix.makeScale(scale, 1, 1).setPosition((column - 4.5) * 0.42, index < 10 ? -y : y, 0.013);
       this.lightBars.setMatrixAt(index, this.lightMatrix);
     }
     this.lightBars.instanceMatrix.needsUpdate = true;
   }
 
   setDisplay(title: string, status: string): void {
+    this.title = title;
+    this.status = status;
+    this.paintDisplay();
+  }
+
+  setCharge(value: number): void {
+    if (this.charge === value) return;
+    this.charge = value;
+    this.paintDisplay();
+  }
+
+  private paintDisplay(): void {
     const ctx = this.text;
     const background = ctx.createLinearGradient(0, 0, this.display.width, this.display.height);
     background.addColorStop(0, this.presentation === 'prize' ? '#4b2b0b' : '#183832');
@@ -167,17 +229,24 @@ export class SingleHoleView {
     ctx.strokeRect(8, 9, this.display.width - 16, this.display.height - 18);
     ctx.fillStyle = this.presentation === 'prize' ? '#ffe9ae' : '#a8dccc';
     ctx.font = '40px system-ui, sans-serif';
-    ctx.fillText(title, 38, 83, 465);
+    ctx.fillText(this.title, 38, 103, 375);
     ctx.fillStyle = '#ffe2a2';
     ctx.font = `bold ${this.presentation === 'prize' ? 63 : 52}px system-ui, sans-serif`;
-    ctx.fillText(status, 38, 174, 465);
+    ctx.fillText(this.status, 38, 207, 375);
+    ctx.fillStyle = '#a8dccc';
+    ctx.font = '30px system-ui, sans-serif';
+    ctx.fillText(`蓄能　${this.charge} / ${MINI_DRAW_CHARGE}`, 38, 292, 375);
+    for (let index = 0; index < MINI_DRAW_CHARGE; index += 1) {
+      ctx.fillStyle = index < this.charge ? '#75dfc9' : '#2c4a43';
+      ctx.fillRect(38 + index * 46, 314, 37, 16);
+    }
     if (this.presentation === 'prize') this.drawPrizeMark(ctx);
     this.displayTexture.needsUpdate = true;
   }
 
   private drawPrizeMark(ctx: CanvasRenderingContext2D): void {
     ctx.save();
-    ctx.translate(620, 132);
+    ctx.translate(601, 216);
     const halo = ctx.createRadialGradient(0, 0, 4, 0, 0, 108);
     halo.addColorStop(0, '#f1b544aa');
     halo.addColorStop(1, '#f1b54400');
@@ -201,5 +270,7 @@ export class SingleHoleView {
 
   dispose(): void {
     this.displayTexture.dispose();
+    this.miniDial.dispose();
+    this.jpDial.dispose();
   }
 }

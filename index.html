@@ -67,18 +67,21 @@
         </label>
         <p id="feed-status" class="debug-note" hidden></p>
 
-        <section class="jpc-entry" aria-label="JPC 测试资格">
-          <button id="qualify" class="button" type="button">投放 JPC 测试资格球</button>
-          <p id="qualification-state" class="debug-note" aria-live="polite">金色资格球被挤出正面出口后，开启 JPC。</p>
-        </section>
-
         <section id="jpc-controls" class="jpc-entry" aria-label="机台抽选">
-          <label class="charge-meter" for="mini-charge">小游戏球蓄能 <progress id="mini-charge" max="8" value="0"></progress></label>
+          <label class="charge-meter" for="mini-charge">小游戏轮盘蓄能 <span id="mini-charge-count" aria-hidden="true">0 / 8</span></label>
+          <progress id="mini-charge" class="charge-meter__semantic" max="8" value="0"></progress>
+          <div id="mini-charge-slots" class="charge-slots" aria-hidden="true"></div>
+          <p class="debug-note">正面落一颗普通球点亮一格。抽中的小游戏球从上方入台。</p>
           <p id="jpc-status" class="debug-note" role="status"></p>
           <div class="controls jpc-actions">
             <button id="jp-draw-retry" class="button" type="button" hidden>复位抽选球</button>
             <button id="jpc-close" class="button" type="button" hidden>结束本次 JPC</button>
           </div>
+        </section>
+
+        <section class="jpc-entry" aria-label="JPC 测试资格">
+          <button id="qualify" class="button" type="button">投放 JPC 测试资格球</button>
+          <p id="qualification-state" class="debug-note" aria-live="polite">测试入口。金色资格球从正面推出后开启 JPC。</p>
         </section>
 
         <details class="debug-panel">
