@@ -1,4 +1,4 @@
-import { BALL_TOWER_GOLD_COUNT, BALL_TOWER_LEVELS, type BallTowerReward } from '../config/ballTower';
+import { BALL_TOWER_GOLD_COUNT, BALL_TOWER_LEVELS, CYLINDER_TOWER_GOLD_COUNT, type BallTowerReward } from '../config/ballTower';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
@@ -9,10 +9,8 @@ import { MINI_GAME_BALLS, type MiniGameBall } from '../draw/miniGameDraw';
 import { SingleHoleView } from '../draw/SingleHoleView';
 import { JackpotWheelView } from '../jpc/JackpotWheelView';
 import { PIECES, PIECE_SHAPES, type PieceShape, type ShapeSelection } from './pieces';
-import { BALL_TOWER, JP_TOWER_SCALE, ballTowerVertices, PUSHER_BOX, SIDE_GUIDES, STAGES, TABLE_BOXES, UPPER_FEED, UPPER_RAILS, createLowerDeckMeshData, upperRailGeometry, type FeedSide, type TableBox, type UpperFeed } from './tableLayout';
+import { BALL_TOWER, CYLINDER_TOWER_BALLS, JP_TOWER_SCALE, ballTowerLayout, ballTowerVertices, PUSHER_BOX, SIDE_GUIDES, STAGES, TABLE_BOXES, UPPER_FEED, UPPER_RAILS, createLowerDeckMeshData, upperRailGeometry, type FeedSide, type TableBox, type UpperFeed } from './tableLayout';
 import { TableSimulation, type ExperimentEvent } from './TableSimulation';
-
-import { TowerCollapseView } from './TowerCollapseView';
 
 export type { ExperimentEvent } from './TableSimulation';
 
@@ -92,7 +90,8 @@ export class PushTableExperiment {
   private readonly debugLines = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ vertexColors: true, depthTest: false }));
   private readonly pusherViews: THREE.Mesh[] = [];
   private readonly towerView = new THREE.Group();
-  private readonly towerCollapse = new TowerCollapseView();
+  private readonly pyramidTowerView = new THREE.Group();
+  private readonly cylinderTowerView = new THREE.Group();
   private readonly pusherMaterial = new THREE.MeshStandardMaterial({ color: 0xb39366, metalness: 0.31, roughness: 0.39 });
   private simulation: TableSimulation;
   private shape: ShapeSelection = 'sphere';
@@ -129,10 +128,9 @@ export class PushTableExperiment {
     accent.position.set(3.6, 2.2, -2.4);
     this.scene.add(accent);
 
-    this.simulation = new TableSimulation(DEFAULT_TUNING, this.shape, true, this.handleEvent, true);
+    this.simulation = new TableSimulation(DEFAULT_TUNING, this.shape, true, callbacks.onEvent, true);
     this.createTable();
     this.createBallTower();
-    this.scene.add(this.towerCollapse.group);
     this.scene.add(...UPPER_RAILS.map((rail) => this.createFeedRailView(rail)));
     this.cabinet.group.scale.setScalar(0.52);
     this.cabinet.group.position.set(-4.08, 1.50, -4.55);
@@ -261,19 +259,13 @@ export class PushTableExperiment {
     this.renderer.dispose();
   }
 
-  private handleEvent = (event: ExperimentEvent): void => {
-    if (event.type === 'tower-settled') this.towerCollapse.play(event);
-    this.callbacks.onEvent(event);
-  };
-
   private rebuild(crowdCapacity?: number): void {
     const tuning = { ...this.simulation.tuning, activeLimit: this.normalCapacity ?? this.simulation.tuning.activeLimit };
     this.normalCapacity = crowdCapacity === undefined ? undefined : tuning.activeLimit;
     if (crowdCapacity !== undefined) tuning.activeLimit = crowdCapacity;
     this.simulation.dispose();
-    this.simulation = new TableSimulation(tuning, this.shape, crowdCapacity === undefined, this.handleEvent, crowdCapacity === undefined);
+    this.simulation = new TableSimulation(tuning, this.shape, crowdCapacity === undefined, this.callbacks.onEvent, crowdCapacity === undefined);
     this.towerView.visible = false;
-    this.towerCollapse.reset();
     for (const slots of this.renderedPieces.values()) slots.length = 0;
     this.stepRunner.reset();
     this.droppedSeconds = 0;
@@ -389,7 +381,23 @@ export class PushTableExperiment {
         }
       }
     }
-    this.towerView.add(balls, casing, edge);
+    this.pyramidTowerView.add(balls, casing, edge);
+
+    const [diameter, height] = ballTowerLayout({ kind: 'jackpot', shape: 'cylinder', payout: 0 }).size;
+    const radius = diameter / 2;
+    const caseMesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, height, 24, 1, true), casing.material);
+    const rings = new THREE.InstancedMesh(new THREE.TorusGeometry(radius, 0.023, 5, 24), this.pusherMaterial, 4);
+    const ringTransform = new THREE.Object3D();
+    ringTransform.rotation.x = Math.PI / 2;
+    for (let ring = 0; ring < rings.count; ring += 1) {
+      ringTransform.position.y = (-0.5 + ring / (rings.count - 1)) * height;
+      ringTransform.updateMatrix();
+      rings.setMatrixAt(ring, ringTransform.matrix);
+    }
+    const column = new THREE.InstancedMesh(new THREE.SphereGeometry(ball.radius, 10, 8), balls.material, CYLINDER_TOWER_GOLD_COUNT);
+    CYLINDER_TOWER_BALLS.forEach((position, index) => column.setMatrixAt(index, matrix.makeTranslation(...position)));
+    this.cylinderTowerView.add(caseMesh, rings, column);
+    this.towerView.add(this.pyramidTowerView, this.cylinderTowerView);
     this.towerView.visible = false;
     this.scene.add(this.towerView);
   }
@@ -407,7 +415,6 @@ export class PushTableExperiment {
       this.droppedSeconds += report.droppedSeconds;
       this.callbacks.onFrame(frameSeconds);
       this.cabinet.tickPresentation(frameSeconds);
-      this.towerCollapse.tick(frameSeconds);
     }
     if (frameSeconds > 0) this.fps = this.fps === 0 ? 1 / frameSeconds : THREE.MathUtils.lerp(this.fps, 1 / frameSeconds, 0.08);
     this.syncVisuals();
@@ -434,14 +441,17 @@ export class PushTableExperiment {
     const tower = this.simulation.tower;
     this.towerView.visible = !!tower;
     if (tower) {
-      if (this.simulation.activeTowerReward?.kind === 'jackpot') this.towerView.scale.set(...JP_TOWER_SCALE);
-      else this.towerView.scale.setScalar(1);
+      const reward = this.simulation.activeTowerReward!;
+      this.cylinderTowerView.visible = reward.shape === 'cylinder';
+      this.pyramidTowerView.visible = reward.shape === 'pyramid';
+      if (reward.kind === 'jackpot') this.pyramidTowerView.scale.set(...JP_TOWER_SCALE);
+      else this.pyramidTowerView.scale.setScalar(1);
       this.towerView.position.copy(tower.translation());
       this.towerView.quaternion.copy(tower.rotation());
     }
     this.changedInstances.clear();
     for (const instances of this.instances.values()) instances.count = 0;
-    for (const { body, shape, number, qualified, miniGame } of this.simulation.pieces.values()) {
+    for (const { body, shape, number, qualified, miniGame, gold } of this.simulation.pieces.values()) {
       const instances = this.instances.get(shape)!;
       const index = instances.count++;
       const slots = this.renderedPieces.get(instances)!;
@@ -456,7 +466,7 @@ export class PushTableExperiment {
       this.changedInstances.add(instances);
       if (changed) {
         slots[index] = number;
-        const color = qualified ? qualificationColor : miniGame ? miniGameColors[miniGame] : ordinaryColor;
+        const color = qualified || gold ? qualificationColor : miniGame ? miniGameColors[miniGame] : ordinaryColor;
         instances.setColorAt(index, color);
         instances.instanceColor!.needsUpdate = true;
       }

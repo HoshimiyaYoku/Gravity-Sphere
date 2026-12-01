@@ -1,4 +1,4 @@
-import { towerPayout, type BallTowerReward } from '../config/ballTower';
+import { type BallTowerReward } from '../config/ballTower';
 import { FixedStepRunner } from '../core/FixedStepRunner';
 import { passesAtCrossing, type ChanceMode } from '../draw/GateChallenge';
 import { WHEEL_POCKETS, jpTypeAtCrossing, type JpType, type JpId } from '../draw/JpTypeDraw';
@@ -276,9 +276,9 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     board?.dispose();
     board = undefined;
     const prize = WHEEL_POCKETS[slot]!;
-    const tower = { kind: 'jackpot', goldValue: jp.towerGoldValue } as const;
-    const payout = prize === 'JP' ? towerPayout(tower) : prize;
-    const message = prize === 'JP' ? `命中 ${jp.label}，获得价值 ${payout} 球的金字塔。请从正面推出领取。`
+    const tower = { kind: 'jackpot', shape: jp.towerShape, payout: jp.towerPayout } as const;
+    const payout = prize === 'JP' ? tower.payout : prize;
+    const message = prize === 'JP' ? `命中 ${jp.label}，获得价值 ${payout} 球的${tower.shape === 'cylinder' ? '圆柱塔' : '金字塔'}。`
       : `落入 ${prize} 球奖孔，开始投放 ${payout} 颗实体奖球。`;
     status.textContent = message;
     cabinet.setPresentation('prize', !reducedMotion.matches);

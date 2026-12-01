@@ -1,3 +1,4 @@
+import { CYLINDER_TOWER_LEVELS, type BallTowerReward } from '../config/ballTower';
 import { EXPERIMENT_CONFIG } from '../config/experiment';
 
 export type Triple = readonly [number, number, number];
@@ -34,12 +35,27 @@ export const BALL_TOWER: TableBox = { size: [0.98, 0.66, 0.98], center: [0, tabl
 
 export const JP_TOWER_SCALE: Triple = [1.38, 2.12, 1.28];
 
-export function ballTowerLayout(jackpot: boolean): TableBox {
-  if (!jackpot) return BALL_TOWER;
+export function ballTowerLayout(reward: BallTowerReward): TableBox {
+  if (reward.shape === 'cylinder') {
+    const height = CYLINDER_TOWER_LEVELS * spherePitch + 0.04;
+    const diameter = 1.28;
+    return { size: [diameter, height, diameter], center: [0, height / 2, table.lower.rearZ + diameter / 2 + 0.06] };
+  }
+  if (reward.kind === 'regular') return BALL_TOWER;
   const [width, height, depth] = BALL_TOWER.size;
   const size: Triple = [width * JP_TOWER_SCALE[0], height * JP_TOWER_SCALE[1], depth * JP_TOWER_SCALE[2]];
   return { size, center: [0, table.lower.topY + size[1] / 2, table.lower.rearZ + size[2] / 2 + 0.04] };
 }
+
+const spherePitch = 2 * EXPERIMENT_CONFIG.ball.radius + 0.014;
+
+export const CYLINDER_TOWER_BALLS: readonly Triple[] = Array.from({ length: CYLINDER_TOWER_LEVELS }, (_, level) =>
+  Array.from({ length: 9 }, (_, index): Triple => {
+    const angle = (index + (level % 2) * 0.5) * Math.PI / 4;
+    const radius = index === 8 ? 0 : 0.43;
+    return [Math.cos(angle) * radius, (level - (CYLINDER_TOWER_LEVELS - 1) / 2) * spherePitch, Math.sin(angle) * radius];
+  }),
+).flat();
 
 export function ballTowerVertices(size = BALL_TOWER.size): Float32Array {
   const [width, height, depth] = size;

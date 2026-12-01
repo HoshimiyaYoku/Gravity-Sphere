@@ -45,5 +45,5 @@ it('only starts the type draw and final board after a physical promotion', () =>
   expect(win.dials).toEqual(['admission', 'jp']);
   expect(win.callbacks.onTypeLocked).toHaveBeenCalledTimes(1);
   expect(win.callbacks.onPrize).not.toHaveBeenCalled();
-  expect(win.callbacks.onJackpotTower.mock.calls).toEqual([[{ kind: 'jackpot', goldValue: 40 }]]);
+  expect(win.callbacks.onJackpotTower.mock.calls).toEqual([[{ kind: 'jackpot', shape: 'pyramid', payout: 1200 }]]);
 });

@@ -248,7 +248,7 @@ describe('push table physics', () => {
       if (event.type === 'tower-settled') exits.push(event);
     });
     try {
-      const reward = { kind: 'jackpot', goldValue: 50 } as const;
+      const reward = { kind: 'jackpot', shape: 'pyramid', payout: 1200 } as const;
       sim.requestTower(reward);
       sim.running = true;
       for (let frame = 0; frame < 110 / dt && !exits.length; frame += 1) {
@@ -257,17 +257,73 @@ describe('push table physics', () => {
         sim.step(dt);
       }
       expect(exits).toEqual([expect.objectContaining({ type: 'tower-settled', reward })]);
-      expect(sim.towerCredits).toBe(1500);
+      expect(sim.towerCredits).toBe(1200);
       expect(sim.rewardQueued).toBe(0);
       expect(sim.tower).toBeUndefined();
       stepFor(sim, 1);
       expect(exits).toHaveLength(1);
-      expect(sim.towerCredits).toBe(1500);
+      expect(sim.towerCredits).toBe(1200);
       expect(sim.peakActive).toBeLessThanOrEqual(DEFAULT_TUNING.activeLimit);
     } finally {
       sim.dispose();
     }
   }, 20_000);
+
+  it('keeps a ball-grazed cylinder upright, then scatters 63 full-size balls when pushed over the front', () => {
+    const exits: ExperimentEvent[] = [];
+    const sim = new TableSimulation(DEFAULT_TUNING, 'sphere', true, event => {
+      if (event.type === 'tower-settled') exits.push(event);
+    });
+    try {
+      sim.requestTower({ kind: 'jackpot', shape: 'cylinder', payout: 1500 });
+      sim.running = true;
+      for (let frame = 0; frame < 130 / dt && !exits.length; frame += 1) {
+        if (frame % 96 === 0 && sim.queued < 60) sim.enqueue(6, 'sphere', frame % 192 ? 'left' : 'right');
+        sim.step(dt);
+        if (frame === Math.round(10 / dt)) {
+          const tower = sim.tower!;
+          const pose = tower.translation();
+          expect(tower.collider(0).shapeType()).toBe(RAPIER.ShapeType.Cylinder);
+          expect(tower.mass()).toBeGreaterThan(0.25);
+          expect(pose.y).toBeGreaterThan(1);
+          expect(sim.towerCredits).toBe(0);
+        }
+      }
+      expect(exits).toEqual([expect.objectContaining({ type: 'tower-settled', cause: 'front' })]);
+      const gold = [...sim.pieces.values()].filter(piece => piece.gold);
+      expect(gold).toHaveLength(63);
+      expect(gold.every(piece => Math.abs(piece.collider.radius() - ball.radius) < 0.00001)).toBe(true);
+      expect(sim.peakActive).toBeLessThanOrEqual(ball.hardLimit);
+      stepFor(sim, 1);
+      expect(sim.towerCredits).toBe(1500);
+      expect(exits).toHaveLength(1);
+    } finally {
+      sim.dispose();
+    }
+  }, 20_000);
+
+  it('ignores a shallow lean but settles and scatters a cylinder that tips on the deck', () => {
+    const exits: ExperimentEvent[] = [];
+    const sim = new TableSimulation(DEFAULT_TUNING, 'sphere', false, event => {
+      if (event.type === 'tower-settled') exits.push(event);
+    });
+    try {
+      sim.requestTower({ kind: 'jackpot', shape: 'cylinder', payout: 1500 });
+      stepFor(sim, 5);
+      expect(sim.towerPhase).toBe('on-table');
+      const tower = sim.tower!;
+      tower.setRotation({ x: Math.sin(Math.PI / 36), y: 0, z: 0, w: Math.cos(Math.PI / 36) }, true);
+      sim.step(dt);
+      expect(exits).toHaveLength(0);
+      tower.setRotation({ x: Math.sin(Math.PI / 6), y: 0, z: 0, w: Math.cos(Math.PI / 6) }, true);
+      sim.step(dt);
+      expect(exits).toEqual([expect.objectContaining({ type: 'tower-settled', cause: 'tipped' })]);
+      expect(sim.pieces.size).toBe(63);
+      expect(sim.towerCredits).toBe(1500);
+    } finally {
+      sim.dispose();
+    }
+  });
 
   it('queues one larger spherical qualification on the upper reward rail', () => {
     const sim = new TableSimulation(DEFAULT_TUNING, 'sphere', false);

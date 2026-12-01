@@ -1,4 +1,4 @@
-import { BALL_TOWER_PROGRESS, REGULAR_BALL_TOWER, towerPayout, type BallTowerReward } from '../config/ballTower';
+import { BALL_TOWER_PROGRESS, CYLINDER_TOWER_GOLD_COUNT, REGULAR_BALL_TOWER, type BallTowerReward } from '../config/ballTower';
 import RAPIER from '@dimforge/rapier3d-compat';
 
 import { DEFAULT_TUNING, EXPERIMENT_CONFIG } from '../config/experiment';
@@ -6,14 +6,14 @@ import { SeededRandom } from '../core/SeededRandom';
 import { SettlementLedger } from '../core/SettlementLedger';
 import type { MiniGameBall } from '../draw/miniGameDraw';
 import { PIECES, PIECE_SHAPES, type PieceShape, type ShapeSelection } from './pieces';
-import { ballTowerLayout, PUSHER_BOX, pusherStroke, STAGES, UPPER_FEED, UPPER_RAILS, upperRailGeometry, type FeedSide, type Outlet, type UpperFeed } from './tableLayout';
+import { ballTowerLayout, CYLINDER_TOWER_BALLS, PUSHER_BOX, pusherStroke, STAGES, UPPER_FEED, UPPER_RAILS, upperRailGeometry, type FeedSide, type Outlet, type UpperFeed } from './tableLayout';
 import { applyRollingDrag, createBallTower, createPieceBody, createTableBodies, createUpperFeedRails, positionPusher } from './tablePhysics';
 
 const { ball, physics, table, seed } = EXPERIMENT_CONFIG;
 type Tuning = typeof DEFAULT_TUNING;
 
 export type ExperimentEvent =
-  | { type: 'tower-settled'; reward: BallTowerReward; position: RAPIER.Vector; simulationSeconds: number }
+  | { type: 'tower-settled'; reward: BallTowerReward; cause: 'front' | 'tipped'; position: RAPIER.Vector; simulationSeconds: number }
   | { type: 'settled'; id: string; outlet: Outlet; qualified: boolean; miniGame?: MiniGameBall; total: number; simulationSeconds: number }
   | { type: 'recovered'; id: string; qualified: boolean; miniGame?: MiniGameBall; simulationSeconds: number };
 
@@ -22,6 +22,7 @@ interface LivePiece {
   number: number;
   shape: PieceShape;
   qualified: boolean;
+  gold?: boolean;
   miniGame?: MiniGameBall;
   body: RAPIER.RigidBody;
   collider: RAPIER.Collider;
@@ -76,6 +77,7 @@ export class TableSimulation {
   private readonly towerOrders: BallTowerReward[] = [];
   private liftSeconds = 0;
   private towerPastLip = false;
+  private cylinderFrontReached = false;
   private lowerDriveSeconds = 0;
 
   constructor(tuning: Tuning, initialShape: ShapeSelection, populate: boolean, private readonly onEvent?: (event: ExperimentEvent) => void, preloadGate = false) {
@@ -116,7 +118,9 @@ export class TableSimulation {
 
   private stepLowerPusher(dt: number): void {
     const pusher = this.pushers[2]!;
-    if (this.towerQueued && this.towerPhase === 'idle') {
+    const next = this.towerOrders[0];
+    const hasRoom = next?.shape !== 'cylinder' || this.pieces.size + CYLINDER_TOWER_GOLD_COUNT <= ball.hardLimit;
+    if (next && hasRoom && this.towerPhase === 'idle') {
       this.activeTowerReward = this.towerOrders.shift()!;
       this.towerPhase = 'retracting';
     }
@@ -126,14 +130,15 @@ export class TableSimulation {
       const z = Math.max(parkedZ, pos.z - 1.2 * dt);
       pusher.setNextKinematicTranslation({ ...pos, z });
       if (Math.abs(pos.z - parkedZ) < 0.0001) {
-        this.tower = createBallTower(this.world, ballTowerLayout(this.activeTowerReward!.kind === 'jackpot'));
+        this.tower = createBallTower(this.world, ballTowerLayout(this.activeTowerReward!), this.activeTowerReward!.shape === 'cylinder');
         this.liftSeconds = 0;
         this.towerPastLip = false;
+        this.cylinderFrontReached = false;
         this.towerPhase = 'lifting';
       }
     } else if (this.towerPhase === 'lifting') {
       this.liftSeconds += dt;
-      const layout = ballTowerLayout(this.activeTowerReward!.kind === 'jackpot');
+      const layout = ballTowerLayout(this.activeTowerReward!);
       const [x, y, z] = layout.center;
       const progress = Math.min(1, this.liftSeconds / 1.25);
       this.tower!.setNextKinematicTranslation({ x, y: y - layout.size[1] * (1 - progress), z });
@@ -148,6 +153,7 @@ export class TableSimulation {
       if (z === restZ) {
         this.towerPhase = this.tower ? 'on-table' : 'idle';
         this.lowerDriveSeconds = 2 * table.cycleSeconds * 0.31;
+        if (this.activeTowerReward?.shape === 'cylinder') this.tower!.setEnabledRotations(true, true, true, true);
       }
     } else if (this.running) {
       this.lowerDriveSeconds += dt;
@@ -216,12 +222,13 @@ export class TableSimulation {
       for (let index = 0; index < 2; index += 1) positionPusher(this.pushers[index]!, index, this.driveSeconds);
     }
     this.stepLowerPusher(dt);
-    if (this.tower && !this.towerPastLip && this.tower.isDynamic() && this.tower.translation().z > table.lower.frontZ) {
+    if (this.activeTowerReward?.shape === 'pyramid' && this.tower && !this.towerPastLip && this.tower.isDynamic() && this.tower.translation().z > table.lower.frontZ) {
       this.towerPastLip = true;
       this.tower.setEnabledRotations(true, true, false, true);
     }
     this.world.step(this.queue);
     this.collectExits();
+    this.scatterCylinderIfTipped();
 
     // Bounds can be sampled at 30 Hz. Exit sensors still run every physics step.
     if (Math.floor((this.seconds - dt) * 30) !== Math.floor(this.seconds * 30)) {
@@ -247,7 +254,7 @@ export class TableSimulation {
   }
 
   private createPiece(x: number, y: number, z: number, selection: ShapeSelection | 'qualification', options: {
-    resting?: boolean; miniGame?: MiniGameBall; velocity?: RAPIER.Vector;
+    resting?: boolean; gold?: boolean; miniGame?: MiniGameBall; velocity?: RAPIER.Vector;
   } = {}): LivePiece {
     const number = this.totalSpawned + 1;
     const shape = selection === 'mixed' ? PIECE_SHAPES[(number - 1) % PIECE_SHAPES.length]! : selection;
@@ -258,7 +265,7 @@ export class TableSimulation {
     );
     if (options.velocity) body.setLinvel(options.velocity, true);
     const id = `ball-${String(number).padStart(4, '0')}`;
-    const piece = { id, number, shape, qualified, miniGame: options.miniGame, body, collider };
+    const piece = { id, number, shape, qualified, gold: options.gold, miniGame: options.miniGame, body, collider };
     this.pieces.set(collider.handle, piece);
     if (options.resting) body.sleep();
     this.totalSpawned = number;
@@ -294,13 +301,15 @@ export class TableSimulation {
   }
 
   private feed(route: FeedRoute): boolean {
-    if (this.seconds < this.feedReadyAt[route] || this.pieces.size >= this.tuning.activeLimit) return false;
+    const reserve = this.activeTowerReward?.shape === 'cylinder' ? CYLINDER_TOWER_GOLD_COUNT : 0;
+    const limit = Math.min(this.tuning.activeLimit, ball.hardLimit - reserve);
+    if (this.seconds < this.feedReadyAt[route] || this.pieces.size >= limit) return false;
     const orderIndex = this.feedOrders.findIndex((order) => order.route === route);
     const order = this.feedOrders[orderIndex];
     if (!order) return false;
     let count = 1;
     if (route === 'stress') {
-      count = Math.min(order.remaining, stressBatchSize, this.tuning.activeLimit - this.pieces.size);
+      count = Math.min(order.remaining, stressBatchSize, limit - this.pieces.size);
       this.feedStress(order, count);
     } else {
       const rail = route === 'reward' ? this.nextRewardRail : route;
@@ -366,6 +375,43 @@ export class TableSimulation {
     if (this.towerPhase === 'on-table') this.towerPhase = 'idle';
   }
 
+  private scatterCylinderIfTipped(): void {
+    const tower = this.tower;
+    if (!tower || this.towerPhase !== 'on-table' || this.activeTowerReward?.shape !== 'cylinder') return;
+    const { x, y, z, w } = tower.rotation();
+    const position = tower.translation();
+    const tilted = 1 - 2 * (x * x + z * z) <= Math.cos(52 * Math.PI / 180);
+    if (!tilted && !(this.cylinderFrontReached && position.y <= table.lower.topY + 0.24)) return;
+    const velocity = tower.linvel();
+    const angular = tower.angvel();
+    this.settleTower(this.cylinderFrontReached ? 'front' : 'tipped');
+
+    // Rotate the stored contact-free packing to the position of the falling cage.
+    for (const [bx, by, bz] of CYLINDER_TOWER_BALLS) {
+      const tx = 2 * (y * bz - z * by);
+      const ty = 2 * (z * bx - x * bz);
+      const tz = 2 * (x * by - y * bx);
+      const offsetX = bx + w * tx + y * tz - z * ty;
+      const offsetY = by + w * ty + z * tx - x * tz;
+      const offsetZ = bz + w * tz + x * ty - y * tx;
+      const floorY = position.z + offsetZ < table.lower.frontZ ? table.lower.topY : -0.8;
+      this.createPiece(position.x + offsetX, Math.max(floorY + 0.018, position.y + offsetY - ball.radius),
+        position.z + offsetZ, 'sphere', { gold: true, velocity: {
+          x: velocity.x + angular.y * offsetZ - angular.z * offsetY,
+          y: velocity.y + angular.z * offsetX - angular.x * offsetZ,
+          z: velocity.z + angular.x * offsetY - angular.y * offsetX,
+        } });
+    }
+  }
+
+  private settleTower(cause: 'front' | 'tipped'): void {
+    const reward = this.activeTowerReward!;
+    const position = this.tower!.translation();
+    this.removeTower();
+    this.towerCredits += reward.payout;
+    this.onEvent?.({ type: 'tower-settled', reward, cause, position, simulationSeconds: this.seconds });
+  }
+
   private collectExits(): void {
     this.exits.clear();
     let towerExit: Outlet | undefined;
@@ -384,11 +430,8 @@ export class TableSimulation {
     });
 
     if (towerExit === 'front') {
-      const reward = this.activeTowerReward!;
-      const position = this.tower!.translation();
-      this.removeTower();
-      this.towerCredits += towerPayout(reward);
-      this.onEvent?.({ type: 'tower-settled', reward, position, simulationSeconds: this.seconds });
+      if (this.activeTowerReward?.shape === 'cylinder') this.cylinderFrontReached = true;
+      else this.settleTower('front');
     }
     for (const [handle, outlet] of this.exits) {
       const piece = this.pieces.get(handle)!;

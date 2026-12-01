@@ -1,5 +1,5 @@
 import { JP_TYPES } from './draw/JpTypeDraw';
-import { BALL_TOWER_GOLD_COUNT, BALL_TOWER_PROGRESS, towerPayout } from './config/ballTower';
+import { BALL_TOWER_GOLD_COUNT, BALL_TOWER_PROGRESS, CYLINDER_TOWER_GOLD_COUNT } from './config/ballTower';
 import RAPIER from '@dimforge/rapier3d-compat';
 
 import './style.css';
@@ -83,7 +83,7 @@ async function boot(): Promise<void> {
     const time = `${event.simulationSeconds.toFixed(2)}s`;
     if (event.type === 'tower-settled') {
       const label = event.reward.kind === 'jackpot' ? 'JP 球塔' : '球塔';
-      const payout = towerPayout(event.reward);
+      const payout = event.reward.payout;
       balance += payout;
       try {
         localStorage.setItem(accountKey, String(balance));
@@ -92,7 +92,7 @@ async function boot(): Promise<void> {
       }
       showBalance();
       experiment.cabinet.setTowerCredit(payout, balance);
-      appendLog(`${time}  ${label}正面落下 · ${payout} 球已入账`);
+      appendLog(`${time}  ${label}${event.cause === 'tipped' ? '倾倒散球' : '正面落下'} · ${payout} 球已入账`);
       return;
     }
     if (event.type === 'settled') {
@@ -159,11 +159,11 @@ async function boot(): Promise<void> {
     add('普通塔待升', snapshot.towerQueued - snapshot.jackpotTowersQueued);
     const reward = snapshot.activeTowerReward;
     const progress = `${snapshot.towerProgress} / ${BALL_TOWER_PROGRESS}`;
-    const detail = reward ? `${reward.kind === 'jackpot' ? 'JP 塔' : '普通塔'} · ${BALL_TOWER_GOLD_COUNT} 金球 × ${reward.goldValue}` : '';
-    const towerHint = snapshot.towerPhase === 'on-table' ? ' · 推出正面领奖' : '';
-    const towerText = detail ? `球塔进度 ${progress} · ${detail}${towerHint}` : `球塔进度 ${progress}`;
+    const detail = reward ? `${reward.shape === 'cylinder' ? '星轨圆柱塔' : reward.kind === 'jackpot' ? '余烬金字塔' : '普通金字塔'} · ${reward.shape === 'cylinder' ? CYLINDER_TOWER_GOLD_COUNT : BALL_TOWER_GOLD_COUNT} 金球` : '';
+    const towerHint = snapshot.towerPhase === 'on-table' ? (reward?.shape === 'cylinder' ? ' · 挤倒或推出领奖' : ' · 推出正面领奖') : '';
+    const towerText = reward ? `球塔进度 ${progress} · ${detail} · ${reward.payout} 球${towerHint}` : `球塔进度 ${progress}`;
     if (towerStatus.textContent !== towerText) towerStatus.textContent = towerText;
-    experiment.cabinet.setTowerStatus(reward ? `${detail} = ${towerPayout(reward)} 球` : `下座普通塔　${progress}`);
+    experiment.cabinet.setTowerStatus(reward ? `${detail} · ${reward.payout} 球` : `下座普通塔　${progress}`);
     const towerStates = { idle: '', retracting: '推块全缩', lifting: '球塔上升', returning: '推块复位', 'on-table': '' };
     if (towerStates[snapshot.towerPhase]) pending.push(towerStates[snapshot.towerPhase]);
     add('奖励待投', snapshot.rewardQueued);
@@ -272,7 +272,9 @@ async function boot(): Promise<void> {
   const debug = element<HTMLInputElement>('debug-lines');
   debug.addEventListener('change', () => experiment.setDebugVisible(debug.checked));
   element('ball-tower').addEventListener('click', () => experiment.requestTower());
-  element('jp-ball-tower').addEventListener('click', () => experiment.requestTower({ kind: 'jackpot', goldValue: JP_TYPES[1].towerGoldValue }));
+  for (const jp of JP_TYPES) {
+    element(`tower-${jp.id}`).addEventListener('click', () => experiment.requestTower({ kind: 'jackpot', shape: jp.towerShape, payout: jp.towerPayout }));
+  }
   drive.addEventListener('click', () => experiment.toggleDrive());
   pause.addEventListener('click', () => experiment.togglePause());
   for (const side of ['left', 'right'] as const) {
