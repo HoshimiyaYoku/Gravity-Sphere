@@ -1,4 +1,4 @@
-import { BALL_TOWER_PROGRESS, CYLINDER_TOWER_GOLD_COUNT, REGULAR_BALL_TOWER, type BallTowerReward } from '../config/ballTower';
+import { CYLINDER_TOWER_GOLD_COUNT, REGULAR_BALL_TOWER, type BallTowerReward } from '../config/ballTower';
 import RAPIER from '@dimforge/rapier3d-compat';
 
 import { DEFAULT_TUNING, EXPERIMENT_CONFIG } from '../config/experiment';
@@ -71,7 +71,6 @@ export class TableSimulation {
   private readonly exits = new Map<number, Outlet>();
   tower: RAPIER.RigidBody | undefined;
   towerPhase: 'idle' | 'retracting' | 'lifting' | 'returning' | 'on-table' = 'idle';
-  towerProgress = 0;
   towerCredits = 0;
   activeTowerReward: BallTowerReward | undefined;
   private readonly towerOrders: BallTowerReward[] = [];
@@ -437,13 +436,6 @@ export class TableSimulation {
       const piece = this.pieces.get(handle)!;
       this.remove(handle, piece);
       const total = ++this.outlets[outlet];
-      if (!this.stressTotal && outlet === 'front' && !piece.qualified && !piece.miniGame) {
-        this.towerProgress += 1;
-        if (this.towerProgress === BALL_TOWER_PROGRESS) {
-          this.towerProgress = 0;
-          this.requestTower();
-        }
-      }
       this.onEvent?.({ type: 'settled', id: piece.id, outlet, qualified: piece.qualified, miniGame: piece.miniGame, total, simulationSeconds: this.seconds });
     }
   }

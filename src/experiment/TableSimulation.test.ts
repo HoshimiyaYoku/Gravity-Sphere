@@ -188,6 +188,9 @@ describe('push table physics', () => {
       for (let elapsed = 0; sim.rewardQueued && elapsed < 240; elapsed += dt) sim.step(dt);
       expect(sim.rewardQueued).toBe(0);
       expect(sim.totalSpawned - before).toBe(600);
+      expect(sim.outlets.front).toBeGreaterThanOrEqual(150);
+      expect(sim.towerQueued).toBe(0);
+      expect(sim.towerPhase).toBe('idle');
       expect(sim.peakActive).toBeLessThanOrEqual(DEFAULT_TUNING.activeLimit);
       expect(sim.recovered).toBe(0);
     } finally {
@@ -222,21 +225,6 @@ describe('push table physics', () => {
       expect(sim.towerCredits).toBe(150);
       expect(sim.rewardQueued).toBe(0);
       expect(sim.towerQueued).toBe(0);
-    } finally {
-      sim.dispose();
-    }
-  });
-
-  it('queues a regular tower on the 150th ordinary front exit', () => {
-    const sim = new TableSimulation(DEFAULT_TUNING, 'sphere', true);
-    try {
-      sim.towerProgress = 149;
-      sim.running = true;
-      for (let frame = 0; frame < 15 / dt && !sim.outlets.front; frame += 1) sim.step(dt);
-      expect(sim.outlets.front).toBe(1);
-      expect(sim.towerProgress).toBe(0);
-      expect(sim.towerQueued).toBe(1);
-      expect(sim.rewardQueued).toBe(0);
     } finally {
       sim.dispose();
     }

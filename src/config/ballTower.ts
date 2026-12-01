@@ -1,4 +1,3 @@
-export const BALL_TOWER_PROGRESS = 150;
 export const BALL_TOWER_LEVELS = 4;
 export const BALL_TOWER_GOLD_COUNT = 30;
 export const CYLINDER_TOWER_LEVELS = 7;

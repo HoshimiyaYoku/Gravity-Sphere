@@ -1,5 +1,5 @@
 import { JP_TYPES } from './draw/JpTypeDraw';
-import { BALL_TOWER_GOLD_COUNT, BALL_TOWER_PROGRESS, CYLINDER_TOWER_GOLD_COUNT } from './config/ballTower';
+import { BALL_TOWER_GOLD_COUNT, CYLINDER_TOWER_GOLD_COUNT } from './config/ballTower';
 import RAPIER from '@dimforge/rapier3d-compat';
 
 import './style.css';
@@ -158,12 +158,12 @@ async function boot(): Promise<void> {
     add('JP 塔待升', snapshot.jackpotTowersQueued);
     add('普通塔待升', snapshot.towerQueued - snapshot.jackpotTowersQueued);
     const reward = snapshot.activeTowerReward;
-    const progress = `${snapshot.towerProgress} / ${BALL_TOWER_PROGRESS}`;
     const detail = reward ? `${reward.shape === 'cylinder' ? '星轨圆柱塔' : reward.kind === 'jackpot' ? '余烬金字塔' : '普通金字塔'} · ${reward.shape === 'cylinder' ? CYLINDER_TOWER_GOLD_COUNT : BALL_TOWER_GOLD_COUNT} 金球` : '';
     const towerHint = snapshot.towerPhase === 'on-table' ? (reward?.shape === 'cylinder' ? ' · 挤倒或推出领奖' : ' · 推出正面领奖') : '';
-    const towerText = reward ? `球塔进度 ${progress} · ${detail} · ${reward.payout} 球${towerHint}` : `球塔进度 ${progress}`;
+    const towerText = reward ? `${detail} · ${reward.payout} 球${towerHint}` : '';
     if (towerStatus.textContent !== towerText) towerStatus.textContent = towerText;
-    experiment.cabinet.setTowerStatus(reward ? `${detail} · ${reward.payout} 球` : `下座普通塔　${progress}`);
+    towerStatus.hidden = !towerText;
+    experiment.cabinet.setTowerStatus(reward ? `${detail} · ${reward.payout} 球` : '');
     const towerStates = { idle: '', retracting: '推块全缩', lifting: '球塔上升', returning: '推块复位', 'on-table': '' };
     if (towerStates[snapshot.towerPhase]) pending.push(towerStates[snapshot.towerPhase]);
     add('奖励待投', snapshot.rewardQueued);

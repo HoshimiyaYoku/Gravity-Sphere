@@ -26,7 +26,6 @@ export interface ExperimentSnapshot {
   rewardQueued: number;
   towerQueued: number;
   jackpotTowersQueued: number;
-  towerProgress: number;
   activeTowerReward?: BallTowerReward;
   towerPhase: TableSimulation['towerPhase'];
   stressFed: number;
@@ -511,7 +510,7 @@ export class PushTableExperiment {
     this.callbacks.onSnapshot({
       fps: this.fps, active: sim.pieces.size, front: sim.outlets.front, left: sim.outlets.left, right: sim.outlets.right,
       recovered: sim.recovered, peak: sim.peakActive, queued: sim.queued, stressFed: sim.stressFed, stressTotal: sim.stressTotal,
-      rewardQueued: sim.rewardQueued, towerQueued: sim.towerQueued, towerPhase: sim.towerPhase, towerProgress: sim.towerProgress,
+      rewardQueued: sim.rewardQueued, towerQueued: sim.towerQueued, towerPhase: sim.towerPhase,
       jackpotTowersQueued: sim.jackpotTowersQueued, activeTowerReward: sim.activeTowerReward,
       crowdStress: sim.crowdStress, physicsStepMilliseconds: this.physicsStepMilliseconds,
       drive: sim.running, paused: this.paused, droppedSeconds: this.droppedSeconds, qualification: sim.qualification,
