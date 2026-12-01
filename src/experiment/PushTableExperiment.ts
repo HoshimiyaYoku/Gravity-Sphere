@@ -6,9 +6,9 @@ import { DEFAULT_TUNING, EXPERIMENT_CONFIG } from '../config/experiment';
 import { FixedStepRunner } from '../core/FixedStepRunner';
 import { MINI_GAME_BALLS, type MiniGameBall } from '../draw/miniGameDraw';
 import { SingleHoleView } from '../draw/SingleHoleView';
-import { JpcBoardView } from '../jpc/JpcBoardView';
+import { JackpotWheelView } from '../jpc/JackpotWheelView';
 import { PIECES, PIECE_SHAPES, type PieceShape, type ShapeSelection } from './pieces';
-import { PUSHER_BOX, STAGES, TABLE_BOXES, createLowerDeckMeshData, type TableBox } from './tableLayout';
+import { BALL_TOWER, PUSHER_BOX, STAGES, TABLE_BOXES, createLowerDeckMeshData, type TableBox } from './tableLayout';
 import { TableSimulation, type ExperimentEvent } from './TableSimulation';
 
 export type { ExperimentEvent } from './TableSimulation';
@@ -70,7 +70,7 @@ function pieceGeometry(shape: PieceShape): THREE.BufferGeometry {
 
 export class PushTableExperiment {
   readonly cabinet = new SingleHoleView();
-  readonly jackpotBoards = { ember: new JpcBoardView('ember'), star: new JpcBoardView('star') };
+  readonly jackpotBoards = { ember: new JackpotWheelView('ember'), star: new JackpotWheelView('star') };
   private readonly scene = new THREE.Scene();
   private readonly renderer: THREE.WebGLRenderer;
   private readonly camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
@@ -83,6 +83,7 @@ export class PushTableExperiment {
   private readonly changedInstances = new Set<THREE.InstancedMesh>();
   private readonly debugLines = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ vertexColors: true, depthTest: false }));
   private readonly pusherViews: THREE.Mesh[] = [];
+  private readonly towerView = new THREE.Group();
   private readonly pusherMaterial = new THREE.MeshStandardMaterial({ color: 0xbd9357, metalness: 0.45, roughness: 0.44 });
   private simulation: TableSimulation;
   private shape: ShapeSelection = 'sphere';
@@ -121,16 +122,16 @@ export class PushTableExperiment {
 
     this.simulation = new TableSimulation(DEFAULT_TUNING, this.shape, true, callbacks.onEvent);
     this.createTable();
+    this.createBallTower();
     this.cabinet.group.scale.setScalar(0.52);
     this.cabinet.group.position.set(-3.9, 1.50, -4.55);
-    this.cabinet.displayGroup.scale.setScalar(1.58);
-    this.cabinet.displayGroup.position.set(0, 0.74, -2.5);
+    this.cabinet.displayGroup.scale.set(1.94, 1.72, 1.64);
+    this.cabinet.displayGroup.position.set(0, 0.79, -2.70);
     const { ember, star } = this.jackpotBoards;
-    ember.group.position.set(3.78, -0.18, -0.12);
-    star.group.position.set(4.16, 1.04, -3.51);
+    ember.group.position.set(3.94, 0.77, 0.08);
+    star.group.position.set(4.06, 1.70, -3.51);
     for (const view of [ember, star]) {
-      view.group.scale.setScalar(0.46);
-      view.group.rotation.y = 0.14;
+      view.group.scale.setScalar(0.61);
     }
     this.scene.add(this.cabinet.group, this.cabinet.displayGroup, ember.group, star.group);
     this.scene.add(this.boxMesh({ size: [2.95, 0.28, 4.6], center: [3.71, -0.47, -1.76] }, this.pusherMaterial));
@@ -183,6 +184,11 @@ export class PushTableExperiment {
     this.emitSnapshot();
   }
 
+  setBallTower(enabled: boolean): void {
+    this.towerView.visible = enabled;
+    this.simulation.setBallTower(enabled);
+  }
+
   reset(): void { this.rebuild(); }
 
   spawnBatch(): void {
@@ -228,6 +234,8 @@ export class PushTableExperiment {
     this.controls.dispose();
     this.simulation.dispose();
     this.cabinet.dispose();
+    this.jackpotBoards.ember.dispose();
+    this.jackpotBoards.star.dispose();
     const materials = new Set<THREE.Material>();
     this.scene.traverse((object) => {
       if (!(object instanceof THREE.Mesh || object instanceof THREE.LineSegments)) return;
@@ -246,6 +254,7 @@ export class PushTableExperiment {
     if (crowdCapacity !== undefined) tuning.activeLimit = crowdCapacity;
     this.simulation.dispose();
     this.simulation = new TableSimulation(tuning, this.shape, crowdCapacity === undefined, this.callbacks.onEvent);
+    this.simulation.setBallTower(this.towerView.visible);
     for (const slots of this.renderedPieces.values()) slots.length = 0;
     this.stepRunner.reset();
     this.droppedSeconds = 0;
@@ -280,6 +289,25 @@ export class PushTableExperiment {
     return mesh;
   }
 
+  private createBallTower(): void {
+    this.towerView.position.set(...BALL_TOWER.center);
+    const box = new THREE.BoxGeometry(...BALL_TOWER.size);
+    const edge = new THREE.LineSegments(new THREE.EdgesGeometry(box), new THREE.LineBasicMaterial({ color: 0x90cfbd }));
+    const casing = new THREE.Mesh(box, new THREE.MeshBasicMaterial({ color: 0x65b7a9, transparent: true, opacity: 0.15, depthWrite: false }));
+    const balls = new THREE.InstancedMesh(new THREE.SphereGeometry(0.107, 8, 6),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.44, roughness: 0.47 }), 36);
+    const matrix = new THREE.Matrix4();
+    for (let index = 0; index < 36; index += 1) {
+      const level = Math.floor(index / 9);
+      matrix.makeTranslation((index % 3 - 1) * 0.225, -0.35 + level * 0.225, (Math.floor(index / 3) % 3 - 1) * 0.225);
+      balls.setMatrixAt(index, matrix);
+      balls.setColorAt(index, level % 2 ? jackpotColor : palette[0]!);
+    }
+    this.towerView.add(balls, casing, edge);
+    this.towerView.visible = false;
+    this.scene.add(this.towerView);
+  }
+
   private animate(time: number): void {
     const frameSeconds = Math.max((time - this.lastFrame) / 1000, 0);
     this.lastFrame = time;
@@ -292,6 +320,7 @@ export class PushTableExperiment {
       }
       this.droppedSeconds += report.droppedSeconds;
       this.callbacks.onFrame(frameSeconds);
+      this.cabinet.tickPresentation(frameSeconds);
     }
     if (frameSeconds > 0) this.fps = this.fps === 0 ? 1 / frameSeconds : THREE.MathUtils.lerp(this.fps, 1 / frameSeconds, 0.08);
     this.syncVisuals();

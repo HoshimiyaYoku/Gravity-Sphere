@@ -92,7 +92,7 @@ async function boot(): Promise<void> {
       : snapshot.stressTotal ? `累计测试 ${snapshot.stressFed}/${snapshot.stressTotal} 已投放` : '';
     const queued = snapshot.queued - snapshot.jackpotQueued;
     const waiting = queued ? `待投放 ${queued}${!snapshot.drive && !snapshot.stressTotal ? ' · 启动推块后投放' : ''}` : '';
-    feed.textContent = [stress, waiting, snapshot.jackpotQueued ? `JP 待落奖球 ${snapshot.jackpotQueued}` : ''].filter(Boolean).join(' · ');
+    feed.textContent = [stress, waiting, snapshot.jackpotQueued ? `待落奖球 ${snapshot.jackpotQueued}` : ''].filter(Boolean).join(' · ');
     feed.hidden = !feed.textContent;
     qualify.disabled = snapshot.qualification !== 'idle' || snapshot.stressTotal > 0 || pendingJpc || !jpc.idle;
     qualificationState.textContent = snapshot.stressTotal ? '重置推台后可投放 JPC 测试资格球。'
@@ -131,7 +131,7 @@ async function boot(): Promise<void> {
       experiment.awardMiniGameBall(ball);
       appendLog(`实体抽选 · ${MINI_GAME_BALLS[ball].label}进入投放队列`);
     },
-    onJackpot: (jp) => experiment.awardJackpot(jp.payout),
+    onPrize: (payout) => experiment.awardJackpot(payout),
     onReport: (message, settled) => {
       if (settled) {
         qualificationReport = 'JPC 资格已结算。';
@@ -162,6 +162,9 @@ async function boot(): Promise<void> {
   });
   const debug = element<HTMLInputElement>('debug-lines');
   debug.addEventListener('change', () => experiment.setDebugVisible(debug.checked));
+  const tower = element<HTMLInputElement>('ball-tower');
+  tower.addEventListener('change', () => experiment.setBallTower(tower.checked));
+  experiment.setBallTower(tower.checked);
   drive.addEventListener('click', () => experiment.toggleDrive());
   pause.addEventListener('click', () => experiment.togglePause());
   element('spawn-balls').addEventListener('click', () => experiment.spawnBatch());

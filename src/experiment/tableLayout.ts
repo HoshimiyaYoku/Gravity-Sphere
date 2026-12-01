@@ -19,6 +19,7 @@ const openingLength = table.sideOpening.frontZ - table.sideOpening.rearZ;
 const openingCenter = (table.sideOpening.frontZ + table.sideOpening.rearZ) / 2;
 
 export const STAGES = [table.upper, table.middle, table.lower] as const;
+export const BALL_TOWER: TableBox = { size: [0.78, 1.04, 0.76], center: [-2.69, table.middle.topY + 0.52, 1.10] };
 
 const pusherWidth = table.width - 0.08;
 export const PUSHER_BOX: TableBox = { size: [pusherWidth, pusherWidth / 10, pusherWidth / 2], center: [0, 0, 0] };

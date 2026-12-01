@@ -6,7 +6,7 @@ import { SettlementLedger } from '../core/SettlementLedger';
 import type { MiniGameBall } from '../draw/miniGameDraw';
 import { PIECES, PIECE_SHAPES, QUALIFICATION_RADII, type PieceShape, type ShapeSelection } from './pieces';
 import { PUSHER_BOX, STAGES, pusherTopY, type Outlet } from './tableLayout';
-import { applyRollingDrag, createPieceBody, createTableBodies, positionPusher } from './tablePhysics';
+import { applyRollingDrag, createBallTowerCollider, createPieceBody, createTableBodies, positionPusher } from './tablePhysics';
 
 const { ball, physics, table, seed } = EXPERIMENT_CONFIG;
 type Tuning = typeof DEFAULT_TUNING;
@@ -56,6 +56,7 @@ export class TableSimulation {
   private nextQualificationAttempt = 0;
   private driveSeconds = 0;
   private readonly exits = new Map<number, Outlet>();
+  private tower: RAPIER.Collider | undefined;
 
   constructor(tuning: Tuning, initialShape: ShapeSelection, populate: boolean, private readonly onEvent?: (event: ExperimentEvent) => void) {
     this.tuning = { ...tuning };
@@ -74,6 +75,7 @@ export class TableSimulation {
     this.tuning[key] = value;
     if (key === 'friction') {
       for (const collider of this.surfaces) collider.setFriction(value);
+      this.tower?.setFriction(value);
       for (const { collider } of this.pieces.values()) collider.setFriction(value);
     }
     if (key === 'rollingDrag') {
@@ -84,6 +86,14 @@ export class TableSimulation {
   enqueue(count: number, shape: ShapeSelection, stress = false): void {
     this.feedOrders.push({ remaining: count, shape, stress });
     if (stress) this.stressTotal += count;
+  }
+
+  setBallTower(enabled: boolean): void {
+    if (enabled && !this.tower) this.tower = createBallTowerCollider(this.world, this.tuning.friction);
+    else if (!enabled && this.tower) {
+      this.world.removeCollider(this.tower, true);
+      this.tower = undefined;
+    }
   }
 
   enqueueMiniGameBall(miniGame: MiniGameBall): void {
@@ -190,7 +200,7 @@ export class TableSimulation {
         const slot = lower && index >= centerColumn ? index + 1 : index;
         const column = slot % columns - centerColumn;
         // Leave the outermost starting lanes clear of the recessed side lips.
-        const edgeClearance = lower && Math.abs(column) === centerColumn ? 0.14 : 0;
+        const edgeClearance = lower && Math.abs(column) === centerColumn ? 0.35 : 0;
         const lateralJitter = this.random.range(-0.013, 0.013);
         const x = column * columnSpacing - Math.sign(column) * edgeClearance + (lower && column === 0 ? 0 : lateralJitter);
         // Set the middle lane back to leave space for the longer qualification ball at the front.
@@ -248,8 +258,8 @@ export class TableSimulation {
       const x = (lanes[index]! - (laneCount - 1) / 2) * 0.383 + this.random.range(-0.015, 0.015);
       const stressStage = order.stress ? (this.stressFed + index) % STAGES.length : 0;
       if (order.jackpot) {
-        // Feed the packed discharge deck directly so each wave clears space for the next one.
-        const z = (table.lower.rearZ + table.lower.frontZ) / 2 + 0.66 + this.random.range(-0.11, 0.11);
+        // Each wave lands on the final deck behind the cutouts, where it can push the existing pile.
+        const z = table.sideOpening.rearZ - 0.26 + this.random.range(-0.11, 0.11);
         this.createPiece(x, table.lower.topY + 0.55, z, 'sphere', { jackpot: true });
       } else if (order.stress) {
         const stage = STAGES[stressStage]!;

@@ -3,7 +3,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { DEFAULT_TUNING, EXPERIMENT_CONFIG } from '../config/experiment';
 import { smoothPingPong } from '../core/motion';
 import { PIECES, type PieceShape } from './pieces';
-import { OUTLETS, PUSHER_BOX, STAGES, TABLE_BOXES, createLowerDeckMeshData, pusherStroke, pusherTopY, type Outlet, type TableBox } from './tableLayout';
+import { BALL_TOWER, OUTLETS, PUSHER_BOX, STAGES, TABLE_BOXES, createLowerDeckMeshData, pusherStroke, pusherTopY, type Outlet, type TableBox } from './tableLayout';
 
 const { table, ball } = EXPERIMENT_CONFIG;
 const ordinaryPieces = 0x0001;
@@ -22,6 +22,10 @@ function yawRotation(yaw: number): RAPIER.Rotation {
 function boxCollider(box: TableBox): RAPIER.ColliderDesc {
   return RAPIER.ColliderDesc.cuboid(box.size[0] / 2, box.size[1] / 2, box.size[2] / 2)
     .setTranslation(...box.center);
+}
+
+export function createBallTowerCollider(world: RAPIER.World, friction: number): RAPIER.Collider {
+  return world.createCollider(boxCollider(BALL_TOWER).setFriction(friction));
 }
 
 export function createTableBodies(world: RAPIER.World, friction: number) {

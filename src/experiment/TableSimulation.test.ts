@@ -129,19 +129,36 @@ describe('push table physics', () => {
     }
   });
 
-  it('clears all 160 jackpot balls on the populated table without increasing the default capacity', () => {
+  it('clears all 600 jackpot balls on the populated table without increasing the default capacity', () => {
     const sim = new TableSimulation(DEFAULT_TUNING, 'sphere', true);
     try {
       sim.requestQualification();
       sim.running = true;
       stepFor(sim, 26.8);
       const before = sim.totalSpawned;
-      sim.enqueueJackpotBalls(160);
-      stepFor(sim, 15);
+      sim.enqueueJackpotBalls(600);
+      for (let elapsed = 0; sim.jackpotQueued && elapsed < 90; elapsed += dt) sim.step(dt);
       expect(sim.jackpotQueued).toBe(0);
-      expect(sim.totalSpawned - before).toBe(160);
+      expect(sim.totalSpawned - before).toBe(600);
       expect(sim.peakActive).toBeLessThanOrEqual(DEFAULT_TUNING.activeLimit);
       expect(sim.recovered).toBe(0);
+    } finally {
+      sim.dispose();
+    }
+  }, 25_000);
+
+  it('represents the optional ball tower with exactly one fixed collider', () => {
+    const sim = new TableSimulation(DEFAULT_TUNING, 'sphere', true);
+    try {
+      const baseline = sim.world.colliders.len();
+      sim.setBallTower(true);
+      sim.setBallTower(true);
+      expect(sim.world.colliders.len()).toBe(baseline + 1);
+      stepFor(sim, 4);
+      expect(sim.pieces.size).toBe(ball.initialCount);
+      expect(sim.outlets).toEqual({ front: 0, left: 0, right: 0 });
+      sim.setBallTower(false);
+      expect(sim.world.colliders.len()).toBe(baseline);
     } finally {
       sim.dispose();
     }
