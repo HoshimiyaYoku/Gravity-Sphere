@@ -1,9 +1,11 @@
 import { FixedStepRunner } from '../core/FixedStepRunner';
-import { JP_TYPES, JpTypeDraw } from '../draw/JpTypeDraw';
+import { JP_TYPES, jpTypeAtCrossing, type JpType, type JpId } from '../draw/JpTypeDraw';
+import { SeededRandom } from '../core/SeededRandom';
 import { MINI_GAME_BALLS, miniGameBallAtCrossing, type MiniGameBall } from '../draw/miniGameDraw';
 import { DRAW_LAYOUT, SingleHolePhysics } from '../draw/SingleHolePhysics';
 import type { SingleHoleView } from '../draw/SingleHoleView';
-import { createJpcBoard } from './JpcBoard';
+import { JpcPhysics, STEP_SECONDS, type JpcResult } from './JpcBoard';
+import type { JpcBoardView } from './JpcBoardView';
 
 const RETRY_AFTER_SECONDS = 18;
 const REVEAL_SECONDS = 0.78;
@@ -12,13 +14,14 @@ const WHEEL_DEGREES_PER_SECOND = 300;
 interface Callbacks {
   onTypeLocked: (label: string) => void;
   onMiniGameBall: (ball: MiniGameBall) => void;
+  onJackpot: (jp: JpType) => void;
   onReport: (message: string, settled: boolean) => void;
 }
 
 type Mode = 'mini' | 'jp';
-type Phase = 'idle' | 'rolling' | 'revealing' | 'ready' | 'challenge' | 'error';
+type Phase = 'idle' | 'rolling' | 'revealing' | 'challenge' | 'complete' | 'error';
 
-export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, callbacks: Callbacks) {
+export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, boards: Record<JpId, JpcBoardView>, callbacks: Callbacks) {
   function get<T extends HTMLElement>(id: string): T {
     const node = panel.querySelector<T>(`#${id}`);
     if (!node) throw new Error(`Missing JPC control: ${id}`);
@@ -27,30 +30,23 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, callb
 
   const status = get('jpc-status');
   const retry = get<HTMLButtonElement>('jp-draw-retry');
-  const proceed = get<HTMLButtonElement>('jp-draw-continue');
-  const challenge = get('jpc-challenge-pane');
-  const boardCanvas = get<HTMLCanvasElement>('jpc-board');
-  const aim = get<HTMLInputElement>('jpc-aim');
-  const release = get<HTMLButtonElement>('jpc-release');
   const close = get<HTMLButtonElement>('jpc-close');
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const stepRunner = new FixedStepRunner(DRAW_LAYOUT.stepSeconds, 8);
+  const boardRunner = new FixedStepRunner(STEP_SECONDS, 8);
 
   let mode: Mode = 'mini';
   let phase: Phase = 'idle';
   let physics: SingleHolePhysics | undefined;
-  let rules: JpTypeDraw | undefined;
-  let board: ReturnType<typeof createJpcBoard> | undefined;
+  let board: JpcPhysics | undefined;
+  let activeJp: JpType | undefined;
   let challengeSeed = 0;
   let simulatedSeconds = 0;
   let angle = 0;
-  let result: { label: string; target: number; miniGame?: MiniGameBall } | undefined;
+  let result: { label: string; target: number; miniGame?: MiniGameBall; jp?: JpType } | undefined;
   let reveal: { elapsed: number; from: number; to: number } | undefined;
 
   function updateControls(): void {
-    proceed.hidden = phase !== 'ready';
-    challenge.hidden = phase !== 'challenge';
-    release.hidden = phase !== 'challenge';
     close.hidden = mode !== 'jp' || phase === 'idle';
   }
 
@@ -65,7 +61,9 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, callb
     disposePhysics();
     board?.dispose();
     board = undefined;
-    rules = undefined;
+    if (activeJp) boards[activeJp.id].update();
+    activeJp = undefined;
+    boardRunner.reset();
     phase = 'idle';
     retry.hidden = true;
     status.textContent = '';
@@ -102,7 +100,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, callb
 
   function finishReveal(): void {
     if (!result) return;
-    const { label, target, miniGame } = result;
+    const { label, target, miniGame, jp } = result;
     disposePhysics();
     cabinet.setWheel(target);
     cabinet.setDisplay(mode === 'mini' ? '小游戏球抽选' : 'JP 类型抽选', label);
@@ -110,10 +108,9 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, callb
       status.textContent = `抽到${label}，已加入推台投放队列。`;
       phase = 'idle';
       callbacks.onMiniGameBall(miniGame);
-    } else {
-      status.textContent = `JP 类型已锁定：${label}。`;
-      phase = 'ready';
+    } else if (jp) {
       callbacks.onTypeLocked(label);
+      beginChallenge(jp);
     }
     updateControls();
   }
@@ -124,9 +121,8 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, callb
       const miniGame = miniGameBallAtCrossing(crossingX);
       result = { miniGame, label: MINI_GAME_BALLS[miniGame].label, target: miniGame === 'balance' ? 0 : 180 };
     } else {
-      const jp = rules?.confirmHole();
-      if (!jp) return;
-      result = { label: jp.label, target: jp.id === JP_TYPES[0].id ? 0 : 180 };
+      const jp = jpTypeAtCrossing(crossingX);
+      result = { jp, label: jp.label, target: jp.id === JP_TYPES[0].id ? 0 : 180 };
     }
     if (reducedMotion.matches) {
       finishReveal();
@@ -139,6 +135,10 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, callb
   }
 
   function tick(seconds: number): void {
+    if (phase === 'challenge') {
+      tickChallenge(seconds);
+      return;
+    }
     if (!physics || (phase !== 'rolling' && phase !== 'revealing')) return;
     const draw = physics;
     const elapsed = Math.min(seconds, 0.10);
@@ -167,41 +167,50 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, callb
     }
   }
 
-  function beginChallenge(): void {
-    const jp = rules?.result;
-    if (phase !== 'ready' || !jp) return;
+  function beginChallenge(jp: JpType): void {
     phase = 'challenge';
-    updateControls();
-    release.disabled = false;
-    aim.disabled = false;
-    aim.value = '0';
-    status.textContent = '调整位置后放球。挑战球实际落入 JP 槽即命中。';
+    activeJp = jp;
+    boardRunner.reset();
+    status.textContent = `${jp.label} · ${jp.machine}已发球，等待实体球落槽。`;
+    cabinet.setDisplay(jp.label, `${jp.machine}抽选中`);
     try {
-      board = createJpcBoard(boardCanvas, challengeSeed, (outcome) => {
-        const message = outcome.status === 'timeout'
-          ? '挑战球未落槽，本次挑战结束。'
-          : outcome.won ? `命中 ${outcome.pocket} 号槽，获得 ${jp.label}！`
-            : `落入 ${outcome.pocket} 号槽，本次未命中 JP。`;
-        status.textContent = message;
-        callbacks.onReport(message, true);
-      });
+      const aim = new SeededRandom(challengeSeed ^ 0x52c1830a).range(-0.9, 0.9);
+      board = new JpcPhysics(challengeSeed, jp.id);
+      board.release(aim);
+      boards[jp.id].update(board);
     } catch (error) {
+      board?.dispose();
+      board = undefined;
       console.error(error);
-      status.textContent = '挑战装置启动失败。';
-      release.disabled = true;
-      aim.disabled = true;
+      phase = 'error';
+      status.textContent = 'JP 抽选装置启动失败。';
     }
   }
 
+  function tickChallenge(seconds: number): void {
+    if (!board || !activeJp) return;
+    const physics = board;
+    const jp = activeJp;
+    let outcome: JpcResult | null = null;
+    boardRunner.advance(seconds, () => { outcome ??= physics.step(); });
+    boards[jp.id].update(physics);
+    if (!outcome) return;
+    settleChallenge(jp, outcome);
+  }
+
+  function settleChallenge(jp: JpType, outcome: JpcResult): void {
+    phase = 'complete';
+    board?.dispose();
+    board = undefined;
+    const message = outcome.won ? `命中 ${jp.label}，开始投放 ${jp.payout} 颗实体奖球！`
+      : outcome.status === 'timeout' ? '挑战球未落槽，本次挑战结束。' : `落入 ${outcome.pocket} 号槽，本次未命中 JP。`;
+    status.textContent = message;
+    cabinet.setDisplay(jp.label, outcome.won ? `中了！${jp.payout} 球` : '本次未命中');
+    if (outcome.won) callbacks.onJackpot(jp);
+    callbacks.onReport(message, true);
+  }
+
   retry.addEventListener('click', () => { if (!retry.hidden) start(); });
-  proceed.addEventListener('click', beginChallenge);
-  aim.addEventListener('input', () => board?.setAim(Number(aim.value)));
-  release.addEventListener('click', () => {
-    if (!board?.release()) return;
-    aim.disabled = true;
-    release.disabled = true;
-    status.textContent = '挑战球已放下，等待实际落槽。';
-  });
   close.addEventListener('click', reset);
 
   return {
@@ -209,11 +218,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, callb
     open(next: Mode): void {
       if (phase !== 'idle') return;
       mode = next;
-      if (next === 'jp') {
-        const seeds = crypto.getRandomValues(new Uint32Array(2));
-        rules = new JpTypeDraw(seeds[0]!);
-        challengeSeed = seeds[1]!;
-      }
+      if (next === 'jp') challengeSeed = crypto.getRandomValues(new Uint32Array(1))[0]!;
       start();
     },
     tick,

@@ -88,8 +88,8 @@ async function boot(): Promise<void> {
     drive.setAttribute('aria-pressed', String(snapshot.drive));
     pause.textContent = snapshot.paused ? '继续实验' : '暂停实验';
     const stress = snapshot.stressTotal ? `千颗测试 ${snapshot.stressFed}/${snapshot.stressTotal} 已投放` : '';
-    const queued = snapshot.queued ? `待投放 ${snapshot.queued}` : '';
-    feed.textContent = [stress, queued].filter(Boolean).join(' · ');
+    const queued = snapshot.queued - snapshot.jackpotQueued;
+    feed.textContent = [stress, queued ? `待投放 ${queued}` : '', snapshot.jackpotQueued ? `JP 待落奖球 ${snapshot.jackpotQueued}` : ''].filter(Boolean).join(' · ');
     feed.hidden = !feed.textContent;
     qualify.disabled = snapshot.qualification !== 'idle' || snapshot.stressTotal > 0 || pendingJpc || !jpc.idle;
     qualificationState.textContent = snapshot.stressTotal ? '重置推台后可投放 JPC 测试资格球。'
@@ -115,18 +115,25 @@ async function boot(): Promise<void> {
           jpc.open('mini');
         }
       }
-      if (chargeMeter.value !== Math.min(miniCharge, MINI_DRAW_CHARGE)) chargeMeter.value = miniCharge;
+      const charge = Math.min(miniCharge, MINI_DRAW_CHARGE);
+      if (chargeMeter.value !== charge) {
+        chargeMeter.value = charge;
+        if (jpc.idle) experiment.cabinet.setDisplay('小游戏球蓄能', `${charge} / ${MINI_DRAW_CHARGE}`);
+      }
     },
   });
-  const jpc = createJpcFlow(element('jpc-controls'), experiment.cabinet, {
+  const jpc = createJpcFlow(element('jpc-controls'), experiment.cabinet, experiment.jackpotBoards, {
     onTypeLocked: (label) => appendLog(`JPC 实体球穿孔 · 类型锁定 ${label}`),
     onMiniGameBall: (ball) => {
       experiment.awardMiniGameBall(ball);
       appendLog(`实体抽选 · ${MINI_GAME_BALLS[ball].label}进入投放队列`);
     },
+    onJackpot: (jp) => experiment.awardJackpot(jp.payout),
     onReport: (message, settled) => {
-      qualificationReport = message;
-      if (settled) appendLog(`JPC 物理挑战 · ${message}`);
+      if (settled) {
+        qualificationReport = 'JPC 资格已结算。';
+        appendLog(`JPC 物理挑战 · ${message}`);
+      }
     },
   });
   const bindTuning = <K extends keyof typeof DEFAULT_TUNING>(id: string, key: K, suffix = ''): void => {

@@ -40,6 +40,7 @@ function bowlGeometry(): THREE.BufferGeometry {
 
 export class SingleHoleView {
   readonly group = new THREE.Group();
+  readonly displayGroup = new THREE.Group();
   private readonly ball: THREE.Mesh;
   private readonly wheel = new THREE.Group();
   private readonly sectors = new THREE.Group();
@@ -65,7 +66,8 @@ export class SingleHoleView {
     housing.position.set(0, -1.65, -0.06);
     const backing = new THREE.Mesh(new THREE.BoxGeometry(4.85, 2.25, 0.24), brass);
     backing.position.set(0, 1.82, -2.37);
-    this.group.add(openingTrim, outerTrim, housing, backing);
+    this.group.add(openingTrim, outerTrim, housing);
+    this.displayGroup.add(backing);
     for (const [color, angle] of [[MINI_GAME_BALLS.gate.color, -Math.PI / 2], [MINI_GAME_BALLS.balance.color, Math.PI / 2]] as const) {
       const mark = new THREE.Mesh(new THREE.TorusGeometry(innerRadius + 0.055, 0.022, 4, 24, Math.PI),
         new THREE.MeshBasicMaterial({ color }));
@@ -76,8 +78,8 @@ export class SingleHoleView {
     this.sectors.visible = false;
     this.group.add(this.sectors);
 
-    this.display.width = 512;
-    this.display.height = 176;
+    this.display.width = 768;
+    this.display.height = 264;
     this.text = this.display.getContext('2d')!;
     this.displayTexture = new THREE.CanvasTexture(this.display);
     this.displayTexture.colorSpace = THREE.SRGBColorSpace;
@@ -89,7 +91,7 @@ export class SingleHoleView {
     this.wheel.position.set(1.35, 2.08, -2.21);
     const pointer = new THREE.Mesh(new THREE.CircleGeometry(0.075, 3, -Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xfff0c0 }));
     pointer.position.set(1.35, 2.61, -2.20);
-    this.group.add(screen, this.wheel, pointer);
+    this.displayGroup.add(screen, this.wheel, pointer);
     this.setDisplay('单孔抽选', '等待蓄能或 JPC');
 
     this.ball = new THREE.Mesh(new THREE.SphereGeometry(ballRadius, 12, 8), new THREE.MeshStandardMaterial({
@@ -119,11 +121,11 @@ export class SingleHoleView {
     ctx.fillStyle = '#091b17';
     ctx.fillRect(0, 0, this.display.width, this.display.height);
     ctx.fillStyle = '#a8dccc';
-    ctx.font = '27px system-ui, sans-serif';
-    ctx.fillText(title, 27, 61, 309);
+    ctx.font = '40px system-ui, sans-serif';
+    ctx.fillText(title, 38, 83, 465);
     ctx.fillStyle = '#ffe2a2';
-    ctx.font = 'bold 34px system-ui, sans-serif';
-    ctx.fillText(status, 27, 117, 309);
+    ctx.font = 'bold 52px system-ui, sans-serif';
+    ctx.fillText(status, 38, 174, 465);
     this.displayTexture.needsUpdate = true;
   }
 

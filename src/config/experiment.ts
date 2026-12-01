@@ -2,8 +2,8 @@ export const EXPERIMENT_CONFIG = {
   seed: 20_261_130,
   physics: {
     gravity: { x: 0, y: -9.81, z: 0 },
-    fixedStepSeconds: 1 / 120,
-    maxSubSteps: 8,
+    fixedStepSeconds: 1 / 60,
+    maxSubSteps: 4,
   },
   table: {
     width: 4.8,

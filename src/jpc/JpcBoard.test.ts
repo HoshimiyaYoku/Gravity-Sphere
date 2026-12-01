@@ -2,11 +2,12 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import { JpcPhysics, type JpcResult } from './JpcBoard';
+import type { JpId } from '../draw/JpTypeDraw';
 
 beforeAll(async () => { await RAPIER.init(); });
 
-function play(seed: number, aim: number) {
-  const board = new JpcPhysics(seed);
+function play(seed: number, aim: number, variant: JpId = 'ember') {
+  const board = new JpcPhysics(seed, variant);
   try {
     board.release(aim);
     let result: JpcResult | null = null;
@@ -31,6 +32,21 @@ describe('physical JPC board', () => {
     } finally {
       board.dispose();
     }
+  });
+
+  it('moves physical rockers and permits both outcomes on the star board', () => {
+    const board = new JpcPhysics(13, 'star');
+    try {
+      expect(board.release(0.2)).toBe(true);
+      for (let step = 0; step < 12; step += 1) board.step();
+      expect(Math.abs(board.rockerRotation(0))).toBeGreaterThan(0.05);
+    } finally {
+      board.dispose();
+    }
+    const sample = [-0.85, -0.55, -0.25, 0, 0.25, 0.55, 0.85].flatMap((aim) =>
+      [13, 36, 72].map((seed) => play(seed, aim, 'star')));
+    expect(sample.some(({ result }) => result?.status === 'won')).toBe(true);
+    expect(sample.some(({ result }) => result?.status === 'miss')).toBe(true);
   });
 
   it('produces wins and misses through actual sensor overlaps, with seeded replay', () => {

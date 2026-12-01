@@ -6,6 +6,7 @@ import { DEFAULT_TUNING, EXPERIMENT_CONFIG } from '../config/experiment';
 import { FixedStepRunner } from '../core/FixedStepRunner';
 import { MINI_GAME_BALLS, type MiniGameBall } from '../draw/miniGameDraw';
 import { SingleHoleView } from '../draw/SingleHoleView';
+import { JpcBoardView } from '../jpc/JpcBoardView';
 import { PIECES, PIECE_SHAPES, type PieceShape, type ShapeSelection } from './pieces';
 import { PUSHER_BOX, STAGES, TABLE_BOXES, createLowerDeckMeshData, type TableBox } from './tableLayout';
 import { TableSimulation, type ExperimentEvent } from './TableSimulation';
@@ -21,6 +22,7 @@ export interface ExperimentSnapshot {
   recovered: number;
   peak: number;
   queued: number;
+  jackpotQueued: number;
   stressFed: number;
   stressTotal: number;
   drive: boolean;
@@ -40,6 +42,7 @@ const { ball, physics } = EXPERIMENT_CONFIG;
 const debugLineLimit = 240;
 const palette = [0x68e6d5, 0xd9a14a, 0xd66b4d, 0xb7c7d9].map((color) => new THREE.Color(color));
 const qualificationColor = new THREE.Color(0xffe058);
+const jackpotColor = new THREE.Color(0xffc45b);
 const miniGameColors = { gate: new THREE.Color(MINI_GAME_BALLS.gate.color), balance: new THREE.Color(MINI_GAME_BALLS.balance.color) };
 
 function pieceGeometry(shape: PieceShape): THREE.BufferGeometry {
@@ -65,6 +68,7 @@ function pieceGeometry(shape: PieceShape): THREE.BufferGeometry {
 
 export class PushTableExperiment {
   readonly cabinet = new SingleHoleView();
+  readonly jackpotBoards = { ember: new JpcBoardView('ember'), star: new JpcBoardView('star') };
   private readonly scene = new THREE.Scene();
   private readonly renderer: THREE.WebGLRenderer;
   private readonly camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
@@ -113,9 +117,20 @@ export class PushTableExperiment {
 
     this.simulation = new TableSimulation(DEFAULT_TUNING, this.shape, true, callbacks.onEvent);
     this.createTable();
-    this.cabinet.group.scale.setScalar(0.78);
-    this.cabinet.group.position.set(0, 2.34, EXPERIMENT_CONFIG.table.upper.rearZ - 3.50);
-    this.scene.add(this.cabinet.group);
+    this.cabinet.group.scale.setScalar(0.52);
+    this.cabinet.group.position.set(-3.9, 1.50, -4.55);
+    this.cabinet.displayGroup.scale.setScalar(1.58);
+    this.cabinet.displayGroup.position.set(0, 0.74, -2.5);
+    const { ember, star } = this.jackpotBoards;
+    ember.group.position.set(3.78, -0.18, -0.12);
+    star.group.position.set(3.81, 0.32, -3.22);
+    for (const view of [ember, star]) {
+      view.group.scale.setScalar(0.46);
+      view.group.rotation.y = 0.14;
+    }
+    this.scene.add(this.cabinet.group, this.cabinet.displayGroup, ember.group, star.group);
+    this.scene.add(this.boxMesh({ size: [2.95, 0.28, 4.6], center: [3.71, -0.47, -1.76] }, this.pusherMaterial));
+    this.scene.add(this.boxMesh({ size: [2.76, 0.65, 0.93], center: [3.78, -0.01, -3.22] }, this.pusherMaterial));
     for (const shape of [...PIECE_SHAPES, 'qualification'] as const) {
       const material = new THREE.MeshStandardMaterial({ vertexColors: shape === 'sphere', metalness: 0.45, roughness: 0.37 });
       const instances = new THREE.InstancedMesh(pieceGeometry(shape), material, shape === 'qualification' ? 1 : ball.hardLimit);
@@ -177,6 +192,11 @@ export class PushTableExperiment {
 
   awardMiniGameBall(ball: MiniGameBall): void {
     this.simulation.enqueueMiniGameBall(ball);
+    this.emitSnapshot();
+  }
+
+  awardJackpot(count: number): void {
+    this.simulation.enqueueJackpotBalls(count);
     this.emitSnapshot();
   }
 
@@ -275,7 +295,7 @@ export class PushTableExperiment {
   private syncVisuals(): void {
     this.changedInstances.clear();
     for (const instances of this.instances.values()) instances.count = 0;
-    for (const { body, shape, number, qualified, miniGame } of this.simulation.pieces.values()) {
+    for (const { body, shape, number, qualified, miniGame, jackpot } of this.simulation.pieces.values()) {
       const instances = this.instances.get(shape)!;
       const index = instances.count++;
       const slots = this.renderedPieces.get(instances)!;
@@ -290,7 +310,8 @@ export class PushTableExperiment {
       this.changedInstances.add(instances);
       if (changed) {
         slots[index] = number;
-        instances.setColorAt(index, qualified ? qualificationColor : miniGame ? miniGameColors[miniGame] : palette[(number - 1) % palette.length]!);
+        const color = qualified ? qualificationColor : jackpot ? jackpotColor : miniGame ? miniGameColors[miniGame] : palette[(number - 1) % palette.length]!;
+        instances.setColorAt(index, color);
         instances.instanceColor!.needsUpdate = true;
       }
     }
@@ -334,6 +355,7 @@ export class PushTableExperiment {
     this.callbacks.onSnapshot({
       fps: this.fps, active: sim.pieces.size, front: sim.outlets.front, left: sim.outlets.left, right: sim.outlets.right,
       recovered: sim.recovered, peak: sim.peakActive, queued: sim.queued, stressFed: sim.stressFed, stressTotal: sim.stressTotal,
+      jackpotQueued: sim.jackpotQueued,
       drive: sim.running, paused: this.paused, droppedSeconds: this.droppedSeconds, qualification: sim.qualification,
       debugLimited: this.showDebug && sim.pieces.size > debugLineLimit,
     });

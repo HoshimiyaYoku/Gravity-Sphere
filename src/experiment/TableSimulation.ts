@@ -21,12 +21,14 @@ interface LivePiece {
   shape: PieceShape;
   qualified: boolean;
   miniGame?: MiniGameBall;
+  jackpot?: true;
   body: RAPIER.RigidBody;
   collider: RAPIER.Collider;
 }
 
 const feedInterval = 0.55;
 const stressBatchSize = 12;
+const jackpotFeedInterval = 0.38;
 
 export class TableSimulation {
   readonly world = new RAPIER.World(physics.gravity);
@@ -48,7 +50,7 @@ export class TableSimulation {
   private readonly outletByHandle: ReturnType<typeof createTableBodies>['outletByHandle'];
   private readonly random = new SeededRandom(seed);
   private readonly ledger = new SettlementLedger();
-  private readonly feedOrders: Array<{ remaining: number; shape: ShapeSelection; stress: boolean; miniGame?: MiniGameBall }> = [];
+  private readonly feedOrders: Array<{ remaining: number; shape: ShapeSelection; stress: boolean; miniGame?: MiniGameBall; jackpot?: true }> = [];
   private feedTimer = 0;
   private nextQualificationAttempt = 0;
   private driveSeconds = 0;
@@ -65,6 +67,7 @@ export class TableSimulation {
   }
 
   get queued(): number { return this.feedOrders.reduce((sum, order) => sum + order.remaining, 0); }
+  get jackpotQueued(): number { return this.feedOrders.reduce((sum, order) => sum + (order.jackpot ? order.remaining : 0), 0); }
 
   setTuning<K extends keyof Tuning>(key: K, value: Tuning[K]): void {
     this.tuning[key] = value;
@@ -83,7 +86,13 @@ export class TableSimulation {
   }
 
   enqueueMiniGameBall(miniGame: MiniGameBall): void {
-    this.feedOrders.unshift({ remaining: 1, shape: 'sphere', stress: false, miniGame });
+    const index = this.feedOrders.findIndex((order) => !order.jackpot);
+    this.feedOrders.splice(index < 0 ? this.feedOrders.length : index, 0, { remaining: 1, shape: 'sphere', stress: false, miniGame });
+  }
+
+  enqueueJackpotBalls(count: number): void {
+    this.feedOrders.unshift({ remaining: count, shape: 'sphere', stress: false, jackpot: true });
+    this.feedTimer = Math.min(this.feedTimer, jackpotFeedInterval);
   }
 
   startStressFeed(shape: ShapeSelection): void {
@@ -127,7 +136,9 @@ export class TableSimulation {
     this.world.free();
   }
 
-  private createPiece(x: number, y: number, z: number, selection: ShapeSelection | 'qualification', resting = false, miniGame?: MiniGameBall): void {
+  private createPiece(x: number, y: number, z: number, selection: ShapeSelection | 'qualification', options: {
+    resting?: boolean; miniGame?: MiniGameBall; jackpot?: true;
+  } = {}): void {
     const number = this.totalSpawned + 1;
     const shape = selection === 'mixed' ? PIECE_SHAPES[(number - 1) % PIECE_SHAPES.length]! : selection;
     const qualified = shape === 'qualification';
@@ -135,9 +146,10 @@ export class TableSimulation {
       this.world, { x, y: y + PIECES[shape].clearance, z }, shape,
       qualified ? 0 : this.random.range(-Math.PI, Math.PI), this.tuning.friction, this.tuning.rollingDrag,
     );
+    if (options.jackpot) body.setLinvel({ x: 0, y: 0, z: 0.85 }, true);
     const id = `ball-${String(number).padStart(4, '0')}`;
-    this.pieces.set(collider.handle, { id, number, shape, qualified, miniGame, body, collider });
-    if (resting) body.sleep();
+    this.pieces.set(collider.handle, { id, number, shape, qualified, miniGame: options.miniGame, jackpot: options.jackpot, body, collider });
+    if (options.resting) body.sleep();
     this.totalSpawned = number;
     this.peakActive = Math.max(this.peakActive, this.pieces.size);
   }
@@ -162,7 +174,7 @@ export class TableSimulation {
         // Set the middle lane back to leave space for the longer qualification ball at the front.
         const laneSetback = lower && slot % columns === centerColumn ? 0.23 : 0;
         const z = stage.frontZ - lipSetback - Math.floor(slot / columns) * rowSpacing - laneSetback + this.random.range(-0.005, 0.005);
-        this.createPiece(x, stage.topY + 0.001, z, shape, true);
+        this.createPiece(x, stage.topY + 0.001, z, shape, { resting: true });
       }
     }
   }
@@ -185,7 +197,7 @@ export class TableSimulation {
             && hull.intersectsShape(position, rotation, collider.shape, point, body.rotation());
         });
         if (occupied) continue;
-        this.createPiece(x, table.lower.topY + 0.001, z, 'qualification', true);
+        this.createPiece(x, table.lower.topY + 0.001, z, 'qualification', { resting: true });
         this.qualification = 'on-table';
         return;
       }
@@ -195,7 +207,7 @@ export class TableSimulation {
   private feed(): void {
     const order = this.feedOrders[0];
     if (!order) return;
-    const count = Math.min(order.remaining, order.stress ? stressBatchSize : ball.spawnBatchSize, this.tuning.activeLimit - this.pieces.size);
+    const count = Math.min(order.remaining, order.stress || order.jackpot ? stressBatchSize : ball.spawnBatchSize, this.tuning.activeLimit - this.pieces.size);
     if (count <= 0) return;
 
     const laneCount = 12;
@@ -207,19 +219,23 @@ export class TableSimulation {
     const upperFront = this.pushers[0]!.translation().z + PUSHER_BOX.size[2] / 2;
     for (let index = 0; index < count; index += 1) {
       const x = (lanes[index]! - (laneCount - 1) / 2) * 0.383 + this.random.range(-0.015, 0.015);
-      const stageIndex = order.stress ? (this.stressFed + index) % STAGES.length : 0;
-      if (stageIndex === 0) {
-        this.createPiece(x, pusherTopY(0) + 0.30, upperFront - 0.38 + this.random.range(-0.07, 0.07), order.shape, false, order.miniGame);
-      } else {
-        const stage = STAGES[stageIndex]!;
+      const stressStage = order.stress ? (this.stressFed + index) % STAGES.length : 0;
+      if (order.jackpot) {
+        // Feed the packed discharge deck directly so each wave clears space for the next one.
+        const z = (table.lower.rearZ + table.lower.frontZ) / 2 + 0.66 + this.random.range(-0.11, 0.11);
+        this.createPiece(x, table.lower.topY + 0.55, z, 'sphere', { jackpot: true });
+      } else if (stressStage !== 0) {
+        const stage = STAGES[stressStage]!;
         const z = (stage.rearZ + stage.frontZ) / 2 + 0.23 + this.random.range(-0.11, 0.11);
         this.createPiece(x, stage.topY + 0.30, z, order.shape);
+      } else {
+        this.createPiece(x, pusherTopY(0) + 0.30, upperFront - 0.38 + this.random.range(-0.07, 0.07), order.shape, { miniGame: order.miniGame });
       }
     }
     order.remaining -= count;
     if (order.stress) this.stressFed += count;
     if (order.remaining === 0) this.feedOrders.shift();
-    this.feedTimer = feedInterval;
+    this.feedTimer = order.jackpot ? jackpotFeedInterval : feedInterval;
   }
 
   private collectExits(): void {

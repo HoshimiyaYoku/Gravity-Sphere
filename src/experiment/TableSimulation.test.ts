@@ -87,6 +87,44 @@ describe('push table physics', () => {
     }
   });
 
+  it('releases real jackpot balls in waves and preserves the award when the table is full', () => {
+    const sim = new TableSimulation({ ...DEFAULT_TUNING, activeLimit: 0 }, 'sphere', false);
+    try {
+      sim.enqueueJackpotBalls(120);
+      stepFor(sim, 0.5);
+      expect(sim.jackpotQueued).toBe(120);
+      sim.setTuning('activeLimit', 12);
+      sim.step(dt);
+      expect(sim.pieces.size).toBe(12);
+      expect(sim.jackpotQueued).toBe(108);
+      sim.setTuning('activeLimit', 120);
+      stepFor(sim, 6);
+      expect(sim.jackpotQueued).toBe(0);
+      expect(sim.totalSpawned).toBe(120);
+      expect(sim.peakActive).toBeLessThanOrEqual(120);
+    } finally {
+      sim.dispose();
+    }
+  });
+
+  it('clears all 160 jackpot balls on the populated table without increasing the default capacity', () => {
+    const sim = new TableSimulation(DEFAULT_TUNING, 'sphere', true);
+    try {
+      sim.requestQualification();
+      sim.running = true;
+      stepFor(sim, 26.8);
+      const before = sim.totalSpawned;
+      sim.enqueueJackpotBalls(160);
+      stepFor(sim, 15);
+      expect(sim.jackpotQueued).toBe(0);
+      expect(sim.totalSpawned - before).toBe(160);
+      expect(sim.peakActive).toBeLessThanOrEqual(DEFAULT_TUNING.activeLimit);
+      expect(sim.recovered).toBe(0);
+    } finally {
+      sim.dispose();
+    }
+  });
+
   it('releases a single JPC test qualification through the front only after the drive starts', () => {
     const qualifications: ExperimentEvent[] = [];
     const sim = new TableSimulation(DEFAULT_TUNING, 'sphere', true, (event) => {
