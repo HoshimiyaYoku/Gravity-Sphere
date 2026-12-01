@@ -1,4 +1,4 @@
-import { BALL_TOWER_GOLD_COUNT, BALL_TOWER_LEVELS, CYLINDER_TOWER_GOLD_COUNT, type BallTowerReward } from '../config/ballTower';
+import { MAX_TOWER_LEVELS, towerLevels, type BallTowerReward } from '../config/ballTower';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
@@ -9,7 +9,7 @@ import { MINI_GAME_BALLS, type MiniGameBall } from '../draw/miniGameDraw';
 import { SingleHoleView } from '../draw/SingleHoleView';
 import { JackpotWheelView } from '../jpc/JackpotWheelView';
 import { PIECES, PIECE_SHAPES, type PieceShape, type ShapeSelection } from './pieces';
-import { BALL_TOWER, CATCH_FLOOR_Y, CYLINDER_TOWER_BALLS, JP_TOWER_SCALE, ballTowerLayout, ballTowerVertices, PUSHER_BOX, STAGES, TABLE_BOXES, UPPER_FEED, UPPER_RAILS, createLowerDeckMeshData, upperRailGeometry, type FeedSide, type TableBox, type UpperFeed } from './tableLayout';
+import { CATCH_FLOOR_Y, cylinderTowerBalls, ballTowerLayout, PUSHER_BOX, STAGES, TABLE_BOXES, UPPER_FEED, UPPER_RAILS, createLowerDeckMeshData, upperRailGeometry, type FeedSide, type TableBox, type UpperFeed } from './tableLayout';
 import { TableSimulation, type ExperimentEvent } from './TableSimulation';
 
 export type { ExperimentEvent } from './TableSimulation';
@@ -97,7 +97,8 @@ export class PushTableExperiment {
   private readonly debugLines = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ vertexColors: true, depthTest: false }));
   private readonly pusherViews: THREE.Mesh[] = [];
   private readonly towerView = new THREE.Group();
-  private readonly pyramidTowerView = new THREE.Group();
+  private column!: THREE.InstancedMesh;
+  private shownLevels = 0;
   private readonly cylinderTowerView = new THREE.Group();
   private readonly pusherMaterial = new THREE.MeshStandardMaterial({ color: 0xc39a61, metalness: 0.56, roughness: 0.32 });
   private readonly floorMap = this.createFloorMap();
@@ -417,39 +418,9 @@ export class PushTableExperiment {
   }
 
   private createBallTower(): void {
-    this.towerView.position.set(...BALL_TOWER.center);
-    const vertices = ballTowerVertices();
-    const points = [];
-    for (let i = 0; i < vertices.length; i += 3) {
-      points.push(new THREE.Vector3(vertices[i], vertices[i + 1], vertices[i + 2]));
-    }
-    const pyramid = new ConvexGeometry(points);
-    const edge = new THREE.LineSegments(new THREE.EdgesGeometry(pyramid), new THREE.LineBasicMaterial({ color: 0xffdfa0 }));
-    const casing = new THREE.Mesh(pyramid, new THREE.MeshBasicMaterial({
-      color: 0x93dcca, transparent: true, opacity: 0.12, depthWrite: false,
-    }));
-    const balls = new THREE.InstancedMesh(new THREE.SphereGeometry(0.075, 8, 6),
-      new THREE.MeshStandardMaterial({ color: 0xffc65b, metalness: 0.63, roughness: 0.23, emissive: 0x71410e, emissiveIntensity: 0.24 }),
-      BALL_TOWER_GOLD_COUNT);
-    const matrix = new THREE.Matrix4();
-    let index = 0;
-    for (let layer = 0; layer < BALL_TOWER_LEVELS; layer += 1) {
-      const side = BALL_TOWER_LEVELS - layer;
-      const center = (side - 1) / 2;
-      for (let row = 0; row < side; row += 1) {
-        for (let column = 0; column < side; column += 1) {
-          matrix.makeTranslation((column - center) * 0.15, -0.246 + layer * 0.108, (row - center) * 0.15);
-          balls.setMatrixAt(index++, matrix);
-        }
-      }
-    }
-    const [width, heightOfPyramid, depth] = BALL_TOWER.size;
-    const foot = this.boxMesh({ size: [width, 0.048, depth], center: [0, -heightOfPyramid / 2 + 0.024, 0] }, this.pusherMaterial);
-    this.pyramidTowerView.add(balls, casing, edge, foot);
-
     const [diameter, height] = ballTowerLayout({ kind: 'jackpot', shape: 'cylinder', payout: 0 }).size;
     const radius = diameter / 2;
-    const caseMesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, height, 24, 1, true), casing.material);
+    const caseMesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, height, 24, 1, true), new THREE.MeshBasicMaterial({color: 0x93dcca, transparent: true, opacity: 0.12, depthWrite: false}));
     const rings = new THREE.InstancedMesh(new THREE.TorusGeometry(radius, 0.023, 5, 24), this.pusherMaterial, 4);
     const ringTransform = new THREE.Object3D();
     ringTransform.rotation.x = Math.PI / 2;
@@ -458,12 +429,12 @@ export class PushTableExperiment {
       ringTransform.updateMatrix();
       rings.setMatrixAt(ring, ringTransform.matrix);
     }
-    const column = new THREE.InstancedMesh(new THREE.SphereGeometry(ball.radius, 10, 8), balls.material, CYLINDER_TOWER_GOLD_COUNT);
-    CYLINDER_TOWER_BALLS.forEach((position, index) => column.setMatrixAt(index, matrix.makeTranslation(...position)));
+    this.column = new THREE.InstancedMesh(new THREE.SphereGeometry(ball.radius, 10, 8),
+      new THREE.MeshStandardMaterial({ color: 0xffc65b, metalness: 0.63, roughness: 0.23 }), MAX_TOWER_LEVELS * 9);
     const footRing = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius * 0.96, 0.07, 24), this.pusherMaterial);
     footRing.position.y = -height / 2 + 0.035;
-    this.cylinderTowerView.add(caseMesh, rings, column, footRing);
-    this.towerView.add(this.pyramidTowerView, this.cylinderTowerView);
+    this.cylinderTowerView.add(caseMesh, rings, footRing);
+    this.towerView.add(this.column, this.cylinderTowerView);
     this.towerView.visible = false;
     this.scene.add(this.towerView);
   }
@@ -518,10 +489,17 @@ export class PushTableExperiment {
     this.towerView.visible = !!tower;
     if (tower) {
       const reward = this.simulation.activeTowerReward!;
-      this.cylinderTowerView.visible = reward.shape === 'cylinder';
-      this.pyramidTowerView.visible = reward.shape === 'pyramid';
-      if (reward.kind === 'jackpot') this.pyramidTowerView.scale.set(...JP_TOWER_SCALE);
-      else this.pyramidTowerView.scale.setScalar(1);
+      const levels = towerLevels(reward);
+      if (levels !== this.shownLevels) {
+        this.shownLevels = levels;
+        const balls = cylinderTowerBalls(levels);
+        this.column.count = balls.length;
+        const matrix = new THREE.Matrix4();
+        balls.forEach((position, index) => this.column.setMatrixAt(index, matrix.makeTranslation(...position)));
+        this.column.instanceMatrix.needsUpdate = true;
+        this.column.computeBoundingSphere();
+        this.cylinderTowerView.scale.y = ballTowerLayout(reward).size[1] / ballTowerLayout({ ...reward, levels: 7 }).size[1];
+      }
       this.towerView.position.copy(tower.translation());
       this.towerView.quaternion.copy(tower.rotation());
     }

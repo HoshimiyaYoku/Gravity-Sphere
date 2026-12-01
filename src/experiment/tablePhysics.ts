@@ -3,7 +3,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { DEFAULT_TUNING, EXPERIMENT_CONFIG } from '../config/experiment';
 import { smoothPingPong } from '../core/motion';
 import { PIECES, type PieceShape } from './pieces';
-import { ballTowerVertices, OUTLETS, PUSHER_BOX, STAGES, TABLE_BOXES, UPPER_FEED, createLowerDeckMeshData, pusherStroke, pusherTopY, upperRailGeometry, type Outlet, type TableBox, type UpperFeed } from './tableLayout';
+import { OUTLETS, PUSHER_BOX, STAGES, TABLE_BOXES, UPPER_FEED, createLowerDeckMeshData, pusherStroke, pusherTopY, upperRailGeometry, type Outlet, type TableBox, type UpperFeed } from './tableLayout';
 
 const { table } = EXPERIMENT_CONFIG;
 const regularPieces = 0x0001;
@@ -36,17 +36,15 @@ export function createUpperFeedRails(world: RAPIER.World, channel: UpperFeed): v
   }
 }
 
-export function createBallTower(world: RAPIER.World, layout: TableBox, cylinder: boolean): RAPIER.RigidBody {
+export function createBallTower(world: RAPIER.World, layout: TableBox): RAPIER.RigidBody {
   const [x, y, z] = layout.center;
   const body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(x, y - layout.size[1], z));
   body.setEnabledRotations(false, true, false, true);
   body.enableCcd(true);
   const [width, height] = layout.size;
-  const collider = cylinder
-    ? RAPIER.ColliderDesc.cylinder(height / 2, width / 2)
-      .setMassProperties(0.28, { x: 0, y: -0.58, z: 0 }, { x: 0.14, y: 0.057, z: 0.14 }, { x: 0, y: 0, z: 0, w: 1 })
-    : RAPIER.ColliderDesc.convexHull(ballTowerVertices(layout.size))!.setMass(0.09);
-  body.setAngularDamping(cylinder ? 1.25 : 0);
+  const collider = RAPIER.ColliderDesc.cylinder(height / 2, width / 2)
+      .setMassProperties(0.28, { x: 0, y: -Math.min(0.58, height * 0.28), z: 0 }, { x: 0.14, y: 0.057, z: 0.14 }, { x: 0, y: 0, z: 0, w: 1 });
+  body.setAngularDamping(1.25);
   world.createCollider(collider.setFriction(0.27).setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min).setRestitution(0)
     .setCollisionGroups(collisionGroups(regularPieces)), body);
   return body;

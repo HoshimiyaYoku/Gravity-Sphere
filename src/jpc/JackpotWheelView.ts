@@ -1,7 +1,8 @@
+import { MAX_TOWER_LEVELS } from '../config/ballTower';
 import * as THREE from 'three';
 
-import { WHEEL_POCKETS, type JpId } from '../draw/JpTypeDraw';
-import { JACKPOT_WHEEL, pocketPitch, wheelPlateMesh, wheelWallsMesh, type JackpotWheelPhysics } from './JackpotWheelPhysics';
+import { BLUE_LAYERS, type JpId } from '../draw/JpTypeDraw';
+import { JACKPOT_WHEEL, STAR_TILT, pocketPitch, wheelPlateMesh, wheelWallsMesh, type JackpotWheelPhysics } from './JackpotWheelPhysics';
 
 function geometry(data: ReturnType<typeof wheelPlateMesh>): THREE.BufferGeometry {
   const shape = new THREE.BufferGeometry();
@@ -14,14 +15,15 @@ function geometry(data: ReturnType<typeof wheelPlateMesh>): THREE.BufferGeometry
 export class JackpotWheelView {
   readonly group = new THREE.Group();
   private readonly rotor = new THREE.Group();
-  private readonly shutter = new THREE.Group();
   private readonly ball: THREE.Mesh;
   private readonly labels: THREE.CanvasTexture;
   private readonly highlight: THREE.Mesh;
+  private towerPreview?: THREE.InstancedMesh;
   private revealSeconds = 0;
 
   constructor(variant: JpId) {
-    const { innerRadius, outerRadius, ballRadius, wallTop, shutterY, floorY } = JACKPOT_WHEEL;
+    const { innerRadius, outerRadius, ballRadius, wallTop, floorY } = JACKPOT_WHEEL;
+    if (variant === 'star') this.group.rotation.x = STAR_TILT;
     const accent = variant === 'ember' ? 0xbb744f : 0x4a9aa6;
     const frame = new THREE.MeshStandardMaterial({ color: accent, metalness: 0.32, roughness: 0.39, side: THREE.DoubleSide });
     const rim = new THREE.MeshStandardMaterial({ color: 0xad8852, roughness: 0.34, metalness: 0.59, side: THREE.DoubleSide });
@@ -33,17 +35,23 @@ export class JackpotWheelView {
     const hub = new THREE.Mesh(new THREE.CylinderGeometry(innerRadius - 0.032, innerRadius - 0.032, 0.22, 36),
       new THREE.MeshStandardMaterial({ color: 0x173a37, metalness: 0.32, roughness: 0.35 }));
     hub.position.y = -0.16;
+    if (variant === 'star') {
+      const preview = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.48, 0.48, 0.082, 20), rim, MAX_TOWER_LEVELS);
+      const matrix = new THREE.Matrix4();
+      for (let i = 0; i < MAX_TOWER_LEVELS; i++) preview.setMatrixAt(i, matrix.makeTranslation(0, 0.08 + i * 0.105, 0));
+      preview.count = 0;
+      this.group.add(preview);
+      this.towerPreview = preview;
+    }
     const track = geometry(wheelPlateMesh());
     this.rotor.add(new THREE.Mesh(track, frame));
-    this.shutter.add(new THREE.Mesh(track, new THREE.MeshStandardMaterial({ color: 0x86512f, metalness: 0.25, roughness: 0.47, side: THREE.DoubleSide })));
-    this.shutter.position.y = shutterY;
     const guides = new THREE.Mesh(geometry(wheelWallsMesh()), new THREE.MeshStandardMaterial({
       color: 0x619a87, transparent: true, opacity: 0.20, depthWrite: false, side: THREE.DoubleSide,
     }));
     const rimTop = new THREE.Mesh(new THREE.TorusGeometry(outerRadius + 0.02, 0.046, 7, 64), rim);
     rimTop.rotation.x = Math.PI / 2;
     rimTop.position.y = wallTop * 0.8;
-    this.group.add(base, hub, guides, rimTop, this.rotor, this.shutter);
+    this.group.add(base, hub, guides, rimTop, this.rotor);
 
     const dial = document.createElement('canvas');
     dial.width = dial.height = 512;
@@ -75,16 +83,17 @@ export class JackpotWheelView {
       ink.rotate(Math.PI / 32);
     }
     ink.restore();
-    for (const [index, prize] of WHEEL_POCKETS.entries()) {
+    for (const [index, layers] of BLUE_LAYERS.entries()) {
       ink.save();
       ink.rotate(pocketPitch * index);
-      ink.fillStyle = prize === 'JP' ? '#f6c64e' : prize === 300 ? '#296879' : prize === 200 ? '#36665c' : '#77513d';
+      const prize = variant === 'ember' ? String(index + 1) : layers ? '+' + layers : '收';
+      ink.fillStyle = variant === 'ember' ? '#92472e' : layers ? '#296879' : '#77513d';
       ink.beginPath();
       ink.arc(223, 0, 24, 0, 2 * Math.PI);
       ink.fill();
       ink.stroke();
       ink.rotate(Math.PI / 2);
-      ink.fillStyle = prize === 'JP' ? '#281b0b' : '#fff3d8';
+      ink.fillStyle = '#fff3d8';
       ink.fillText(String(prize), 0, -223);
       ink.restore();
     }
@@ -109,13 +118,16 @@ export class JackpotWheelView {
     this.group.add(this.ball);
   }
 
+  setLayers(layers: number): void {
+    if (this.towerPreview) this.towerPreview.count = layers;
+  }
+
   update(physics?: JackpotWheelPhysics): void {
     this.ball.visible = physics !== undefined;
     this.highlight.visible = false;
     this.revealSeconds = 0;
-    if (!physics) return;
+    if (!physics) { this.setLayers(0); return; }
     this.rotor.rotation.y = -physics.angle;
-    this.shutter.rotation.y = -physics.shutterAngle;
     const { x, y, z } = physics.ballPosition;
     this.ball.position.set(x, y, z);
   }

@@ -1,6 +1,5 @@
 import { BallAccount, BALL_TOP_UP } from './core/BallAccount';
-import { JP_TYPES } from './draw/JpTypeDraw';
-import { BALL_TOWER_GOLD_COUNT, CYLINDER_TOWER_GOLD_COUNT } from './config/ballTower';
+import { towerLevels } from './config/ballTower';
 import RAPIER from '@dimforge/rapier3d-compat';
 
 import './style.css';
@@ -182,13 +181,13 @@ async function boot(): Promise<void> {
     add('JPC 晋级', pendingJpc);
     if (jpc.pendingType) pending.push('JP 类型抽选');
     add('资格球待发', earnedQualifications);
-    add('闸门', gateStock);
+    add('遗迹复燃', gateStock);
     add('转盘球待推出', wheelBallsOutstanding);
     add('小游戏轮盘待抽', pendingWheels);
     add('JP 塔待升', snapshot.jackpotTowersQueued);
     add('普通塔待升', snapshot.towerQueued - snapshot.jackpotTowersQueued);
     const reward = snapshot.activeTowerReward;
-    const detail = reward ? `${reward.shape === 'cylinder' ? '星轨圆柱塔' : reward.kind === 'jackpot' ? '余烬金字塔' : '普通金字塔'} · ${reward.shape === 'cylinder' ? CYLINDER_TOWER_GOLD_COUNT : BALL_TOWER_GOLD_COUNT} 金球` : '';
+    const detail = reward ? `圆柱塔 · ${towerLevels(reward)} 层 · ${9 * towerLevels(reward)} 金球` : '';
     const towerHint = snapshot.towerPhase === 'on-table' ? (reward?.shape === 'cylinder' ? ' · 挤倒或推出领奖' : ' · 推出正面领奖') : '';
     const towerText = reward ? `${detail} · ${reward.payout} 球${towerHint}` : '';
     if (towerStatus.textContent !== towerText) towerStatus.textContent = towerText;
@@ -236,7 +235,7 @@ async function boot(): Promise<void> {
           jpc.open('admission');
         } else if (earnedQualifications > 0 && experiment.requestQualification()) {
           earnedQualifications -= 1;
-          qualificationReport = '闸门挑战达标，已赢得金色资格球。';
+          qualificationReport = '核心复燃成功，已赢得金色资格球。';
         } else if (gateStock) {
           gateStock -= 1;
           jpc.open('gate');
@@ -252,7 +251,7 @@ async function boot(): Promise<void> {
     onGateResult: (passed) => {
       if (passed) earnedQualifications += 1;
       else experiment.awardBalls(6);
-      appendLog(passed ? '开闸成功 · 获得实体金色资格球' : '闸门未开 · 获得 6 球');
+      appendLog(passed ? '遗迹复燃 · 获得实体金色资格球' : '火种熄灭 · 获得 6 球');
       miniCooldown = MINI_DRAW_INTERVAL;
     },
     onTypeLocked: (label) => appendLog(`JPC 实体球穿孔 · 类型锁定 ${label}`),
@@ -329,9 +328,10 @@ async function boot(): Promise<void> {
   const debug = element<HTMLInputElement>('debug-lines');
   debug.addEventListener('change', () => experiment.setDebugVisible(debug.checked));
   element('ball-tower').addEventListener('click', () => experiment.requestTower());
-  for (const jp of JP_TYPES) {
-    element(`tower-${jp.id}`).addEventListener('click', () => experiment.requestTower({ kind: 'jackpot', shape: jp.towerShape, payout: jp.towerPayout }));
+  for (const id of ['ember', 'star'] as const) {
+    element('test-' + id).addEventListener('click', () => { if (!stressMode) jpc.previewChallenge(id); });
   }
+  element('tower-star').addEventListener('click', () => experiment.requestTower({ kind: 'jackpot', shape: 'cylinder', levels: 12, payout: 1500 }));
   drive.addEventListener('click', () => experiment.toggleDrive());
   pause.addEventListener('click', () => experiment.togglePause());
   topUp.addEventListener('click', () => {
@@ -357,7 +357,7 @@ async function boot(): Promise<void> {
     clearPending();
     showCharge(0);
     jpc.reset();
-    experiment.cabinet.setDisplay('收集闸门球', '将蓝球推向正面');
+    experiment.cabinet.setDisplay('寻找火种球', '将蓝球推向正面');
     setLogNote('已用相同种子重建实验。');
     experiment.reset();
   });
@@ -389,7 +389,7 @@ async function boot(): Promise<void> {
   });
 
   setLogNote('等待物件进入出口。');
-  experiment.cabinet.setDisplay('收集闸门球', '将蓝球推向正面');
+  experiment.cabinet.setDisplay('寻找火种球', '将蓝球推向正面');
   experiment.start();
   loading.classList.add('loading--hidden');
 }

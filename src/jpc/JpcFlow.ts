@@ -1,7 +1,7 @@
-import { type BallTowerReward } from '../config/ballTower';
+import { MAX_TOWER_LEVELS, type BallTowerReward } from '../config/ballTower';
 import { FixedStepRunner } from '../core/FixedStepRunner';
 import { passesAtWheelAngle, type ChanceMode } from '../draw/GateChallenge';
-import { WHEEL_POCKETS, jpTypeAtWheelAngle, type JpType, type JpId } from '../draw/JpTypeDraw';
+import { BLUE_LAYERS, JP_TYPES, RED_TARGETS, redAdvances, jpTypeAtWheelAngle, type JpType, type JpId } from '../draw/JpTypeDraw';
 import { MINI_DRAW_OPTIONS, miniDrawIndexAtWheelAngle, type MiniDrawOption } from '../draw/miniGameDraw';
 import { DRAW_LAYOUT, DRAW_RAIL, SingleHolePhysics } from '../draw/SingleHolePhysics';
 import type { SingleHoleView } from '../draw/SingleHoleView';
@@ -44,6 +44,11 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
   let physics: SingleHolePhysics | undefined;
   let board: JackpotWheelPhysics | undefined;
   let activeJp: JpType | undefined;
+  let gateDraws = 0;
+  let lights = 0;
+  let round = 1;
+  let layers = 3;
+  let nextBallIn = 0;
   let lastChallengeSecond = -1;
   let simulatedSeconds = 0;
   let entering = false;
@@ -58,7 +63,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
   }
 
   function drawTitle(): string {
-    return { mini: '小游戏轮盘', gate: '闸门抽选', admission: 'JPC 晋级抽选', jp: 'JP 类型抽选' }[mode];
+    return { mini: '小游戏轮盘', gate: `遗迹复燃 · ${lights}/2 · 第${gateDraws + 1}球`, admission: 'JPC 晋级抽选', jp: 'JP 类型抽选' }[mode];
   }
 
   function disposePhysics(): void {
@@ -74,6 +79,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     board = undefined;
     if (activeJp) boards[activeJp.id].update();
     activeJp = undefined;
+    nextBallIn = 0;
     boardRunner.reset();
     phase = 'idle';
     nextDraw = undefined;
@@ -126,13 +132,26 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
       holdResult();
       callbacks.onMiniResult(mini);
     } else if (passed !== undefined) {
-      const label = mode === 'gate' ? (passed ? '开闸 · 金色资格球' : '获得 6 球')
-        : (passed ? '晋级 · 即将抽 JP 类型' : '获得 12 球');
+      if (mode === 'gate') {
+        gateDraws++;
+        if (passed) lights++;
+        const won = lights >= 2;
+        const complete = won || lights + (3 - gateDraws) < 2;
+        const label = complete ? (won ? '核心启动 · 金色资格球' : '回收 6 球') : '下一颗火种准备中';
+        cabinet.setDisplay(`遗迹复燃 · ${lights}/2 已点亮`, label);
+        cabinet.setPresentation('idle');
+        status.textContent = `第 ${gateDraws} 球 · ${passed ? '点火' : '冷却'} · ${label}`;
+        if (complete) callbacks.onGateResult(won);
+        else nextDraw = 'gate';
+        holdResult();
+        updateControls();
+        return;
+      }
+      const label = passed ? '晋级 · 即将抽 JP 类型' : '获得 12 球';
       cabinet.setDisplay(drawTitle(), label);
       cabinet.setPresentation('idle');
       status.textContent = drawTitle() + ' · ' + label;
-      if (mode === 'gate') callbacks.onGateResult(passed);
-      else if (passed) {
+      if (passed) {
         nextDraw = 'jp';
         callbacks.onReport('晋级通过，等待类型抽选。', false);
       } else {
@@ -142,6 +161,8 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
       holdResult();
     } else if (jp) {
       callbacks.onTypeLocked(jp.label);
+      round = 1;
+      layers = 3;
       beginChallenge(jp);
     }
     updateControls();
@@ -226,6 +247,10 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     }
   }
 
+  function challengeGoal(jp: JpType): string {
+    return jp.id === 'ember' ? `第${round}/3段 · ${RED_TARGETS[round - 1]}` : `${layers}层 · 入加层孔续投`;
+  }
+
   function beginChallenge(jp: JpType): void {
     phase = 'challenge';
     activeJp = jp;
@@ -235,11 +260,13 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     board = undefined;
     boardRunner.reset();
     try {
-      board = new JackpotWheelPhysics(crypto.getRandomValues(new Uint32Array(1))[0]!);
+      board = new JackpotWheelPhysics(crypto.getRandomValues(new Uint32Array(1))[0]!, jp.id);
       boards[jp.id].update(board);
       cabinet.setPresentation('drawing', !reducedMotion.matches);
-      cabinet.setDisplay(jp.label, '实体轮盘抽选');
-      status.textContent = `${jp.machine}已发球，等待实体球入孔。`;
+      cabinet.setDisplay(jp.label, challengeGoal(jp));
+      boards[jp.id].setLayers(layers);
+      cabinet.setChallengeProgress(jp.id, jp.id === 'star' ? layers : round - 1);
+      status.textContent = `${jp.machine} · ${challengeGoal(jp)}。`;
     } catch (error) {
       board?.dispose();
       board = undefined;
@@ -251,7 +278,13 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
   }
 
   function tickChallenge(seconds: number): void {
-    if (!board || !activeJp) return;
+    if (!activeJp) return;
+    if (nextBallIn > 0) {
+      nextBallIn = Math.max(0, nextBallIn - Math.min(seconds, 0.1));
+      if (nextBallIn === 0) beginChallenge(activeJp);
+      return;
+    }
+    if (!board) return;
     const physics = board;
     const jp = activeJp;
     let slot: number | undefined;
@@ -267,8 +300,8 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     if (elapsed === lastChallengeSecond) return;
     lastChallengeSecond = elapsed;
     const detail = physics.braking ? '机械制动' : '轮盘运行';
-    cabinet.setDisplay(jp.label, `${detail}　${elapsed}s`);
-    if (physics.braking && elapsed <= Math.ceil(physics.brakeStart)) status.textContent = '机械开始制动 · 等待实体球入孔。';
+    cabinet.setDisplay(jp.label, challengeGoal(jp));
+    if (physics.braking && elapsed <= Math.ceil(physics.brakeStart)) status.textContent = challengeGoal(jp) + " · " + detail;
     if (physics.seconds >= physics.brakeEnd + 18) {
       retry.hidden = false;
       status.textContent = '球尚未入孔。可以继续等待，或复位这一轮。';
@@ -276,22 +309,44 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
   }
 
   function settleChallenge(jp: JpType, slot: number): void {
-    holdResult();
-    retry.hidden = true;
     board?.dispose();
     board = undefined;
-    const prize = WHEEL_POCKETS[slot]!;
-    const tower = { kind: 'jackpot', shape: jp.towerShape, payout: jp.towerPayout } as const;
-    const payout = prize === 'JP' ? tower.payout : prize;
-    const message = prize === 'JP' ? `命中 ${jp.label}，获得价值 ${payout} 球的${tower.shape === 'cylinder' ? '圆柱塔' : '金字塔'}。`
-      : `落入 ${prize} 球奖孔，开始投放 ${payout} 颗实体奖球。`;
+    retry.hidden = true;
+    let message: string;
+    if (jp.id === 'ember') {
+      const pass = redAdvances(round, slot);
+      cabinet.setChallengeProgress(jp.id, pass ? round : round - 1);
+      if (pass && round < 3) {
+        round++;
+        message = `${slot + 1} 号通过 · ${challengeGoal(jp)}`;
+        nextBallIn = 2;
+      } else {
+        const payout = pass ? 1200 : round * 100;
+        message = `${slot + 1} 号 · ${pass ? '余烬 JP' : '阶段奖'} · 上轨发放 ${payout} 球`;
+        callbacks.onPrize(payout);
+      }
+    } else {
+      const gain = BLUE_LAYERS[slot]!;
+      layers = Math.min(MAX_TOWER_LEVELS, layers + gain);
+      boards.star.setLayers(layers);
+      cabinet.setChallengeProgress(jp.id, layers);
+      if (gain && layers < MAX_TOWER_LEVELS) {
+        nextBallIn = 2;
+        message = `增加 ${gain} 层 · 当前 ${layers} 层 · 继续投球`;
+      } else {
+        const payout = layers * 125;
+        message = `${layers} 层圆柱塔 · 价值 ${payout} 球 · 准备升塔`;
+        callbacks.onJackpotTower({ kind: 'jackpot', shape: 'cylinder', levels: layers, payout });
+      }
+    }
     status.textContent = message;
-    cabinet.setPresentation('prize', !reducedMotion.matches);
-    cabinet.setDisplay(jp.label, prize === 'JP' ? `JP 球塔 · ${payout} 球` : `获得 ${payout} 球`);
+    cabinet.setDisplay(jp.label, message);
+    if (!nextBallIn) {
+      holdResult();
+      cabinet.setPresentation('prize', !reducedMotion.matches);
+      callbacks.onReport(message, true);
+    }
     updateControls();
-    if (prize === 'JP') callbacks.onJackpotTower(tower);
-    else callbacks.onPrize(payout);
-    callbacks.onReport(message, true);
   }
 
   retry.addEventListener('click', () => {
@@ -302,12 +357,22 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
   close.addEventListener('click', reset);
 
   return {
+    previewChallenge(id: JpId): void {
+      if (phase !== 'idle') return;
+      reset();
+      mode = 'jp';
+      round = 1;
+      layers = 3;
+      beginChallenge(JP_TYPES.find(jp => jp.id === id)!);
+    },
     get idle() { return phase === 'idle'; },
     get pendingType() { return nextDraw === 'jp'; },
     open(next: Mode): void {
       if (phase !== 'idle') return;
       if (activeJp) boards[activeJp.id].update();
       activeJp = undefined;
+      gateDraws = 0;
+      lights = 0;
       mode = next;
       start();
     },

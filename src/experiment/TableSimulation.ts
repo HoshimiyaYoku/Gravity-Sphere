@@ -1,4 +1,4 @@
-import { CYLINDER_TOWER_GOLD_COUNT, REGULAR_BALL_TOWER, type BallTowerReward } from '../config/ballTower';
+import { towerLevels, REGULAR_BALL_TOWER, type BallTowerReward } from '../config/ballTower';
 import RAPIER from '@dimforge/rapier3d-compat';
 
 import { DEFAULT_TUNING, EXPERIMENT_CONFIG } from '../config/experiment';
@@ -6,7 +6,7 @@ import { SeededRandom } from '../core/SeededRandom';
 import { SettlementLedger } from '../core/SettlementLedger';
 import type { MiniGameBall } from '../draw/miniGameDraw';
 import { PIECES, PIECE_SHAPES, type PieceShape, type ShapeSelection } from './pieces';
-import { ballTowerLayout, CATCH_FLOOR_Y, CATCH_SETTLE_Y, CYLINDER_TOWER_BALLS, lowerDeckHeight, PUSHER_BOX, pusherStroke, STAGES, UPPER_FEED, UPPER_RAILS, upperRailGeometry, type FeedSide, type Outlet, type UpperFeed } from './tableLayout';
+import { ballTowerLayout, CATCH_FLOOR_Y, CATCH_SETTLE_Y, cylinderTowerBalls, lowerDeckHeight, PUSHER_BOX, pusherStroke, STAGES, UPPER_FEED, UPPER_RAILS, upperRailGeometry, type FeedSide, type Outlet, type UpperFeed } from './tableLayout';
 import { applyRollingDrag, createBallTower, createPieceBody, createTableBodies, createUpperFeedRails, positionPusher } from './tablePhysics';
 
 const { ball, physics, table, seed } = EXPERIMENT_CONFIG;
@@ -77,7 +77,6 @@ export class TableSimulation {
   activeTowerReward: BallTowerReward | undefined;
   private readonly towerOrders: BallTowerReward[] = [];
   private liftSeconds = 0;
-  private towerPastLip = false;
   private cylinderFrontReached = false;
   private lowerDriveSeconds = 0;
 
@@ -120,7 +119,7 @@ export class TableSimulation {
   private stepLowerPusher(dt: number): void {
     const pusher = this.pushers[2]!;
     const next = this.towerOrders[0];
-    const hasRoom = next?.shape !== 'cylinder' || this.pieces.size + CYLINDER_TOWER_GOLD_COUNT <= ball.hardLimit;
+    const hasRoom = !next || this.pieces.size + 9 * towerLevels(next) <= ball.hardLimit;
     if (next && hasRoom && this.towerPhase === 'idle') {
       this.activeTowerReward = this.towerOrders.shift()!;
       this.towerPhase = 'retracting';
@@ -131,9 +130,8 @@ export class TableSimulation {
       const z = Math.max(parkedZ, pos.z - 1.2 * dt);
       pusher.setNextKinematicTranslation({ ...pos, z });
       if (Math.abs(pos.z - parkedZ) < 0.0001) {
-        this.tower = createBallTower(this.world, ballTowerLayout(this.activeTowerReward!), this.activeTowerReward!.shape === 'cylinder');
+        this.tower = createBallTower(this.world, ballTowerLayout(this.activeTowerReward!));
         this.liftSeconds = 0;
-        this.towerPastLip = false;
         this.cylinderFrontReached = false;
         this.towerPhase = 'lifting';
       }
@@ -223,10 +221,6 @@ export class TableSimulation {
       for (let index = 0; index < 2; index += 1) positionPusher(this.pushers[index]!, index, this.driveSeconds);
     }
     this.stepLowerPusher(dt);
-    if (this.activeTowerReward?.shape === 'pyramid' && this.tower && !this.towerPastLip && this.tower.isDynamic() && this.tower.translation().z > table.lower.frontZ) {
-      this.towerPastLip = true;
-      this.tower.setEnabledRotations(true, true, false, true);
-    }
     this.world.step(this.queue);
     this.collectExits();
     this.scatterCylinderIfTipped();
@@ -303,7 +297,7 @@ export class TableSimulation {
   }
 
   private feed(route: FeedRoute): boolean {
-    const reserve = this.activeTowerReward?.shape === 'cylinder' ? CYLINDER_TOWER_GOLD_COUNT : 0;
+    const reserve = this.activeTowerReward ? 9 * towerLevels(this.activeTowerReward) : 0;
     const limit = Math.min(this.tuning.activeLimit, ball.hardLimit - reserve);
     if (this.seconds < this.feedReadyAt[route] || this.pieces.size >= limit) return false;
     const orderIndex = this.feedOrders.findIndex((order) => order.route === route);
@@ -387,12 +381,13 @@ export class TableSimulation {
     if (!tilted && !(this.cylinderFrontReached && position.y <= table.lower.topY + 0.24)) return;
     const velocity = tower.linvel();
     const angular = tower.angvel();
+    const packing = cylinderTowerBalls(towerLevels(this.activeTowerReward));
     this.settleTower(this.cylinderFrontReached ? 'front' : 'tipped');
 
     // Space the larger release balls apart before rotating the packing with the cage.
     const rewardRadius = PIECES.reward.clearance;
     const spread = rewardRadius / ball.radius;
-    const offsets = CYLINDER_TOWER_BALLS.map(([packedX, packedY, packedZ]) => {
+    const offsets = packing.map(([packedX, packedY, packedZ]) => {
       const bx = packedX * spread;
       const by = packedY * spread;
       const bz = packedZ * spread;

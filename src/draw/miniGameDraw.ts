@@ -1,6 +1,6 @@
 export const MINI_GAME_BALLS = {
   wheel: { label: '转盘球', color: 0xbb69ff },
-  gate: { label: '闸门球', color: 0x5eafff },
+  gate: { label: '火种球', color: 0x5eafff },
   balance: { label: '配重球', color: 0xff8f50 },
 } as const;
 
@@ -32,6 +32,11 @@ export const MINI_DRAW_OPTIONS = [
   { kind: 'balls', amount: 30, color: 0xdebf58, label: '30 球' },
   { kind: 'tower', color: 0xcc965d, label: '球塔' },
   { kind: 'balls', amount: 3, color: 0xb69dec, label: '3 球' },
+  { kind: 'balls', amount: 12, color: 0x588e85, label: '12 球' },
+  { kind: 'mini', ball: 'gate', ...MINI_GAME_BALLS.gate },
+  { kind: 'balls', amount: 15, color: 0xa68c60, label: '15 球' },
+  { kind: 'balls', amount: 6, color: 0x6698a0, label: '6 球' },
+  { kind: 'balls', amount: 25, color: 0xb89670, label: '25 球' },
 ] as const satisfies readonly MiniDrawOutcome[];
 
 export const MINI_SECTOR_ANGLE = 2 * Math.PI / MINI_DRAW_OPTIONS.length;

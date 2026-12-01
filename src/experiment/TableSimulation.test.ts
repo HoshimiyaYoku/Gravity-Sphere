@@ -5,7 +5,7 @@ import { DEFAULT_TUNING, EXPERIMENT_CONFIG } from '../config/experiment';
 import { passesAtWheelAngle } from '../draw/GateChallenge';
 import { PIECES, PIECE_SHAPES, QUALIFICATION_RADIUS } from './pieces';
 import { TableSimulation, type ExperimentEvent } from './TableSimulation';
-import { BALL_TOWER, CATCH_SETTLE_Y, pusherStroke, upperRailGeometry } from './tableLayout';
+import { ballTowerLayout, CATCH_SETTLE_Y, pusherStroke, upperRailGeometry } from './tableLayout';
 import { applyRollingDrag, createPieceBody } from './tablePhysics';
 
 const { ball, physics } = EXPERIMENT_CONFIG;
@@ -258,7 +258,7 @@ describe('push table physics', () => {
       stepFor(sim, 4);
       expect(sim.towerPhase).toBe('on-table');
       expect(sim.tower!.isDynamic()).toBe(true);
-      expect(sim.tower!.translation().y).toBeCloseTo(BALL_TOWER.center[1], 1);
+      expect(sim.tower!.translation().y).toBeCloseTo(ballTowerLayout({kind: 'regular', shape: 'cylinder', payout: 150, levels: 3}).center[1], 1);
       expect(sim.pushers[2]!.translation().z).toBeGreaterThanOrEqual(stroke.restZ - 0.001);
       sim.setTuning('activeLimit', 0);
       sim.tower!.setTranslation({ x: 0, y: 0.6, z: EXPERIMENT_CONFIG.table.lower.frontZ + 0.65 }, true);
@@ -271,13 +271,13 @@ describe('push table physics', () => {
     }
   });
 
-  it('lets the player push a tall JP pyramid off the front and credits its full payout once', () => {
+  it('lets the player push a tall JP cylinder off the front and credits its full payout once', () => {
     const exits: ExperimentEvent[] = [];
     const sim = new TableSimulation(DEFAULT_TUNING, 'sphere', true, event => {
       if (event.type === 'tower-settled') exits.push(event);
     });
     try {
-      const reward = { kind: 'jackpot', shape: 'pyramid', payout: 1200 } as const;
+      const reward = { kind: 'jackpot', shape: 'cylinder', levels: 12, payout: 1500 } as const;
       sim.requestTower(reward);
       sim.running = true;
       for (let frame = 0; frame < 110 / dt && !exits.length; frame += 1) {
@@ -286,12 +286,12 @@ describe('push table physics', () => {
         sim.step(dt);
       }
       expect(exits).toEqual([expect.objectContaining({ type: 'tower-settled', reward })]);
-      expect(sim.towerCredits).toBe(1200);
+      expect(sim.towerCredits).toBe(1500);
       expect(sim.rewardQueued).toBe(0);
       expect(sim.tower).toBeUndefined();
       stepFor(sim, 1);
       expect(exits).toHaveLength(1);
-      expect(sim.towerCredits).toBe(1200);
+      expect(sim.towerCredits).toBe(1500);
       expect(sim.peakActive).toBeLessThanOrEqual(DEFAULT_TUNING.activeLimit);
     } finally {
       sim.dispose();

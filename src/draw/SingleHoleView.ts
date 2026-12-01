@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 import { CHANCE_DIALS, type ChanceMode } from './GateChallenge';
-import { JP_TYPES } from './JpTypeDraw';
+import { JP_TYPES, type JpId } from './JpTypeDraw';
 import { MINI_DRAW_CHARGE, MINI_DRAW_OPTIONS } from './miniGameDraw';
 import { createBowlMeshData, createDrawGuideMeshData, DRAW_FEED_RAIL, DRAW_LAYOUT, DRAW_RAIL, drawFeedRailPose, drawRailPose, type SingleHolePhysics } from './SingleHolePhysics';
 
@@ -34,7 +34,7 @@ function dialTexture(options: ReadonlyArray<{ label: string; color: number }>): 
     ctx.translate(115, 0);
     ctx.rotate(Math.PI / 2);
     ctx.fillStyle = '#102723';
-    ctx.fillText(label, 0, 0, 106);
+    ctx.fillText(label, 0, 0, Math.min(106, 2 * 112 * Math.sin(step / 2) - 4));
     ctx.restore();
   }
   ctx.beginPath();
@@ -127,6 +127,7 @@ export class SingleHoleView {
   private towerStatus = '';
   private towerCredit = '';
   private towerCreditSeconds = 0;
+  private challengeProgress?: { id: JpId; count: number };
   private title = '小游戏轮盘';
   private status = '等待正面出球';
 
@@ -255,16 +256,24 @@ export class SingleHoleView {
   }
 
   setDial(mode: 'idle' | 'mini' | 'jp' | ChanceMode): void {
+    this.challengeProgress = undefined;
+    this.wheel.visible = this.pointer.visible = this.presentation !== 'prize';
     this.wheel.material.map = { mini: this.miniDial, idle: this.miniDial, jp: this.jpDial, admission: this.admissionDial, gate: this.gateDial }[mode];
     this.sectors.visible = mode !== 'idle';
     this.sectors.children.forEach(group => { group.visible = group.name === mode; });
+  }
+
+  setChallengeProgress(id: JpId, count: number): void {
+    this.challengeProgress = { id, count };
+    this.wheel.visible = this.pointer.visible = this.sectors.visible = false;
+    this.paintDisplay();
   }
 
   setPresentation(mode: typeof this.presentation, animated = false): void {
     this.presentation = mode;
     this.animated = animated;
     this.animationTime = 0;
-    this.wheel.visible = this.pointer.visible = mode !== 'prize';
+    this.wheel.visible = this.pointer.visible = !this.challengeProgress && mode !== 'prize';
     this.light.color.setHex(mode === 'prize' ? 0xffcc57 : 0x73dfcb);
     this.updateLights(mode === 'idle' ? 0.32 : animated ? 0.52 : 1);
   }
@@ -385,7 +394,27 @@ export class SingleHoleView {
     const split = entries.length > 4 ? Math.ceil(entries.length / 2) : entries.length;
     ctx.fillText(entries.slice(0, split).join(' · ') || '暂无', 126, entries.length > split ? 42 : 56, 610);
     if (entries.length > split) ctx.fillText(entries.slice(split).join(' · '), 126, 69, 610);
-    if (this.presentation === 'prize') this.drawPrizeMark(ctx);
+    if (this.challengeProgress) {
+      const { id, count } = this.challengeProgress;
+      ctx.save();
+      ctx.translate(600, 238);
+      if (id === 'ember') {
+        for (let i = 0; i < 3; i++) {
+          ctx.beginPath();
+          ctx.arc((i - 1) * 55, -14, 22, 0, 2 * Math.PI);
+          ctx.fillStyle = i < count ? '#ffb052' : '#413934';
+          ctx.fill();
+          ctx.strokeStyle = '#c78a58';
+          ctx.stroke();
+        }
+      } else {
+        for (let i = 0; i < count; i++) {
+          ctx.fillStyle = i % 2 ? '#70b7c1' : '#b8e4db';
+          ctx.fillRect(-60, 60 - i * 12, 120, 9);
+        }
+      }
+      ctx.restore();
+    } else if (this.presentation === 'prize') this.drawPrizeMark(ctx);
     this.displayTexture.needsUpdate = true;
   }
 

@@ -23,12 +23,12 @@ function speedFixture(seed: number, target: number): number {
   return Math.floor(phase / turn * 0x100000000);
 }
 
-function runDraw(mode: 'gate' | 'admission', seed: number, target: number, reducedMotion = true) {
+function runDraw(mode: 'gate' | 'admission' | 'star' | 'ember', seed: number, target: number, reducedMotion = true, boardSeeds: number[] = []) {
   const phase = speedFixture(seed, target);
   vi.stubGlobal('window', globalThis);
   vi.stubGlobal('matchMedia', () => ({ matches: reducedMotion }));
   vi.stubGlobal('crypto', { getRandomValues: (buffer: Uint32Array) => {
-    buffer[0] = seed;
+    buffer[0] = buffer.length === 1 ? boardSeeds.shift() ?? seed : seed;
     if (buffer.length > 1) buffer[1] = phase;
     return buffer;
   } });
@@ -41,6 +41,7 @@ function runDraw(mode: 'gate' | 'admission', seed: number, target: number, reduc
   const wheelAngles: number[] = [];
   let crossingAngle: number | undefined;
   const display = {
+    setChallengeProgress() {},
     setDial(name: string) { dials.push(name); }, setDisplay() {},
     setWheelAngle(angle: number) { wheelAngles.push(angle); },
     setPresentation() {},
@@ -49,10 +50,11 @@ function runDraw(mode: 'gate' | 'admission', seed: number, target: number, reduc
       if (point) crossingAngle = Math.atan2(point.z, point.x);
     },
   } as unknown as SingleHoleView;
-  const board = { update() {}, settle() {} } as unknown as JackpotWheelView;
+  const board = { update() {}, settle() {}, setLayers() {} } as unknown as JackpotWheelView;
   const callbacks = { onGateResult: vi.fn(), onPrize: vi.fn(), onJackpotTower: vi.fn(), onReport: vi.fn(), onTypeLocked: vi.fn(), onMiniResult: vi.fn() };
   const flow = createJpcFlow(panel, display, { ember: board, star: board }, callbacks);
-  flow.open(mode);
+  if (mode === 'star' || mode === 'ember') flow.previewChallenge(mode);
+  else flow.open(mode);
   for (let frame = 0; frame < 60 * 200 && !flow.idle; frame += 1) flow.tick(1 / 60);
   expect(flow.idle).toBe(true);
   return { dials, callbacks, wheelAngles, crossingAngle };
@@ -72,14 +74,15 @@ it('only starts the type draw and final board after a physical promotion', () =>
   const win = runDraw('admission', 1, 0);
   expect(win.dials).toEqual(['admission', 'jp']);
   expect(win.callbacks.onTypeLocked).toHaveBeenCalledTimes(1);
-  expect(win.callbacks.onPrize).not.toHaveBeenCalled();
-  expect(win.callbacks.onJackpotTower.mock.calls).toEqual([[{ kind: 'jackpot', shape: 'pyramid', payout: 1200 }]]);
+  expect(win.callbacks.onPrize).toHaveBeenCalledTimes(1);
+  expect([100, 200, 300, 1200]).toContain(win.callbacks.onPrize.mock.calls[0]![0]);
+  expect(win.callbacks.onJackpotTower).not.toHaveBeenCalled();
 });
 
 
 it('spins at a steady speed and freezes on the displayed angle independently of the ball bearing', () => {
   const target = Math.PI / 3;
-  const { wheelAngles, crossingAngle } = runDraw('gate', 1, target, false);
+  const { wheelAngles, crossingAngle } = runDraw('admission', 1, target, false);
   expect(wheelAngles.length).toBeGreaterThan(100);
   expect(crossingAngle).toBeDefined();
   for (let i = 2; i < wheelAngles.length; i++) {
@@ -88,4 +91,22 @@ it('spins at a steady speed and freezes on the displayed angle independently of 
   }
   expect(wheelAngles.at(-1)).toBeCloseTo(target);
   expect(wheelAngles.at(-1)).not.toBeCloseTo(crossingAngle!);
+});
+
+
+it('settles a blue physical stacking challenge into one matching cylinder', () => {
+  const { callbacks } = runDraw('star', 1, 0);
+  expect(callbacks.onJackpotTower).toHaveBeenCalledTimes(1);
+  const tower = callbacks.onJackpotTower.mock.calls[0]![0];
+  expect(tower.shape).toBe('cylinder');
+  expect(tower.levels).toBeGreaterThanOrEqual(3);
+  expect(tower.levels).toBeLessThanOrEqual(12);
+  expect(tower.payout).toBe(125 * tower.levels);
+  expect(callbacks.onPrize).not.toHaveBeenCalled();
+});
+
+it('pays a single wave after winning all three physical ember rounds', () => {
+  const { callbacks } = runDraw('ember', 0, 0, true, [0, 1, 1]);
+  expect(callbacks.onPrize.mock.calls).toEqual([[1200]]);
+  expect(callbacks.onJackpotTower).not.toHaveBeenCalled();
 });
