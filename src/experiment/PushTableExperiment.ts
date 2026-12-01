@@ -31,6 +31,7 @@ export interface ExperimentSnapshot {
   paused: boolean;
   droppedSeconds: number;
   qualification: TableSimulation['qualification'];
+  feedingEarnedQualification: boolean;
   debugLimited: boolean;
 }
 
@@ -119,7 +120,7 @@ export class PushTableExperiment {
     accent.position.set(3.6, 2.2, -2.4);
     this.scene.add(accent);
 
-    this.simulation = new TableSimulation(DEFAULT_TUNING, this.shape, true, callbacks.onEvent);
+    this.simulation = new TableSimulation(DEFAULT_TUNING, this.shape, true, callbacks.onEvent, true);
     this.createTable();
     this.createBallTower();
     this.cabinet.group.scale.setScalar(0.52);
@@ -191,14 +192,18 @@ export class PushTableExperiment {
 
   reset(): void { this.rebuild(); }
 
+  get feedingEarnedQualification(): boolean { return this.simulation.feedingEarnedQualification; }
+
   spawnBatch(): void {
-    this.simulation.enqueue(ball.spawnBatchSize, this.shape);
+    if (this.feedingEarnedQualification) this.simulation.enqueueQualificationSupport();
+    else this.simulation.enqueue(ball.spawnBatchSize, this.shape);
     this.emitSnapshot();
   }
 
-  requestQualification(): void {
-    this.simulation.requestQualification();
-    this.emitSnapshot();
+  requestQualification(source: 'test' | 'earned' = 'test'): boolean {
+    const accepted = this.simulation.requestQualification(source);
+    if (accepted) this.emitSnapshot();
+    return accepted;
   }
 
   awardMiniGameBall(ball: MiniGameBall): void {
@@ -253,7 +258,7 @@ export class PushTableExperiment {
     this.normalCapacity = crowdCapacity === undefined ? undefined : tuning.activeLimit;
     if (crowdCapacity !== undefined) tuning.activeLimit = crowdCapacity;
     this.simulation.dispose();
-    this.simulation = new TableSimulation(tuning, this.shape, crowdCapacity === undefined, this.callbacks.onEvent);
+    this.simulation = new TableSimulation(tuning, this.shape, crowdCapacity === undefined, this.callbacks.onEvent, crowdCapacity === undefined);
     this.simulation.setBallTower(this.towerView.visible);
     for (const slots of this.renderedPieces.values()) slots.length = 0;
     this.stepRunner.reset();
@@ -409,6 +414,7 @@ export class PushTableExperiment {
       jackpotQueued: sim.jackpotQueued,
       crowdStress: sim.crowdStress, physicsStepMilliseconds: this.physicsStepMilliseconds,
       drive: sim.running, paused: this.paused, droppedSeconds: this.droppedSeconds, qualification: sim.qualification,
+      feedingEarnedQualification: sim.feedingEarnedQualification,
       debugLimited: this.showDebug && sim.pieces.size > debugLineLimit,
     });
   }

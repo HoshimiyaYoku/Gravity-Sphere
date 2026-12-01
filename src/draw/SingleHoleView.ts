@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 
+import { GATE_WINDOW } from './GateChallenge';
 import { JP_TYPES } from './JpTypeDraw';
 import { MINI_DRAW_CHARGE, MINI_DRAW_OPTIONS, MINI_SECTOR_ANGLE } from './miniGameDraw';
-import { createBowlMeshData, createDrawGuideMeshData, DRAW_LAYOUT, DRAW_RAIL, drawRailPose, type SingleHolePhysics } from './SingleHolePhysics';
+import { createBowlMeshData, createDrawGuideMeshData, DRAW_FEED_RAIL, DRAW_LAYOUT, DRAW_RAIL, drawFeedRailPose, drawRailPose, type SingleHolePhysics } from './SingleHolePhysics';
 
 const screenWidth = 4.18;
 const screenHeight = screenWidth * 9 / 16;
@@ -83,6 +84,7 @@ function bowlGeometry(): THREE.BufferGeometry {
 export class SingleHoleView {
   readonly group = new THREE.Group();
   readonly displayGroup = new THREE.Group();
+  private readonly feedRails = new THREE.Group();
   private readonly ball: THREE.Mesh<THREE.SphereGeometry, THREE.MeshStandardMaterial>;
   private readonly miniDial = dialTexture(MINI_DRAW_OPTIONS);
   private readonly jpDial = dialTexture(JP_TYPES.map(({ label }, index) => ({ label, color: index === 0 ? 0xd69351 : 0x66b6c8 })));
@@ -100,6 +102,7 @@ export class SingleHoleView {
   private animated = false;
   private charge = 0;
   private cooldown = 0;
+  private gateProgress: number | undefined;
   private title = '小游戏轮盘';
   private status = '等待正面出球';
 
@@ -142,6 +145,16 @@ export class SingleHoleView {
       track.position.set(x, rail.y, rail.z);
       this.group.add(track);
     }
+    const feed = DRAW_FEED_RAIL;
+    const entry = drawFeedRailPose();
+    const feedGeometry = new THREE.CapsuleGeometry(feed.radius, entry.length, 2, 8);
+    for (const z of [feed.z - feed.halfGauge, feed.z + feed.halfGauge]) {
+      const track = new THREE.Mesh(feedGeometry, steel);
+      track.rotation.z = entry.angle;
+      track.position.set(entry.x, entry.y, z);
+      this.feedRails.add(track);
+    }
+    this.group.add(this.feedRails);
     const backing = new THREE.Mesh(new THREE.BoxGeometry(screenWidth + 0.32, screenHeight + 0.26, 0.24), brass);
     backing.position.z = -0.13;
     this.group.add(openingTrim, outerTrim, base, guide);
@@ -189,6 +202,7 @@ export class SingleHoleView {
     this.ball.visible = physics !== undefined;
     if (!physics) return;
     const position = physics.ballPosition;
+    this.feedRails.rotation.y = physics.feedYaw;
     this.ball.position.set(position.x, position.y, position.z);
     this.ball.material.emissiveIntensity = physics.collectionPoint ? 1.7 : 0.48;
   }
@@ -206,7 +220,7 @@ export class SingleHoleView {
     this.presentation = mode;
     this.animated = animated;
     this.animationTime = 0;
-    this.wheel.visible = this.pointer.visible = mode !== 'prize';
+    this.wheel.visible = this.pointer.visible = mode !== 'prize' && this.gateProgress === undefined;
     this.light.color.setHex(mode === 'prize' ? 0xffcc57 : 0x73dfcb);
     this.updateLights(mode === 'idle' ? 0.32 : 1);
   }
@@ -243,6 +257,14 @@ export class SingleHoleView {
     this.paintDisplay();
   }
 
+  setGateProgress(position: number | undefined): void {
+    const progress = position === undefined ? undefined : Math.round(position * 64) / 64;
+    if (this.gateProgress === progress) return;
+    this.gateProgress = progress;
+    this.wheel.visible = this.pointer.visible = this.presentation !== 'prize' && progress === undefined;
+    this.paintDisplay();
+  }
+
   private paintDisplay(): void {
     const ctx = this.text;
     const background = ctx.createLinearGradient(0, 0, this.display.width, this.display.height);
@@ -267,8 +289,28 @@ export class SingleHoleView {
       ctx.fillStyle = index < this.charge ? '#75dfc9' : '#2c4a43';
       ctx.fillRect(38 + index * 46, 314, 37, 16);
     }
+    ctx.fillStyle = '#6eb8a7';
+    ctx.font = '20px system-ui, sans-serif';
+    ctx.fillText('收集蓝球  ›  开闸  ›  JPC', 38, 380, 375);
+    if (this.gateProgress !== undefined) this.drawGateTrack(ctx, this.gateProgress);
     if (this.presentation === 'prize') this.drawPrizeMark(ctx);
     this.displayTexture.needsUpdate = true;
+  }
+
+  private drawGateTrack(ctx: CanvasRenderingContext2D, position: number): void {
+    const x = 450;
+    const width = 280;
+    ctx.fillStyle = '#79b2a7';
+    ctx.font = '26px system-ui, sans-serif';
+    ctx.fillText('开闸区', x + width * GATE_WINDOW.start - 4, 149);
+    ctx.fillStyle = '#364c49';
+    ctx.fillRect(x, 174, width, 44);
+    ctx.fillStyle = '#549f7c';
+    ctx.fillRect(x + width * GATE_WINDOW.start, 174, width * (GATE_WINDOW.end - GATE_WINDOW.start), 44);
+    ctx.fillStyle = position >= GATE_WINDOW.start && position <= GATE_WINDOW.end ? '#ffdb70' : '#e4ffff';
+    ctx.beginPath();
+    ctx.arc(x + width * position, 196, 14, 0, Math.PI * 2);
+    ctx.fill();
   }
 
   private drawPrizeMark(ctx: CanvasRenderingContext2D): void {

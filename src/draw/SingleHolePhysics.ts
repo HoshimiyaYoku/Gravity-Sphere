@@ -24,6 +24,27 @@ export const DRAW_RAIL = {
   endZ: 3.45,
 } as const;
 
+export const DRAW_FEED_RAIL = {
+  startX: 2.60,
+  startY: 2.09,
+  endX: 0.76,
+  endY: 1.36,
+  z: 1.61,
+  halfGauge: 0.13,
+  radius: 0.055,
+  launchSpeed: [4.4, 5.6],
+} as const;
+
+export function drawFeedRailPose() {
+  const { startX, startY, endX, endY } = DRAW_FEED_RAIL;
+  return {
+    length: Math.hypot(endX - startX, endY - startY),
+    angle: Math.atan2(startX - endX, endY - startY),
+    x: (startX + endX) / 2,
+    y: (startY + endY) / 2,
+  };
+}
+
 const passageY = DRAW_LAYOUT.innerY - DRAW_LAYOUT.ballRadius - 0.04;
 
 function floorY(radius: number): number {
@@ -101,6 +122,7 @@ export class SingleHolePhysics {
   private readonly ball: RAPIER.RigidBody;
   private readonly ballCollider: RAPIER.Collider;
   private readonly collectionSensor: RAPIER.Collider;
+  readonly feedYaw: number;
   private collected = false;
   private crossing: { x: number; z: number } | undefined;
   private disposed = false;
@@ -108,11 +130,9 @@ export class SingleHolePhysics {
   constructor(seed: number) {
     const layout = DRAW_LAYOUT;
     const random = new SeededRandom(seed);
-    const launchAzimuth = random.range(-Math.PI, Math.PI);
-    const launchRadius = random.range(1.75, 1.9);
-    const direction = random.next() < 0.5 ? -1 : 1;
-    const heading = launchAzimuth + direction * Math.PI / 2 + random.range(-0.16, 0.16);
-    const speed = random.range(5.6, 10.2);
+    const feed = DRAW_FEED_RAIL;
+    const speed = random.range(...feed.launchSpeed);
+    this.feedYaw = random.range(-Math.PI, Math.PI);
     this.world.timestep = layout.stepSeconds;
     this.world.maxCcdSubsteps = 2;
 
@@ -129,15 +149,29 @@ export class SingleHolePhysics {
         .setTranslation(x, rail.y, rail.z).setRotation({ x: Math.sin(rail.angle / 2), y: 0, z: 0, w: Math.cos(rail.angle / 2) })
         .setFriction(0.27).setRestitution(0.02));
     }
+    const entry = drawFeedRailPose();
+    const mount = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed()
+      .setRotation({ x: 0, y: Math.sin(this.feedYaw / 2), z: 0, w: Math.cos(this.feedYaw / 2) }));
+    for (const z of [feed.z - feed.halfGauge, feed.z + feed.halfGauge]) {
+      this.world.createCollider(RAPIER.ColliderDesc.capsule(entry.length / 2, feed.radius)
+        .setTranslation(entry.x, entry.y, z).setRotation({ x: 0, y: 0, z: Math.sin(entry.angle / 2), w: Math.cos(entry.angle / 2) })
+        .setFriction(0.12).setRestitution(0.02), mount);
+    }
 
     this.collectionSensor = this.world.createCollider(RAPIER.ColliderDesc.cylinder(0.16, layout.innerRadius - 0.025)
       .setTranslation(0, passageY, 0).setSensor(true));
 
-    const trackY = floorY(launchRadius);
-    // Momentum starts the orbit. The stationary track and gravity bring the ball to the hole.
+    const along = random.range(0.08, 0.20);
+    const trackY = feed.startY + (feed.endY - feed.startY) * along;
+    const trackX = feed.startX + (feed.endX - feed.startX) * along;
+    const offset = Math.sqrt((layout.ballRadius + feed.radius) ** 2 - feed.halfGauge ** 2);
+    const sinYaw = Math.sin(this.feedYaw);
+    const cosYaw = Math.cos(this.feedYaw);
+    // The rails set the entry direction. Only gravity and collisions act after release.
     this.ball = this.world.createRigidBody(RAPIER.RigidBodyDesc.dynamic()
-      .setTranslation(Math.cos(launchAzimuth) * launchRadius, trackY + layout.ballRadius + 0.055, Math.sin(launchAzimuth) * launchRadius)
-      .setLinvel(Math.cos(heading) * speed, 0, Math.sin(heading) * speed)
+      .setTranslation(trackX * cosYaw + feed.z * sinYaw, trackY + offset * entry.length / (feed.startX - feed.endX) + 0.01,
+        feed.z * cosYaw - trackX * sinYaw)
+      .setLinvel(-speed * cosYaw, -speed * (feed.startY - feed.endY) / (feed.startX - feed.endX), speed * sinYaw)
       .setLinearDamping(0.064).setAngularDamping(0.275).setCcdEnabled(true));
     this.ballCollider = this.world.createCollider(RAPIER.ColliderDesc.ball(layout.ballRadius)
       .setDensity(1).setFriction(0.43).setRestitution(0.22), this.ball);

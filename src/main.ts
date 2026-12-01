@@ -2,6 +2,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 
 import './style.css';
 import { DEFAULT_TUNING } from './config/experiment';
+import { GATE_WINDOW, GateChallenge } from './draw/GateChallenge';
 import { MINI_DRAW_CHARGE, MINI_DRAW_INTERVAL, MINI_GAME_BALLS } from './draw/miniGameDraw';
 import { PushTableExperiment, type ExperimentEvent, type ExperimentSnapshot } from './experiment/PushTableExperiment';
 import { PIECE_SHAPES } from './experiment/pieces';
@@ -28,9 +29,16 @@ async function boot(): Promise<void> {
   const stats = element('debug-stats');
   const drive = element<HTMLButtonElement>('toggle-drive');
   const pause = element<HTMLButtonElement>('toggle-pause');
+  const spawn = element<HTMLButtonElement>('spawn-balls');
   const eventLog = element('event-log');
   const qualify = element<HTMLButtonElement>('qualify');
   const qualificationState = element('qualification-state');
+  const gateAction = element<HTMLButtonElement>('gate-action');
+  const gateStatus = element('gate-status');
+  const gateTrack = element('gate-track');
+  const gateWindow = gateTrack.querySelector('span')!;
+  gateWindow.style.left = `${GATE_WINDOW.start * 100}%`;
+  gateWindow.style.width = `${(GATE_WINDOW.end - GATE_WINDOW.start) * 100}%`;
   const chargeMeter = element<HTMLProgressElement>('mini-charge');
   const chargeCount = element('mini-charge-count');
   const chargeHint = element('mini-charge-hint');
@@ -44,6 +52,10 @@ async function boot(): Promise<void> {
   let pendingJpc = false;
   let stressMode = false;
   let qualificationReport = '';
+  let gateStock = 0;
+  let gate: GateChallenge | undefined;
+  let earnedQualifications = 0;
+  let tablePaused = false;
 
   const appendLog = (message: string, warning = false): void => {
     if (eventLog.children.length === 1 && eventLog.firstElementChild?.classList.contains('log-placeholder')) eventLog.replaceChildren();
@@ -67,7 +79,12 @@ async function boot(): Promise<void> {
       }
       const name = event.qualified ? 'JPC 资格球' : event.miniGame ? MINI_GAME_BALLS[event.miniGame].label : event.id;
       appendLog(`${time}  ${name} · ${outlet}`);
-      if (event.miniGame && event.outlet === 'front') qualificationReport = `已收集${name}。小游戏和资格奖励待接入。`;
+      if (event.miniGame === 'gate' && event.outlet === 'front') {
+        gateStock += 1;
+        miniCooldown = Math.max(miniCooldown, MINI_DRAW_INTERVAL);
+        if (!gate) gateStatus.textContent = `闸门挑战待开始 · ${gateStock} 次`;
+      }
+      if (event.miniGame === 'balance' && event.outlet === 'front') qualificationReport = '已收集配重球，平衡挑战待接入。';
     } else {
       appendLog(`${time}  ${event.qualified ? 'JPC 资格球' : event.id} 越界回收`, true);
       if (event.qualified) qualificationReport = '资格球已越界回收，可再投一颗。';
@@ -82,6 +99,8 @@ async function boot(): Promise<void> {
   };
 
   const updatePanel = (snapshot: ExperimentSnapshot): void => {
+    tablePaused = snapshot.paused;
+    updateGateControl();
     const sideCount = snapshot.left + snapshot.right;
     const exits = snapshot.front + sideCount;
     fps.textContent = snapshot.fps > 0 ? snapshot.fps.toFixed(0) : '–';
@@ -95,16 +114,18 @@ async function boot(): Promise<void> {
     drive.textContent = snapshot.drive ? '停止推块' : '启动推块';
     drive.setAttribute('aria-pressed', String(snapshot.drive));
     pause.textContent = snapshot.paused ? '继续实验' : '暂停实验';
+    spawn.textContent = snapshot.feedingEarnedQualification ? '末段补球 6 颗' : '投放 6 颗';
     const stress = snapshot.crowdStress ? `同屏档 ${snapshot.stressTotal} · 当前 ${snapshot.active} · 峰值 ${snapshot.peak}`
       : snapshot.stressTotal ? `累计测试 ${snapshot.stressFed}/${snapshot.stressTotal} 已投放` : '';
     const queued = snapshot.queued - snapshot.jackpotQueued;
     const waiting = queued ? `待投放 ${queued}${!snapshot.drive && !snapshot.stressTotal ? ' · 启动推块后投放' : ''}` : '';
-    feed.textContent = [stress, waiting, snapshot.jackpotQueued ? `待落奖球 ${snapshot.jackpotQueued}` : ''].filter(Boolean).join(' · ');
+    feed.textContent = [stress, waiting, snapshot.jackpotQueued ? `末段待投 ${snapshot.jackpotQueued}` : ''].filter(Boolean).join(' · ');
     feed.hidden = !feed.textContent;
-    qualify.disabled = snapshot.qualification !== 'idle' || snapshot.stressTotal > 0 || pendingJpc || !jpc.idle;
+    qualify.disabled = snapshot.qualification !== 'idle' || snapshot.stressTotal > 0 || pendingJpc || !jpc.idle || !!gate || earnedQualifications > 0;
     qualificationState.textContent = snapshot.stressTotal ? '重置推台后可投放 JPC 测试资格球。'
       : snapshot.qualification === 'queued' ? '等待末段腾出资格球的位置。'
-      : snapshot.qualification === 'on-table' ? '金色资格球在末段。启动推块，让球群把它挤出正面。'
+      : snapshot.feedingEarnedQualification ? '金球在末段。用「末段补球」把它向前挤出。'
+      : snapshot.qualification === 'on-table' ? '金色资格球在末段。把它从正面推出可开启 JPC。'
       : qualificationReport || '测试入口。金色资格球从正面推出后开启 JPC。';
     const lineNote = snapshot.debugLimited ? ' · 超过 240 件时隐藏调试线' : '';
     stats.textContent = `左侧 ${snapshot.left} · 右侧 ${snapshot.right} · 峰值 ${snapshot.peak} · 越界 ${snapshot.recovered} · 物理步 ${snapshot.physicsStepMilliseconds.toFixed(1)} ms · 追帧丢弃 ${snapshot.droppedSeconds.toFixed(1)} s${lineNote}`;
@@ -116,17 +137,26 @@ async function boot(): Promise<void> {
     onFrame: (seconds) => {
       miniCooldown = Math.max(0, miniCooldown - Math.min(seconds, 0.1));
       jpc.tick(seconds);
-      if (!stressMode && jpc.idle) {
+      if (gate) {
+        gate.tick(Math.min(seconds, 0.1));
+        if (gate.outcome) finishGate(gate.outcome);
+        else renderGate(gate);
+      }
+      if (!stressMode && jpc.idle && !gate) {
         if (pendingJpc) {
           pendingJpc = false;
           qualificationReport = '资格球已从正面落下。';
           jpc.open('jp');
-        } else if (miniCharge >= MINI_DRAW_CHARGE && miniCooldown === 0) {
+        } else if (earnedQualifications > 0 && experiment.requestQualification('earned')) {
+          earnedQualifications -= 1;
+          qualificationReport = '闸门挑战达标，已赢得金色资格球。';
+        } else if (miniCharge >= MINI_DRAW_CHARGE && miniCooldown === 0 && !experiment.feedingEarnedQualification) {
           miniCharge -= MINI_DRAW_CHARGE;
           jpc.open('mini');
         }
       }
       showCharge(jpc.drawingMini ? MINI_DRAW_CHARGE : Math.min(miniCharge, MINI_DRAW_CHARGE), Math.ceil(miniCooldown));
+      updateGateControl();
     },
   });
   const jpc = createJpcFlow(element('jpc-controls'), experiment.cabinet, experiment.jackpotBoards, {
@@ -147,6 +177,61 @@ async function boot(): Promise<void> {
         appendLog(`JPC 物理挑战 · ${message}`);
       }
     },
+  });
+
+  function updateGateControl(): void {
+    const hidden = stressMode || (!gate && !gateStock);
+    if (gateAction.hidden !== hidden) gateAction.hidden = hidden;
+    const disabled = tablePaused || !jpc.idle || (pendingJpc && !gate);
+    if (gateAction.disabled !== disabled) gateAction.disabled = disabled;
+  }
+
+  function renderGate(challenge: GateChallenge): void {
+    gateTrack.style.setProperty('--gate-ball', `${challenge.position * 100}%`);
+    gateTrack.classList.toggle('is-aligned', challenge.aligned);
+    experiment.cabinet.setGateProgress(challenge.position);
+  }
+
+  function finishGate(outcome: NonNullable<GateChallenge['outcome']>): void {
+    gate = undefined;
+    gateTrack.hidden = true;
+    gateAction.textContent = '开始闸门挑战';
+    experiment.cabinet.setGateProgress(undefined);
+    if (outcome === 'won') earnedQualifications += 1;
+    else experiment.awardBalls(6);
+    const message = outcome === 'won' ? '赢得金色 JPC 资格球' : '闸门错过，获得 6 颗普通球';
+    gateStatus.textContent = gateStock ? `${message} · 待玩 ${gateStock} 次` : message;
+    experiment.cabinet.setDisplay('闸门挑战', message);
+    appendLog(message);
+    miniCooldown = Math.max(miniCooldown, MINI_DRAW_INTERVAL);
+    updateGateControl();
+  }
+
+  function resetGate(): void {
+    gate = undefined;
+    gateStock = 0;
+    earnedQualifications = 0;
+    gateTrack.hidden = true;
+    gateAction.textContent = '开始闸门挑战';
+    gateStatus.textContent = '把蓝色闸门球从正面推出，开启挑战。';
+    experiment.cabinet.setGateProgress(undefined);
+    updateGateControl();
+  }
+
+  gateAction.addEventListener('click', () => {
+    if (tablePaused || !jpc.idle || (pendingJpc && !gate) || stressMode) return;
+    if (gate) {
+      gate.open();
+      finishGate(gate.outcome!);
+    } else if (gateStock) {
+      gateStock -= 1;
+      gate = new GateChallenge();
+      gateTrack.hidden = false;
+      gateAction.textContent = '开闸';
+      gateStatus.textContent = '球移入亮区时开闸。只有一次开闸机会。';
+      experiment.cabinet.setDisplay('闸门挑战', '球进亮区时开闸');
+      renderGate(gate);
+    }
   });
 
   function showCharge(value: number, cooldown = 0): void {
@@ -190,15 +275,17 @@ async function boot(): Promise<void> {
   experiment.setBallTower(tower.checked);
   drive.addEventListener('click', () => experiment.toggleDrive());
   pause.addEventListener('click', () => experiment.togglePause());
-  element('spawn-balls').addEventListener('click', () => experiment.spawnBatch());
+  spawn.addEventListener('click', () => experiment.spawnBatch());
   element('reset').addEventListener('click', () => {
     qualificationReport = '';
     miniCharge = 0;
     miniCooldown = 0;
     pendingJpc = false;
     stressMode = false;
+    resetGate();
     showCharge(0);
     jpc.reset();
+    experiment.cabinet.setDisplay('收集闸门球', '将蓝球推向正面');
     setLogNote('已用相同种子重建实验。');
     experiment.reset();
   });
@@ -207,6 +294,7 @@ async function boot(): Promise<void> {
     miniCharge = 0;
     miniCooldown = 0;
     pendingJpc = false;
+    resetGate();
     showCharge(0);
     jpc.reset();
   };
@@ -230,6 +318,7 @@ async function boot(): Promise<void> {
   });
 
   setLogNote('等待物件进入出口。');
+  experiment.cabinet.setDisplay('收集闸门球', '将蓝球推向正面');
   experiment.start();
   loading.classList.add('loading--hidden');
 }

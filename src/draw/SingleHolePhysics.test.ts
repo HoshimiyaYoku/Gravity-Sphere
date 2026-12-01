@@ -1,7 +1,7 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { beforeAll, describe, expect, it } from 'vitest';
 
-import { createBowlMeshData, DRAW_LAYOUT, DRAW_RAIL, SingleHolePhysics } from './SingleHolePhysics';
+import { createBowlMeshData, DRAW_FEED_RAIL, DRAW_LAYOUT, DRAW_RAIL, SingleHolePhysics } from './SingleHolePhysics';
 import { MINI_DRAW_OPTIONS, MINI_SECTOR_ANGLE, miniDrawIndexAtCrossing } from './miniGameDraw';
 
 beforeAll(async () => { await RAPIER.init(); });
@@ -61,36 +61,29 @@ describe('single-hole Rapier draw', () => {
     }
   });
 
-  it('varies launch position, direction, entry angle and speed across seeds', () => {
-    const velocities: { azimuth: number; radial: number; tangent: number; speed: number }[] = [];
-    for (const seed of [1, 2, 7, 13, 23, 35, 72, 109]) {
+  it('varies release speed while following the upper feed rails into the bowl', () => {
+    const speeds = [1, 2, 7, 13, 23, 35, 72, 109].map((seed) => {
       const physics = new SingleHolePhysics(seed);
       try {
         const start = physics.ballPosition;
+        const { feedYaw } = physics;
+        expect(start.x * Math.sin(feedYaw) + start.z * Math.cos(feedYaw)).toBeCloseTo(DRAW_FEED_RAIL.z);
+        expect(start.y).toBeGreaterThan(DRAW_LAYOUT.wallTopY);
         expect(physics.step()).toBe(false);
-        const launched = physics.ballPosition;
-        const azimuth = Math.atan2(start.z, start.x);
-        const dx = launched.x - start.x;
-        const dz = launched.z - start.z;
-        const relativeHeading = Math.atan2(dz, dx) - azimuth;
-        velocities.push({
-          azimuth,
-          radial: Math.cos(relativeHeading),
-          tangent: Math.sin(relativeHeading),
-          speed: Math.hypot(dx, dz) / DRAW_LAYOUT.stepSeconds,
-        });
+        const released = physics.ballPosition;
+        const speed = ((start.x - released.x) * Math.cos(feedYaw) - (start.z - released.z) * Math.sin(feedYaw)) / DRAW_LAYOUT.stepSeconds;
+        expect(speed).toBeGreaterThan(0);
+        expect(released.y).toBeLessThan(start.y);
+        for (let step = 0; step < 100; step += 1) physics.step();
+        const { x, y, z } = physics.ballPosition;
+        expect(y).toBeLessThan(DRAW_LAYOUT.wallTopY + DRAW_LAYOUT.ballRadius);
+        expect(Math.hypot(x, z)).toBeLessThan(DRAW_LAYOUT.outerRadius);
+        return speed;
       } finally {
         physics.dispose();
       }
-    }
-    const azimuths = velocities.map(({ azimuth }) => azimuth);
-    const radials = velocities.map(({ radial }) => radial);
-    const speeds = velocities.map(({ speed }) => speed);
-    expect(Math.max(...azimuths) - Math.min(...azimuths)).toBeGreaterThan(Math.PI);
-    expect(Math.min(...radials)).toBeLessThan(-0.04);
-    expect(Math.max(...radials)).toBeGreaterThan(0.04);
-    expect(new Set(velocities.map(({ tangent }) => Math.sign(tangent))).size).toBe(2);
-    expect(Math.max(...speeds) - Math.min(...speeds)).toBeGreaterThan(2);
+    });
+    expect(Math.max(...speeds) - Math.min(...speeds)).toBeGreaterThan(0.5);
   });
 
   it('signals genuine downward collection once across varied launches and replays from the same seed', () => {

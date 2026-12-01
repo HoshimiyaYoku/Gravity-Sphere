@@ -50,25 +50,31 @@ export class TableSimulation {
   private readonly outletByHandle: ReturnType<typeof createTableBodies>['outletByHandle'];
   private readonly random = new SeededRandom(seed);
   private readonly ledger = new SettlementLedger();
-  private readonly feedOrders: Array<{ remaining: number; shape: ShapeSelection; stress: boolean; miniGame?: MiniGameBall; jackpot?: true }> = [];
+  private readonly feedOrders: Array<{ remaining: number; shape: ShapeSelection; stress: boolean; miniGame?: MiniGameBall; jackpot?: true; qualificationSupport?: true }> = [];
   private feedTimer = 0;
   private nextQualificationAttempt = 0;
+  private dropQualification = false;
   private driveSeconds = 0;
   private readonly exits = new Map<number, Outlet>();
   private tower: RAPIER.Collider | undefined;
 
-  constructor(tuning: Tuning, initialShape: ShapeSelection, populate: boolean, private readonly onEvent?: (event: ExperimentEvent) => void) {
+  constructor(tuning: Tuning, initialShape: ShapeSelection, populate: boolean, private readonly onEvent?: (event: ExperimentEvent) => void, preloadGate = false) {
     this.tuning = { ...tuning };
     this.world.timestep = physics.fixedStepSeconds;
     const { surfaces, pushers, outletByHandle } = createTableBodies(this.world, tuning.friction);
     this.surfaces = surfaces;
     this.pushers = pushers;
     this.outletByHandle = outletByHandle;
-    if (populate) this.populate(initialShape);
+    if (populate) this.populate(initialShape, preloadGate);
   }
 
   get queued(): number { return this.feedOrders.reduce((sum, order) => sum + order.remaining, 0); }
   get jackpotQueued(): number { return this.feedOrders.reduce((sum, order) => sum + (order.jackpot ? order.remaining : 0), 0); }
+  get feedingEarnedQualification(): boolean { return this.dropQualification && this.qualification === 'on-table'; }
+
+  enqueueQualificationSupport(): void {
+    this.feedOrders.push({ remaining: ball.spawnBatchSize, shape: 'sphere', stress: false, jackpot: true, qualificationSupport: true });
+  }
 
   setTuning<K extends keyof Tuning>(key: K, value: Tuning[K]): void {
     this.tuning[key] = value;
@@ -132,10 +138,12 @@ export class TableSimulation {
     this.stressFed = count;
   }
 
-  requestQualification(): void {
-    if (this.qualification !== 'idle' || this.stressTotal) return;
+  requestQualification(source: 'test' | 'earned' = 'test'): boolean {
+    if (this.qualification !== 'idle' || this.stressTotal) return false;
     this.qualification = 'queued';
+    this.dropQualification = source === 'earned';
     this.placeQualification();
+    return true;
   }
 
   step(dt: number): void {
@@ -185,7 +193,7 @@ export class TableSimulation {
     this.peakActive = Math.max(this.peakActive, this.pieces.size);
   }
 
-  private populate(shape: ShapeSelection): void {
+  private populate(shape: ShapeSelection, preloadGate: boolean): void {
     for (const stage of STAGES) {
       // Fit the starting rows in front of the parked slabs, with a center slot for JPC on the lower deck.
       const lower = stage === table.lower;
@@ -205,7 +213,9 @@ export class TableSimulation {
         // Set the middle lane back to leave space for the longer qualification ball at the front.
         const laneSetback = lower && slot % columns === centerColumn ? 0.23 : 0;
         const z = stage.frontZ - lipSetback - Math.floor(slot / columns) * rowSpacing - laneSetback + this.random.range(-0.005, 0.005);
-        this.createPiece(x, stage.topY + 0.001, z, shape, { resting: true });
+        // The first session has a visible blue target near the front.
+        const gate = preloadGate && lower && slot === 2;
+        this.createPiece(x, stage.topY + 0.001, z, gate ? 'sphere' : shape, { resting: true, miniGame: gate ? 'gate' : undefined });
       }
     }
   }
@@ -213,6 +223,11 @@ export class TableSimulation {
   private placeQualification(): void {
     this.nextQualificationAttempt = this.seconds + 0.25;
     if (this.pieces.size >= this.tuning.activeLimit) return;
+    if (this.dropQualification) {
+      this.createPiece(0, table.lower.topY + 0.82, table.lower.frontZ - 0.38, 'qualification');
+      this.qualification = 'on-table';
+      return;
+    }
     const hull = new RAPIER.ConvexPolyhedron(PIECES.qualification.vertices);
     const rotation = { x: 0, y: 0, z: 0, w: 1 };
     const slabFront = this.pushers[2]!.translation().z + PUSHER_BOX.size[2] / 2;
@@ -254,11 +269,13 @@ export class TableSimulation {
       [lanes[index], lanes[other]] = [lanes[other]!, lanes[index]!];
     }
     for (let index = 0; index < count; index += 1) {
-      const x = (lanes[index]! - (laneCount - 1) / 2) * 0.383 + this.random.range(-0.015, 0.015);
+      const laneX = order.qualificationSupport ? (index - (count - 1) / 2) * 0.32 : (lanes[index]! - (laneCount - 1) / 2) * 0.383;
+      const x = laneX + this.random.range(-0.015, 0.015);
       const stressStage = order.stress ? (this.stressFed + index) % STAGES.length : 0;
       if (order.jackpot) {
         // Each wave lands on the final deck behind the cutouts, where it can push the existing pile.
-        const z = table.sideOpening.rearZ - 0.26 + this.random.range(-0.11, 0.11);
+        const feedCenter = order.qualificationSupport ? table.lower.frontZ - 1.06 : table.sideOpening.rearZ - 0.26;
+        const z = feedCenter + this.random.range(-0.11, 0.11);
         this.createPiece(x, table.lower.topY + 0.55, z, 'sphere', { jackpot: true });
       } else if (order.stress) {
         const stage = STAGES[stressStage]!;

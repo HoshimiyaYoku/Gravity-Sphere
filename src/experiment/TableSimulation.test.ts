@@ -2,6 +2,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import { DEFAULT_TUNING, EXPERIMENT_CONFIG } from '../config/experiment';
+import { GateChallenge } from '../draw/GateChallenge';
 import { PIECE_SHAPES } from './pieces';
 import { TableSimulation, type ExperimentEvent } from './TableSimulation';
 import { PUSHER_BOX, pusherTopY } from './tableLayout';
@@ -187,6 +188,37 @@ describe('push table physics', () => {
       sim.dispose();
     }
   });
+
+  it('takes a starting blue ball through a won gate challenge to one real JPC qualification', () => {
+    const exits: ExperimentEvent[] = [];
+    const sim = new TableSimulation(DEFAULT_TUNING, 'sphere', true, (event) => exits.push(event), true);
+    try {
+      expect(sim.totalSpawned).toBe(ball.initialCount);
+      sim.running = true;
+      stepFor(sim, 15);
+      expect(exits.filter((event) => event.miniGame === 'gate')).toEqual([
+        expect.objectContaining({ type: 'settled', outlet: 'front' }),
+      ]);
+      const gate = new GateChallenge();
+      gate.tick(1.85);
+      gate.open();
+      expect(gate.outcome).toBe('won');
+      expect(sim.requestQualification('earned')).toBe(true);
+      expect(sim.requestQualification('earned')).toBe(false);
+      expect(sim.totalSpawned).toBe(ball.initialCount + 1);
+      expect(sim.feedingEarnedQualification).toBe(true);
+      stepFor(sim, 1);
+      expect(exits.filter((event) => event.qualified)).toEqual([]);
+      for (let batch = 0; batch < 6; batch += 1) sim.enqueueQualificationSupport();
+      stepFor(sim, 12);
+      expect(exits.filter((event) => event.qualified)).toEqual([
+        expect.objectContaining({ type: 'settled', outlet: 'front' }),
+      ]);
+      expect(sim.feedingEarnedQualification).toBe(false);
+    } finally {
+      sim.dispose();
+    }
+  }, 15_000);
 
   it('updates the contact coefficient and damping of existing pieces', () => {
     const sim = new TableSimulation(DEFAULT_TUNING, 'sphere', true);

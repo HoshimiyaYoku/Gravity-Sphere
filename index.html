@@ -67,6 +67,12 @@
         </label>
         <p id="feed-status" class="debug-note" hidden></p>
 
+        <section class="jpc-entry gate-challenge" aria-label="闸门挑战">
+          <p id="gate-status" class="debug-note" role="status">把蓝色闸门球从正面推出，开启挑战。</p>
+          <div id="gate-track" class="gate-track" aria-hidden="true" hidden><span></span><i></i></div>
+          <button id="gate-action" class="button" type="button" hidden>开始闸门挑战</button>
+        </section>
+
         <section id="jpc-controls" class="jpc-entry" aria-label="机台抽选">
           <label class="charge-meter" for="mini-charge">小游戏轮盘蓄能 <span id="mini-charge-count" aria-hidden="true">0 / 8</span></label>
           <progress id="mini-charge" class="charge-meter__semantic" max="8" value="0"></progress>

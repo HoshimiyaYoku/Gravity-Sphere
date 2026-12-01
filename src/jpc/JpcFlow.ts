@@ -40,6 +40,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
   let activeJp: JpType | undefined;
   let lastChallengeSecond = -1;
   let simulatedSeconds = 0;
+  let entering = false;
   let nearMouth = false;
   let result: { mini?: MiniDrawOption; jp?: JpType } | undefined;
   let revealElapsed = 0;
@@ -79,6 +80,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
   function start(): void {
     disposePhysics();
     simulatedSeconds = 0;
+    entering = true;
     nearMouth = false;
     result = undefined;
     revealElapsed = 0;
@@ -86,8 +88,8 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     cabinet.setWheel(0);
     cabinet.setPresentation('drawing', !reducedMotion.matches);
     cabinet.setDial(mode);
-    status.textContent = '外圈绕行 · 等实体球接近孔口。';
-    cabinet.setDisplay(drawTitle(), '外圈绕行');
+    status.textContent = '上轨发球 · 抽选球沿钢轨进入环形轨道。';
+    cabinet.setDisplay(drawTitle(), '上轨发球');
     try {
       physics = new SingleHolePhysics(crypto.getRandomValues(new Uint32Array(1))[0]!);
       cabinet.updateBall(physics);
@@ -156,6 +158,11 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     });
     cabinet.updateBall(physics);
     if (phase === 'rolling' && !reducedMotion.matches) trackWheel(draw.ballPosition);
+    if (phase === 'rolling' && entering && draw.ballPosition.y < DRAW_LAYOUT.wallTopY) {
+      entering = false;
+      status.textContent = '外圈绕行 · 等实体球接近孔口。';
+      cabinet.setDisplay(drawTitle(), '外圈绕行');
+    }
     if (phase === 'rolling' && !nearMouth) {
       const { x, z } = draw.ballPosition;
       if (Math.hypot(x, z) <= DRAW_LAYOUT.innerTrackRadius) {
