@@ -75,6 +75,7 @@ export class TableSimulation {
   activeTowerReward: BallTowerReward | undefined;
   private readonly towerOrders: BallTowerReward[] = [];
   private liftSeconds = 0;
+  private towerPastLip = false;
   private lowerDriveSeconds = 0;
 
   constructor(tuning: Tuning, initialShape: ShapeSelection, populate: boolean, private readonly onEvent?: (event: ExperimentEvent) => void, preloadGate = false) {
@@ -127,6 +128,7 @@ export class TableSimulation {
       if (Math.abs(pos.z - parkedZ) < 0.0001) {
         this.tower = createBallTower(this.world, ballTowerLayout(this.activeTowerReward!.kind === 'jackpot'));
         this.liftSeconds = 0;
+        this.towerPastLip = false;
         this.towerPhase = 'lifting';
       }
     } else if (this.towerPhase === 'lifting') {
@@ -214,6 +216,10 @@ export class TableSimulation {
       for (let index = 0; index < 2; index += 1) positionPusher(this.pushers[index]!, index, this.driveSeconds);
     }
     this.stepLowerPusher(dt);
+    if (this.tower && !this.towerPastLip && this.tower.isDynamic() && this.tower.translation().z > table.lower.frontZ) {
+      this.towerPastLip = true;
+      this.tower.setEnabledRotations(true, true, false, true);
+    }
     this.world.step(this.queue);
     this.collectExits();
 
