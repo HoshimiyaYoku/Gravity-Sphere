@@ -5,7 +5,7 @@ import { DEFAULT_TUNING, EXPERIMENT_CONFIG } from '../config/experiment';
 import { GateChallenge } from '../draw/GateChallenge';
 import { PIECE_SHAPES, QUALIFICATION_RADIUS } from './pieces';
 import { TableSimulation, type ExperimentEvent } from './TableSimulation';
-import { UPPER_FEED } from './tableLayout';
+import { upperRailGeometry } from './tableLayout';
 import { applyRollingDrag, createPieceBody } from './tablePhysics';
 
 const { ball, physics } = EXPERIMENT_CONFIG;
@@ -18,44 +18,51 @@ function stepFor(sim: TableSimulation, seconds: number): void {
 }
 
 describe('push table physics', () => {
-  it.each([-36, 0, 36])('releases player balls onto the upper stage with aim %s°', (aim) => {
+  it.each(['left', 'right'] as const)('launches the chosen number from the fixed %s rail', (side) => {
     const sim = new TableSimulation(DEFAULT_TUNING, 'sphere', false);
     try {
+      const rail = upperRailGeometry(side === 'left' ? 'playerLeft' : 'playerRight');
       sim.running = true;
-      sim.setAim(aim);
-      sim.enqueue(ball.spawnBatchSize, 'sphere');
+      sim.enqueue(3, 'sphere', side);
       sim.step(dt);
-      expect(sim.pieces.size).toBe(1);
       const first = sim.pieces.values().next().value!.body;
-      expect(first.translation().y).toBeGreaterThan(UPPER_FEED.player.start[1]);
-      expect(first.linvel().x).toBeCloseTo(2.3 * Math.sin(aim * Math.PI / 180), 1);
-      stepFor(sim, 1.8);
-      expect(sim.totalSpawned).toBe(ball.spawnBatchSize);
+      expect(first.translation().y).toBeGreaterThan(rail.start[1]);
+      expect(Math.sign(first.linvel().x)).toBe(side === 'left' ? 1 : -1);
+      stepFor(sim, 2.8);
+      expect(sim.totalSpawned).toBe(3);
       expect(sim.recovered).toBe(0);
       expect(first.translation().y).toBeGreaterThan(EXPERIMENT_CONFIG.table.upper.topY);
       expect(first.translation().z).toBeLessThan(EXPERIMENT_CONFIG.table.upper.frontZ);
-      if (aim === 0) expect(first.translation().x).toBeCloseTo(UPPER_FEED.player.start[0], 1);
-      if (aim !== 0) expect((first.translation().x - UPPER_FEED.player.start[0]) * Math.sign(aim)).toBeGreaterThan(0.5);
     } finally {
       sim.dispose();
     }
   });
 
-  it('preserves the angle of a queued batch when the player changes the slider', () => {
+  it('queues quick presses independently and passes the end of both rails without spilling', () => {
     const sim = new TableSimulation(DEFAULT_TUNING, 'sphere', false);
     try {
-      sim.setAim(-30);
-      sim.enqueue(3, 'sphere');
-      sim.step(dt);
-      sim.setAim(30);
-      sim.enqueue(3, 'sphere');
-      for (let step = 0; step < 150 && sim.queued; step += 1) {
-        const before = sim.totalSpawned;
-        sim.step(dt);
-        if (sim.totalSpawned === before) continue;
-        const piece = [...sim.pieces.values()].at(-1)!;
-        expect(Math.sign(piece.body.linvel().x)).toBe(sim.totalSpawned <= 3 ? -1 : 1);
+      for (let batch = 0; batch < 3; batch += 1) {
+        sim.enqueue(6, 'sphere', 'left');
+        sim.enqueue(6, 'sphere', 'right');
       }
+      sim.step(dt);
+      expect(sim.totalSpawned).toBe(2);
+      expect(sim.queued).toBe(34);
+      const left = upperRailGeometry('playerLeft');
+      const right = upperRailGeometry('playerRight');
+      const ends = new Set<number>();
+      for (let step = 0; step < 10 / dt; step += 1) {
+        sim.step(dt);
+        for (const piece of sim.pieces.values()) {
+          const rail = piece.number % 2 ? left : right;
+          const { x, y, z } = piece.body.translation();
+          const forward = (x - rail.start[0]) * Math.sin(rail.yaw) + (z - rail.start[2]) * Math.cos(rail.yaw);
+          if (forward >= rail.run - 0.15 && y > rail.start[1] - rail.drop) ends.add(piece.number);
+        }
+      }
+      expect(sim.totalSpawned).toBe(36);
+      expect(sim.recovered).toBe(0);
+      expect(ends.size).toBe(36);
       expect(sim.queued).toBe(0);
     } finally {
       sim.dispose();
@@ -104,7 +111,7 @@ describe('push table physics', () => {
       const ballOnTable = sim.pieces.values().next().value!;
       expect(ballOnTable.miniGame).toBe('gate');
       expect(ballOnTable.body.translation().y).toBeGreaterThan(EXPERIMENT_CONFIG.table.upper.topY);
-      expect(ballOnTable.body.translation().x).toBeGreaterThan(UPPER_FEED.player.start[0]);
+      expect(ballOnTable.body.translation().z).toBeCloseTo(upperRailGeometry('rewardLeft').start[2], 0);
     } finally {
       sim.dispose();
     }
@@ -137,7 +144,12 @@ describe('push table physics', () => {
       sim.step(dt);
       expect(sim.pieces.size).toBe(1);
       expect(sim.rewardQueued).toBe(119);
-      expect(sim.pieces.values().next().value!.body.translation().y).toBeGreaterThan(UPPER_FEED.reward.start[1]);
+      expect(sim.pieces.values().next().value!.body.translation().y).toBeGreaterThan(upperRailGeometry('rewardLeft').start[1]);
+      stepFor(sim, 0.24);
+      const launched = [...sim.pieces.values()];
+      expect(launched).toHaveLength(2);
+      expect(launched[0]!.body.translation().x).toBeLessThan(0);
+      expect(launched[1]!.body.translation().x).toBeGreaterThan(0);
       sim.setTuning('activeLimit', 120);
       stepFor(sim, 30);
       expect(sim.rewardQueued).toBe(0);
@@ -193,7 +205,7 @@ describe('push table physics', () => {
       const qualification = [...sim.pieces.values()].find(({ qualified }) => qualified)!;
       expect(qualification.collider.shapeType()).toBe(RAPIER.ShapeType.Ball);
       expect(qualification.collider.radius()).toBeCloseTo(QUALIFICATION_RADIUS);
-      expect(qualification.body.translation().y).toBeGreaterThan(UPPER_FEED.reward.start[1]);
+      expect(qualification.body.translation().y).toBeGreaterThan(upperRailGeometry('rewardLeft').start[1]);
       expect(sim.totalSpawned).toBe(1);
       const upper = EXPERIMENT_CONFIG.table.upper;
       for (let step = 0; step < 2 / dt; step += 1) {
@@ -228,8 +240,10 @@ describe('push table physics', () => {
       stepFor(sim, 1);
       expect(sim.totalSpawned).toBe(ball.initialCount + 1);
       expect(exits.filter((event) => event.qualified)).toEqual([]);
-      sim.setAim(-22);
-      sim.enqueue(210, 'sphere');
+      for (let batch = 0; batch < 18; batch += 1) {
+        sim.enqueue(6, 'sphere', 'left');
+        sim.enqueue(6, 'sphere', 'right');
+      }
       for (let time = 0; time < 170 && sim.qualification !== 'idle'; time += dt) sim.step(dt);
       expect(exits.filter((event) => event.qualified)).toEqual([
         expect.objectContaining({ type: 'settled', outlet: 'front' }),

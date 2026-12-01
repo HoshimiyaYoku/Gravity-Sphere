@@ -24,17 +24,15 @@ function boxCollider(box: TableBox): RAPIER.ColliderDesc {
     .setTranslation(...box.center);
 }
 
-export function createUpperFeedRails(world: RAPIER.World, channel: UpperFeed): RAPIER.RigidBody {
-  const feed = UPPER_FEED[channel];
-  const [startX, startY, startZ] = feed.start;
-  const body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(startX, startY, startZ).setRotation(yawRotation(feed.yaw)));
-  const { length, lengthZ, drop, tilt } = upperRailGeometry(channel);
+export function createUpperFeedRails(world: RAPIER.World, channel: UpperFeed): void {
+  const { start: [startX, startY, startZ], yaw, length, run, drop, tilt } = upperRailGeometry(channel);
+  const body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(startX, startY, startZ).setRotation(yawRotation(yaw)));
   for (const x of [-UPPER_FEED.halfGauge, UPPER_FEED.halfGauge]) {
     world.createCollider(RAPIER.ColliderDesc.capsule(length / 2, UPPER_FEED.radius)
-      .setTranslation(x, -drop / 2, lengthZ / 2)
-      .setRotation({ x: Math.sin(tilt / 2), y: 0, z: 0, w: Math.cos(tilt / 2) }).setFriction(0.08), body);
+      .setTranslation(x, -drop / 2, run / 2)
+      .setRotation({ x: Math.sin(tilt / 2), y: 0, z: 0, w: Math.cos(tilt / 2) })
+      .setFriction(0.02).setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min), body);
   }
-  return body;
 }
 
 export function createBallTowerCollider(world: RAPIER.World, friction: number): RAPIER.Collider {
@@ -83,7 +81,7 @@ export function positionPusher(pusher: RAPIER.RigidBody, stageIndex: number, sec
 }
 
 export function applyRollingDrag(body: RAPIER.RigidBody, drag: number, shape?: PieceShape): void {
-  if (shape === 'qualification') drag *= 0.48;
+  if (shape === 'qualification') drag *= 0.95;
   body.setLinearDamping(0.18 + drag * 0.17);
   body.setAngularDamping(drag);
 }

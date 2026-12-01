@@ -48,17 +48,23 @@
           </div>
         </div>
 
-        <div class="controls">
+        <div class="controls drive-controls">
           <button id="toggle-drive" class="button button--primary" type="button">启动推块</button>
-          <button id="spawn-balls" class="button" type="button">投放 6 颗</button>
           <button id="toggle-pause" class="button" type="button">暂停实验</button>
           <button id="reset" class="button" type="button">同种子重置</button>
         </div>
 
-        <label class="tuning-row aim-row" for="feed-aim">
-          <span>普通投球角度 <output id="feed-aim-value" for="feed-aim">0°</output></span>
-          <input type="range" id="feed-aim" min="-36" max="36" step="1" value="0" />
+        <label class="select-row" for="feed-count">
+          <span>每次投球</span>
+          <select id="feed-count">
+            <option value="1">1 颗</option><option value="2">2 颗</option><option value="3">3 颗</option>
+            <option value="4">4 颗</option><option value="5">5 颗</option><option value="6" selected>6 颗</option>
+          </select>
         </label>
+        <div class="controls feed-controls" aria-label="普通投球">
+          <button id="spawn-left" class="button" type="button">左侧投球</button>
+          <button id="spawn-right" class="button" type="button">右侧投球</button>
+        </div>
         <label class="select-row" for="piece-shape">
           <span>投放形状</span>
           <select id="piece-shape">

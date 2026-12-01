@@ -22,18 +22,22 @@ export const STAGES = [table.upper, table.middle, table.lower] as const;
 export const BALL_TOWER: TableBox = { size: [0.78, 1.04, 0.76], center: [-2.69, table.middle.topY + 0.52, 1.10] };
 
 export const UPPER_FEED = {
-  player: { start: [-0.43, 3.50, -4.44], yaw: 0, lengthZ: 1.62, drop: 0.85, speed: 2.30 },
-  reward: { start: [0.95, 3.72, -4.45], yaw: -0.24, lengthZ: 2.55, drop: 1.27, speed: 2.85 },
   halfGauge: 0.112,
   radius: 0.033,
-  maxAimDegrees: 36,
 } as const;
 
-export type UpperFeed = 'player' | 'reward';
+export const UPPER_RAILS = ['playerLeft', 'playerRight', 'rewardLeft', 'rewardRight'] as const;
+export type UpperFeed = typeof UPPER_RAILS[number];
+export type FeedSide = 'left' | 'right';
 
-export function upperRailGeometry(channel: UpperFeed) {
-  const { lengthZ, drop } = UPPER_FEED[channel];
-  return { length: Math.hypot(drop, lengthZ), tilt: Math.atan2(lengthZ, -drop), lengthZ, drop };
+export function upperRailGeometry(rail: UpperFeed) {
+  const player = rail === 'playerLeft' || rail === 'playerRight';
+  const direction = rail === 'playerLeft' || rail === 'rewardLeft' ? 1 : -1;
+  const run = player ? 2.53 : 2.69;
+  const drop = player ? 0.94 : 1.16;
+  const start: Triple = [-direction * (run + 0.78), player ? 3.48 : 3.63, player ? -3.37 : -1.74];
+  return { start, yaw: direction * (Math.PI / 2 - 0.08), speed: player ? 2.36 : 2.70,
+    length: Math.hypot(drop, run), tilt: Math.atan2(run, -drop), run, drop, player };
 }
 
 const pusherWidth = table.width - 0.08;

@@ -8,7 +8,7 @@ import { MINI_GAME_BALLS, type MiniGameBall } from '../draw/miniGameDraw';
 import { SingleHoleView } from '../draw/SingleHoleView';
 import { JackpotWheelView } from '../jpc/JackpotWheelView';
 import { PIECES, PIECE_SHAPES, type PieceShape, type ShapeSelection } from './pieces';
-import { BALL_TOWER, PUSHER_BOX, STAGES, TABLE_BOXES, UPPER_FEED, createLowerDeckMeshData, upperRailGeometry, type TableBox, type UpperFeed } from './tableLayout';
+import { BALL_TOWER, PUSHER_BOX, STAGES, TABLE_BOXES, UPPER_FEED, UPPER_RAILS, createLowerDeckMeshData, upperRailGeometry, type FeedSide, type TableBox, type UpperFeed } from './tableLayout';
 import { TableSimulation, type ExperimentEvent } from './TableSimulation';
 
 export type { ExperimentEvent } from './TableSimulation';
@@ -84,8 +84,6 @@ export class PushTableExperiment {
   private readonly debugLines = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ vertexColors: true, depthTest: false }));
   private readonly pusherViews: THREE.Mesh[] = [];
   private readonly towerView = new THREE.Group();
-  private readonly playerRails = this.createFeedRailView('player');
-  private aimDegrees = 0;
   private readonly pusherMaterial = new THREE.MeshStandardMaterial({ color: 0xbd9357, metalness: 0.45, roughness: 0.44 });
   private simulation: TableSimulation;
   private shape: ShapeSelection = 'sphere';
@@ -125,7 +123,7 @@ export class PushTableExperiment {
     this.simulation = new TableSimulation(DEFAULT_TUNING, this.shape, true, callbacks.onEvent, true);
     this.createTable();
     this.createBallTower();
-    this.scene.add(this.playerRails, this.createFeedRailView('reward'));
+    this.scene.add(...UPPER_RAILS.map((rail) => this.createFeedRailView(rail)));
     this.cabinet.group.scale.setScalar(0.52);
     this.cabinet.group.position.set(-4.08, 1.50, -4.55);
     this.cabinet.group.rotation.y = -Math.PI / 3;
@@ -195,13 +193,8 @@ export class PushTableExperiment {
 
   reset(): void { this.rebuild(); }
 
-  setAim(degrees: number): void {
-    this.aimDegrees = degrees;
-    this.simulation.setAim(degrees);
-  }
-
-  spawnBatch(): void {
-    this.simulation.enqueue(ball.spawnBatchSize, this.shape);
+  spawnBatch(side: FeedSide, count: number): void {
+    this.simulation.enqueue(Math.min(ball.spawnBatchSize, Math.max(1, Math.trunc(count))), this.shape, side);
     this.emitSnapshot();
   }
 
@@ -264,7 +257,6 @@ export class PushTableExperiment {
     if (crowdCapacity !== undefined) tuning.activeLimit = crowdCapacity;
     this.simulation.dispose();
     this.simulation = new TableSimulation(tuning, this.shape, crowdCapacity === undefined, this.callbacks.onEvent, crowdCapacity === undefined);
-    this.simulation.setAim(this.aimDegrees);
     this.simulation.setBallTower(this.towerView.visible);
     for (const slots of this.renderedPieces.values()) slots.length = 0;
     this.stepRunner.reset();
@@ -296,18 +288,17 @@ export class PushTableExperiment {
 
   private createFeedRailView(channel: UpperFeed): THREE.Group {
     const rail = new THREE.Group();
-    const { start, yaw } = UPPER_FEED[channel];
-    const { length, tilt, lengthZ, drop } = upperRailGeometry(channel);
+    const { start, yaw, length, tilt, run, drop, player } = upperRailGeometry(channel);
     rail.position.set(start[0], start[1], start[2]);
     rail.rotation.y = yaw;
     const rod = new THREE.CapsuleGeometry(UPPER_FEED.radius, length, 3, 8);
     const steel = new THREE.MeshStandardMaterial({
-      color: channel === 'player' ? 0x9ddfdb : 0xe5c481, metalness: 0.42, roughness: 0.31,
-      emissive: channel === 'player' ? 0x146760 : 0x715023, emissiveIntensity: 0.48,
+      color: player ? 0x9ddfdb : 0xe5c481, metalness: 0.42, roughness: 0.31,
+      emissive: player ? 0x146760 : 0x715023, emissiveIntensity: 0.48,
     });
     for (const x of [-UPPER_FEED.halfGauge, UPPER_FEED.halfGauge]) {
       const mesh = new THREE.Mesh(rod, steel);
-      mesh.position.set(x, -drop / 2, lengthZ / 2);
+      mesh.position.set(x, -drop / 2, run / 2);
       mesh.rotation.x = tilt;
       rail.add(mesh);
     }
@@ -375,7 +366,6 @@ export class PushTableExperiment {
   }
 
   private syncVisuals(): void {
-    this.playerRails.rotation.y = this.simulation.playerRailAngle;
     this.changedInstances.clear();
     for (const instances of this.instances.values()) instances.count = 0;
     for (const { body, shape, number, qualified, miniGame } of this.simulation.pieces.values()) {

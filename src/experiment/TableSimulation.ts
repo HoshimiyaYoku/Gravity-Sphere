@@ -5,7 +5,7 @@ import { SeededRandom } from '../core/SeededRandom';
 import { SettlementLedger } from '../core/SettlementLedger';
 import type { MiniGameBall } from '../draw/miniGameDraw';
 import { PIECES, PIECE_SHAPES, type PieceShape, type ShapeSelection } from './pieces';
-import { STAGES, UPPER_FEED, upperRailGeometry, type Outlet, type UpperFeed } from './tableLayout';
+import { STAGES, UPPER_FEED, UPPER_RAILS, upperRailGeometry, type FeedSide, type Outlet, type UpperFeed } from './tableLayout';
 import { applyRollingDrag, createBallTowerCollider, createPieceBody, createTableBodies, createUpperFeedRails, positionPusher } from './tablePhysics';
 
 const { ball, physics, table, seed } = EXPERIMENT_CONFIG;
@@ -25,17 +25,16 @@ interface LivePiece {
   collider: RAPIER.Collider;
 }
 
-type FeedRoute = UpperFeed | 'stress';
+const feedRoutes = ['playerLeft', 'playerRight', 'reward'] as const;
+type FeedRoute = typeof feedRoutes[number] | 'stress';
 interface FeedOrder {
   route: FeedRoute;
   remaining: number;
   shape: ShapeSelection | 'qualification';
-  aim?: number;
   miniGame?: MiniGameBall;
 }
 
-const railFeedInterval = 0.18;
-const playerRailTravelSeconds = 1.45;
+const railFeedInterval = 0.20;
 const stressFeedInterval = 0.55;
 const stressBatchSize = 12;
 
@@ -61,12 +60,10 @@ export class TableSimulation {
   private readonly random = new SeededRandom(seed);
   private readonly ledger = new SettlementLedger();
   private readonly feedOrders: FeedOrder[] = [];
-  private readonly feedReadyAt: Record<FeedRoute, number> = { player: 0, reward: 0, stress: 0 };
-  private readonly playerRails: RAPIER.RigidBody;
-  private aim = 0;
-  playerRailAngle = 0;
-  private playerRailClearAt = 0;
-  private lastUpperFeed: UpperFeed = 'reward';
+  private readonly feedReadyAt: Record<FeedRoute, number> = { playerLeft: 0, playerRight: 0, reward: 0, stress: 0 };
+  private readonly lastRailBall: Partial<Record<UpperFeed, LivePiece>> = {};
+  private nextFeedRoute = 0;
+  private nextRewardRail: 'rewardLeft' | 'rewardRight' = 'rewardLeft';
   private driveSeconds = 0;
   private readonly exits = new Map<number, Outlet>();
   private tower: RAPIER.Collider | undefined;
@@ -78,17 +75,12 @@ export class TableSimulation {
     this.surfaces = surfaces;
     this.pushers = pushers;
     this.outletByHandle = outletByHandle;
-    this.playerRails = createUpperFeedRails(this.world, 'player');
-    createUpperFeedRails(this.world, 'reward');
+    for (const rail of UPPER_RAILS) createUpperFeedRails(this.world, rail);
     if (populate) this.populate(initialShape, preloadGate);
   }
 
   get queued(): number { return this.feedOrders.reduce((sum, order) => sum + order.remaining, 0); }
   get rewardQueued(): number { return this.feedOrders.reduce((sum, order) => sum + (order.route === 'reward' ? order.remaining : 0), 0); }
-
-  setAim(degrees: number): void {
-    this.aim = Math.max(-UPPER_FEED.maxAimDegrees, Math.min(UPPER_FEED.maxAimDegrees, degrees)) * Math.PI / 180;
-  }
 
   setTuning<K extends keyof Tuning>(key: K, value: Tuning[K]): void {
     this.tuning[key] = value;
@@ -102,9 +94,8 @@ export class TableSimulation {
     }
   }
 
-  enqueue(count: number, shape: ShapeSelection, stress = false): void {
-    this.feedOrders.push({ route: stress ? 'stress' : 'player', remaining: count, shape, aim: this.aim });
-    if (stress) this.stressTotal += count;
+  enqueue(count: number, shape: ShapeSelection, side: FeedSide = 'left'): void {
+    this.feedOrders.push({ route: side === 'left' ? 'playerLeft' : 'playerRight', remaining: count, shape });
   }
 
   setBallTower(enabled: boolean): void {
@@ -126,7 +117,9 @@ export class TableSimulation {
   startStressFeed(shape: ShapeSelection): void {
     this.stressFed = this.totalSpawned;
     this.stressTotal = this.stressFed;
-    this.enqueue(ball.stressCount - this.stressFed, shape, true);
+    const remaining = ball.stressCount - this.stressFed;
+    this.feedOrders.push({ route: 'stress', remaining, shape });
+    this.stressTotal += remaining;
   }
 
   loadCrowdStress(count: 600 | 1000): void {
@@ -160,10 +153,11 @@ export class TableSimulation {
 
   step(dt: number): void {
     this.seconds += dt;
-    this.updatePlayerRails();
-    const first = this.lastUpperFeed === 'reward' ? 'player' : 'reward';
-    this.feed(first);
-    this.feed(first === 'player' ? 'reward' : 'player');
+    const first = this.nextFeedRoute;
+    for (let offset = 0; offset < feedRoutes.length; offset += 1) {
+      const index = (first + offset) % feedRoutes.length;
+      if (this.feed(feedRoutes[index]!)) this.nextFeedRoute = (index + 1) % feedRoutes.length;
+    }
     this.feed('stress');
 
     if (this.running) this.driveSeconds += dt;
@@ -191,7 +185,7 @@ export class TableSimulation {
 
   private createPiece(x: number, y: number, z: number, selection: ShapeSelection | 'qualification', options: {
     resting?: boolean; miniGame?: MiniGameBall; velocity?: RAPIER.Vector;
-  } = {}): void {
+  } = {}): LivePiece {
     const number = this.totalSpawned + 1;
     const shape = selection === 'mixed' ? PIECE_SHAPES[(number - 1) % PIECE_SHAPES.length]! : selection;
     const qualified = shape === 'qualification';
@@ -201,10 +195,12 @@ export class TableSimulation {
     );
     if (options.velocity) body.setLinvel(options.velocity, true);
     const id = `ball-${String(number).padStart(4, '0')}`;
-    this.pieces.set(collider.handle, { id, number, shape, qualified, miniGame: options.miniGame, body, collider });
+    const piece = { id, number, shape, qualified, miniGame: options.miniGame, body, collider };
+    this.pieces.set(collider.handle, piece);
     if (options.resting) body.sleep();
     this.totalSpawned = number;
     this.peakActive = Math.max(this.peakActive, this.pieces.size);
+    return piece;
   }
 
   private populate(shape: ShapeSelection, preloadGate: boolean): void {
@@ -234,47 +230,53 @@ export class TableSimulation {
     }
   }
 
-  private updatePlayerRails(): void {
-    const desired = this.feedOrders.find((order) => order.route === 'player')?.aim ?? this.aim;
-    if (desired === this.playerRailAngle || this.seconds < this.playerRailClearAt) return;
-    this.playerRailAngle = desired;
-    this.playerRails.setRotation({ x: 0, y: Math.sin(desired / 2), z: 0, w: Math.cos(desired / 2) }, true);
-  }
-
-  private feed(route: FeedRoute): void {
-    if (this.seconds < this.feedReadyAt[route] || this.pieces.size >= this.tuning.activeLimit) return;
+  private feed(route: FeedRoute): boolean {
+    if (this.seconds < this.feedReadyAt[route] || this.pieces.size >= this.tuning.activeLimit) return false;
     const orderIndex = this.feedOrders.findIndex((order) => order.route === route);
     const order = this.feedOrders[orderIndex];
-    if (!order) return;
+    if (!order) return false;
     let count = 1;
     if (route === 'stress') {
       count = Math.min(order.remaining, stressBatchSize, this.tuning.activeLimit - this.pieces.size);
       this.feedStress(order, count);
     } else {
-      if (route === 'player' && order.aim !== this.playerRailAngle) return;
-      this.releaseFromUpperRail(route, order);
-      this.lastUpperFeed = route;
+      const rail = route === 'reward' ? this.nextRewardRail : route;
+      if (!this.railHasRoom(rail, order.shape)) return false;
+      this.releaseFromUpperRail(rail, order);
+      if (route === 'reward') this.nextRewardRail = rail === 'rewardLeft' ? 'rewardRight' : 'rewardLeft';
     }
     order.remaining -= count;
     if (order.remaining === 0) this.feedOrders.splice(orderIndex, 1);
-    this.feedReadyAt[route] = this.seconds + (route === 'stress' ? stressFeedInterval
-      : order.shape === 'qualification' || this.feedOrders[orderIndex]?.shape === 'qualification' ? 0.34 : railFeedInterval);
+    this.feedReadyAt[route] = this.seconds + (route === 'stress' ? stressFeedInterval : railFeedInterval);
+    return true;
   }
 
-  private releaseFromUpperRail(route: UpperFeed, order: FeedOrder): void {
-    const { start, yaw, speed } = UPPER_FEED[route];
-    const angle = route === 'player' ? this.playerRailAngle : yaw;
-    const { length, lengthZ, drop } = upperRailGeometry(route);
+  private railHasRoom(rail: UpperFeed, nextShape: FeedOrder['shape']): boolean {
+    const last = this.lastRailBall[rail];
+    if (!last || this.pieces.get(last.collider.handle) !== last) return true;
+    const { start, run, yaw, drop } = upperRailGeometry(rail);
+    const { x, y, z } = last.body.translation();
+    const dx = x - start[0];
+    const dz = z - start[2];
+    const progress = dx * Math.sin(yaw) + dz * Math.cos(yaw);
+    const across = dx * Math.cos(yaw) - dz * Math.sin(yaw);
+    if (progress > run + 0.12 || Math.abs(across) > 0.44 || y < start[1] - drop * Math.max(0, progress) / run - 0.08) return true;
+    // Irregular pieces may tumble in place. Wait until they, and larger qualification balls, clear the rail.
+    if (last.shape !== 'sphere' || nextShape !== 'sphere') return false;
+    const releasePoint = 0.13;
+    return progress >= releasePoint + 2 * ball.radius + 0.15;
+  }
+
+  private releaseFromUpperRail(rail: UpperFeed, order: FeedOrder): void {
+    const { start, yaw, speed, length, run, drop } = upperRailGeometry(rail);
     const rollRadius = order.shape === 'qualification' ? PIECES.qualification.clearance : ball.radius;
-    const height = Math.sqrt((rollRadius + UPPER_FEED.radius) ** 2 - UPPER_FEED.halfGauge ** 2) * length / lengthZ;
+    const height = Math.sqrt((rollRadius + UPPER_FEED.radius) ** 2 - UPPER_FEED.halfGauge ** 2) * length / run;
     const clearance = order.shape === 'mixed' ? PIECES[PIECE_SHAPES[this.totalSpawned % PIECE_SHAPES.length]!].clearance : PIECES[order.shape].clearance;
     const onward = 0.13;
-    this.createPiece(start[0] + onward * Math.sin(angle), start[1] - onward * drop / lengthZ + height + 0.007 - clearance,
-      start[2] + onward * Math.cos(angle), order.shape, {
-        miniGame: order.miniGame,
-        velocity: { x: speed * Math.sin(angle), y: -speed * drop / lengthZ, z: speed * Math.cos(angle) },
-      });
-    if (route === 'player') this.playerRailClearAt = this.seconds + playerRailTravelSeconds;
+    const sin = Math.sin(yaw);
+    const cos = Math.cos(yaw);
+    this.lastRailBall[rail] = this.createPiece(start[0] + onward * sin, start[1] - onward * drop / run + height + 0.007 - clearance,
+      start[2] + onward * cos, order.shape, { miniGame: order.miniGame, velocity: { x: speed * sin, y: -speed * drop / run, z: speed * cos } });
     if (order.shape === 'qualification') this.qualification = 'on-table';
   }
 

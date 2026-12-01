@@ -6,7 +6,6 @@ import { GATE_WINDOW, GateChallenge } from './draw/GateChallenge';
 import { MINI_DRAW_CHARGE, MINI_DRAW_INTERVAL, MINI_GAME_BALLS } from './draw/miniGameDraw';
 import { PushTableExperiment, type ExperimentEvent, type ExperimentSnapshot } from './experiment/PushTableExperiment';
 import { PIECE_SHAPES } from './experiment/pieces';
-import { UPPER_FEED } from './experiment/tableLayout';
 import { createJpcFlow } from './jpc/JpcFlow';
 
 function element<T extends HTMLElement>(id: string): T {
@@ -30,7 +29,7 @@ async function boot(): Promise<void> {
   const stats = element('debug-stats');
   const drive = element<HTMLButtonElement>('toggle-drive');
   const pause = element<HTMLButtonElement>('toggle-pause');
-  const spawn = element<HTMLButtonElement>('spawn-balls');
+  const feedCount = element<HTMLSelectElement>('feed-count');
   const eventLog = element('event-log');
   const qualify = element<HTMLButtonElement>('qualify');
   const qualificationState = element('qualification-state');
@@ -260,15 +259,6 @@ async function boot(): Promise<void> {
   bindTuning('friction', 'friction');
   bindTuning('rolling-drag', 'rollingDrag');
   bindTuning('active-limit', 'activeLimit');
-  const aim = element<HTMLInputElement>('feed-aim');
-  const aimValue = element('feed-aim-value');
-  aim.min = String(-UPPER_FEED.maxAimDegrees);
-  aim.max = String(UPPER_FEED.maxAimDegrees);
-  aim.value = '0';
-  aim.addEventListener('input', () => {
-    aimValue.textContent = `${aim.value}°`;
-    experiment.setAim(Number(aim.value));
-  });
 
   const shape = element<HTMLSelectElement>('piece-shape');
   shape.value = 'sphere';
@@ -283,7 +273,9 @@ async function boot(): Promise<void> {
   experiment.setBallTower(tower.checked);
   drive.addEventListener('click', () => experiment.toggleDrive());
   pause.addEventListener('click', () => experiment.togglePause());
-  spawn.addEventListener('click', () => experiment.spawnBatch());
+  for (const side of ['left', 'right'] as const) {
+    element(`spawn-${side}`).addEventListener('click', () => experiment.spawnBatch(side, Number(feedCount.value)));
+  }
   element('reset').addEventListener('click', () => {
     qualificationReport = '';
     miniCharge = 0;
