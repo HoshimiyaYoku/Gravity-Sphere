@@ -1,13 +1,13 @@
 import { FixedStepRunner } from '../core/FixedStepRunner';
 import { WHEEL_POCKETS, jpTypeAtCrossing, type JpType, type JpId } from '../draw/JpTypeDraw';
 import { MINI_DRAW_OPTIONS, miniDrawIndexAtCrossing, type MiniDrawOption } from '../draw/miniGameDraw';
-import { DRAW_LAYOUT, SingleHolePhysics } from '../draw/SingleHolePhysics';
+import { DRAW_LAYOUT, DRAW_RAIL, SingleHolePhysics } from '../draw/SingleHolePhysics';
 import type { SingleHoleView } from '../draw/SingleHoleView';
 import { JACKPOT_WHEEL, JackpotWheelPhysics } from './JackpotWheelPhysics';
 import type { JackpotWheelView } from './JackpotWheelView';
 
 const RETRY_AFTER_SECONDS = 38;
-const REVEAL_SECONDS = 0.78;
+const MAX_RAIL_SECONDS = 4.5;
 
 interface Callbacks {
   onTypeLocked: (label: string) => void;
@@ -129,13 +129,9 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
       result = { jp };
     }
     trackWheel(point);
-    if (reducedMotion.matches) {
-      finishReveal();
-      return;
-    }
     phase = 'revealing';
-    status.textContent = '实体球已穿孔，轮盘已停止。';
-    cabinet.setDisplay(drawTitle(), '落孔揭晓');
+    status.textContent = '轮盘已停止 · 看球沿双钢轨落下。';
+    cabinet.setDisplay(drawTitle(), '双轨接球');
   }
 
   function trackWheel({ x, z }: Readonly<{ x: number; z: number }>): void {
@@ -149,12 +145,12 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     }
     if (!physics || (phase !== 'rolling' && phase !== 'revealing')) return;
     const draw = physics;
-    const elapsed = Math.min(seconds, 0.10);
     stepRunner.advance(seconds, (dt) => {
       if (phase === 'rolling') {
         simulatedSeconds += dt;
         if (draw.step()) capture(draw.collectionPoint!);
       } else if (phase === 'revealing') {
+        revealElapsed += dt;
         draw.step();
       }
     });
@@ -173,8 +169,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
       status.textContent = '球尚未穿孔，可以继续等待或复位。';
     }
     if (phase === 'revealing') {
-      revealElapsed += elapsed;
-      if (revealElapsed >= REVEAL_SECONDS) finishReveal();
+      if (draw.ballPosition.z >= DRAW_RAIL.endZ || revealElapsed >= MAX_RAIL_SECONDS) finishReveal();
     }
   }
 
@@ -218,10 +213,10 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     const elapsed = Math.floor(physics.seconds);
     if (elapsed === lastChallengeSecond) return;
     lastChallengeSecond = elapsed;
-    const detail = physics.seconds >= JACKPOT_WHEEL.brakeStart ? '减速入孔' : '轮盘运行';
+    const detail = physics.braking ? '机械制动' : '轮盘运行';
     cabinet.setDisplay(jp.label, `${detail}　${elapsed}s`);
-    if (elapsed === JACKPOT_WHEEL.brakeStart) status.textContent = '轮盘开始减速，等待实体球真正入孔。';
-    if (physics.seconds >= 95) {
+    if (physics.braking && elapsed <= Math.ceil(physics.brakeStart)) status.textContent = '机械开始制动 · 等待实体球入孔。';
+    if (physics.seconds >= physics.brakeEnd + 18) {
       retry.hidden = false;
       status.textContent = '球尚未入孔。可以继续等待，或复位这一轮。';
     }

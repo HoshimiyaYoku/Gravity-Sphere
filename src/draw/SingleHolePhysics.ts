@@ -15,6 +15,15 @@ export const DRAW_LAYOUT = {
   chuteBottomY: 0.03,
 } as const;
 
+export const DRAW_RAIL = {
+  halfGauge: 0.13,
+  radius: 0.055,
+  startY: -0.94,
+  startZ: 0.86,
+  endY: -1.88,
+  endZ: 3.45,
+} as const;
+
 const passageY = DRAW_LAYOUT.innerY - DRAW_LAYOUT.ballRadius - 0.04;
 
 function floorY(radius: number): number {
@@ -33,7 +42,7 @@ export function createBowlMeshData(): { vertices: Float32Array; indices: Uint32A
     [layout.outerRadius, layout.outerY],
     [layout.outerRadius, layout.wallTopY],
   ] as const;
-  const vertices = new Float32Array((rings.length * layout.segments + 1) * 3);
+  const vertices = new Float32Array(rings.length * layout.segments * 3);
   const indices: number[] = [];
 
   for (const [ring, [radius, y]] of rings.entries()) {
@@ -46,11 +55,8 @@ export function createBowlMeshData(): { vertices: Float32Array; indices: Uint32A
     }
   }
 
-  const floorCenter = rings.length * layout.segments;
-  vertices[floorCenter * 3 + 1] = layout.chuteBottomY;
   for (let segment = 0; segment < layout.segments; segment += 1) {
     const next = (segment + 1) % layout.segments;
-    indices.push(floorCenter, next, segment);
     for (let ring = 0; ring < rings.length - 1; ring += 1) {
       const a = ring * layout.segments + segment;
       const b = ring * layout.segments + next;
@@ -61,6 +67,33 @@ export function createBowlMeshData(): { vertices: Float32Array; indices: Uint32A
   }
 
   return { vertices, indices: new Uint32Array(indices) };
+}
+
+/** The open V below the throat funnels the already captured ball onto the two rails. */
+export function createDrawGuideMeshData() {
+  return {
+    vertices: new Float32Array([
+      -0.72, -0.12, -0.76, 0, -0.48, -0.76, 0.72, -0.12, -0.76,
+      -0.24, -0.72, DRAW_RAIL.startZ, 0, DRAW_RAIL.startY, DRAW_RAIL.startZ, 0.24, -0.72, DRAW_RAIL.startZ,
+      -0.72, 0.12, -0.76, 0.72, 0.12, -0.76,
+      -0.24, -0.41, DRAW_RAIL.startZ, 0.24, -0.41, DRAW_RAIL.startZ,
+    ]),
+    indices: new Uint32Array([
+      0, 3, 1, 1, 3, 4, 1, 4, 2, 2, 4, 5,
+      0, 1, 6, 1, 7, 6, 1, 2, 7,
+      0, 6, 3, 3, 6, 8, 2, 5, 7, 5, 9, 7,
+    ]),
+  };
+}
+
+export function drawRailPose() {
+  const length = Math.hypot(DRAW_RAIL.endY - DRAW_RAIL.startY, DRAW_RAIL.endZ - DRAW_RAIL.startZ);
+  return {
+    length,
+    angle: Math.atan2(DRAW_RAIL.endZ - DRAW_RAIL.startZ, DRAW_RAIL.endY - DRAW_RAIL.startY),
+    y: (DRAW_RAIL.startY + DRAW_RAIL.endY) / 2,
+    z: (DRAW_RAIL.startZ + DRAW_RAIL.endZ) / 2,
+  };
 }
 
 export class SingleHolePhysics {
@@ -86,6 +119,16 @@ export class SingleHolePhysics {
     const bowl = createBowlMeshData();
     this.world.createCollider(RAPIER.ColliderDesc.trimesh(bowl.vertices, bowl.indices, RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES)
       .setFriction(0.34).setRestitution(0.05));
+
+    const guide = createDrawGuideMeshData();
+    this.world.createCollider(RAPIER.ColliderDesc.trimesh(guide.vertices, guide.indices, RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES)
+      .setFriction(0.25).setRestitution(0.02));
+    const rail = drawRailPose();
+    for (const x of [-DRAW_RAIL.halfGauge, DRAW_RAIL.halfGauge]) {
+      this.world.createCollider(RAPIER.ColliderDesc.capsule(rail.length / 2, DRAW_RAIL.radius)
+        .setTranslation(x, rail.y, rail.z).setRotation({ x: Math.sin(rail.angle / 2), y: 0, z: 0, w: Math.cos(rail.angle / 2) })
+        .setFriction(0.27).setRestitution(0.02));
+    }
 
     this.collectionSensor = this.world.createCollider(RAPIER.ColliderDesc.cylinder(0.16, layout.innerRadius - 0.025)
       .setTranslation(0, passageY, 0).setSensor(true));

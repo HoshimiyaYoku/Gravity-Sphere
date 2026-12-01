@@ -6,6 +6,7 @@ export const MINI_GAME_BALLS = {
 export type MiniGameBall = keyof typeof MINI_GAME_BALLS;
 
 export const MINI_DRAW_CHARGE = 8;
+export const MINI_DRAW_INTERVAL = 10;
 
 type MiniDrawOutcome =
   | { kind: 'mini'; ball: MiniGameBall; color: number; label: string }

@@ -10,8 +10,8 @@ export const JACKPOT_WHEEL = {
   ballRadius: 0.113,
   holeHalfAngle: 0.177,
   shutterY: -0.093,
-  brakeStart: 53,
-  brakeEnd: 69,
+  brakeStartRange: [32, 71],
+  brakeDurationRange: [12, 19],
   wallTop: 0.56,
   floorY: -0.47,
 } as const;
@@ -79,6 +79,8 @@ export class JackpotWheelPhysics {
   private pocket: number | undefined;
   private enteredSlot: number | undefined;
   private steps = 0;
+  readonly brakeStart: number;
+  readonly brakeEnd: number;
   angle: number;
   shutterAngle: number;
   speed = 4.7;
@@ -109,6 +111,8 @@ export class JackpotWheelPhysics {
     const r = random.range(1.43, 1.63);
     const azimuth = random.range(0, 2 * Math.PI);
     const speed = random.range(1.5, 2.6) * this.direction;
+    this.brakeStart = random.range(...layout.brakeStartRange);
+    this.brakeEnd = this.brakeStart + random.range(...layout.brakeDurationRange);
     this.ball = this.world.createRigidBody(RAPIER.RigidBodyDesc.dynamic()
       .setTranslation(r * Math.cos(azimuth), 0.30, r * Math.sin(azimuth))
       .setLinvel(-speed * Math.sin(azimuth), 0, speed * Math.cos(azimuth))
@@ -119,6 +123,7 @@ export class JackpotWheelPhysics {
   }
 
   get seconds(): number { return this.steps * layout.stepSeconds; }
+  get braking(): boolean { return this.seconds >= this.brakeStart; }
   get ballPosition(): RAPIER.Vector { return this.ball.translation(); }
 
   /** Only a real downward passage through the deck and shutter can settle the draw. */
@@ -127,7 +132,7 @@ export class JackpotWheelPhysics {
     const before = this.ball.translation();
     const previousShutterAngle = this.shutterAngle;
     this.steps += 1;
-    const linear = Math.min(1, Math.max(0, (this.seconds - layout.brakeStart) / (layout.brakeEnd - layout.brakeStart)));
+    const linear = Math.min(1, Math.max(0, (this.seconds - this.brakeStart) / (this.brakeEnd - this.brakeStart)));
     const brake = linear * linear * (3 - 2 * linear);
     this.speed = 4.7 + (0.26 - 4.7) * brake;
     this.angle += this.direction * this.speed * layout.stepSeconds;

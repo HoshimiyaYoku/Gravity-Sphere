@@ -1,7 +1,7 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { beforeAll, describe, expect, it } from 'vitest';
 
-import { createBowlMeshData, DRAW_LAYOUT, SingleHolePhysics } from './SingleHolePhysics';
+import { createBowlMeshData, DRAW_LAYOUT, DRAW_RAIL, SingleHolePhysics } from './SingleHolePhysics';
 import { MINI_DRAW_OPTIONS, MINI_SECTOR_ANGLE, miniDrawIndexAtCrossing } from './miniGameDraw';
 
 beforeAll(async () => { await RAPIER.init(); });
@@ -49,7 +49,7 @@ describe('single-hole Rapier draw', () => {
       world.step();
       const rayFrom = (x: number, z: number) => new RAPIER.Ray({ x, y: 2, z }, { x: 0, y: -1, z: 0 });
       const center = world.castRay(rayFrom(0, 0), 2, true);
-      expect(center?.timeOfImpact).toBeCloseTo(2 - DRAW_LAYOUT.chuteBottomY, 4);
+      expect(center).toBeNull();
       for (const phi of [0, 0.55, 1.2, 1.95, 2.6, 3.35, 4.12, 4.9, 5.75]) {
         const track = world.castRay(rayFrom(Math.cos(phi), Math.sin(phi)), 2, true);
         expect(track).not.toBeNull();
@@ -116,6 +116,24 @@ describe('single-hole Rapier draw', () => {
         const bearing = (index + offset) * MINI_SECTOR_ANGLE;
         expect(miniDrawIndexAtCrossing({ x: Math.cos(bearing), z: Math.sin(bearing) })).toBe(index);
       }
+    }
+  });
+
+  it.each([0, 48, 68, 95])('takes a captured ball to the end of the physical rails for seed %i', (seed) => {
+    const physics = new SingleHolePhysics(seed);
+    try {
+      let captured = false;
+      for (let step = 0; step < 38 / DRAW_LAYOUT.stepSeconds; step += 1) {
+        captured = physics.step() || captured;
+        const { x, y, z } = physics.ballPosition;
+        if (!captured || z < DRAW_RAIL.endZ) continue;
+        expect(Math.abs(x)).toBeLessThan(0.3);
+        expect(y).toBeGreaterThan(DRAW_RAIL.endY);
+        return;
+      }
+      throw new Error('The ball did not reach the rail exit');
+    } finally {
+      physics.dispose();
     }
   });
 });

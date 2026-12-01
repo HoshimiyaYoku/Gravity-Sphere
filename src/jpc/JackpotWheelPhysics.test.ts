@@ -9,11 +9,11 @@ beforeAll(async () => { await RAPIER.init(); });
 function draw(seed: number): { slot: number; seconds: number } {
   const wheel = new JackpotWheelPhysics(seed);
   try {
-    while (wheel.seconds < JACKPOT_WHEEL.brakeStart) expect(wheel.step()).toBeUndefined();
     const fullSpeed = wheel.speed;
-    while (wheel.seconds < JACKPOT_WHEEL.brakeEnd) {
+    while (wheel.seconds < wheel.brakeEnd + 18) {
       const slot = wheel.step();
       if (slot === undefined) continue;
+      expect(wheel.braking).toBe(true);
       expect(wheel.speed).toBeLessThan(fullSpeed);
       expect(wheel.ballPosition.y + JACKPOT_WHEEL.ballRadius).toBeLessThan(JACKPOT_WHEEL.shutterY);
       expect(wheel.step()).toBeUndefined();
@@ -25,15 +25,17 @@ function draw(seed: number): { slot: number; seconds: number } {
   }
 }
 
-it('settles through a real aperture around one minute and reproduces a seeded draw', () => {
+it('reproduces the physical landing time and award for the same seed', () => {
   const result = draw(0);
-  expect(result.seconds).toBeGreaterThan(55);
-  expect(result.seconds).toBeLessThan(66);
   expect(draw(0)).toEqual(result);
 }, 15_000);
 
-it('physically reaches all reward values on a fixed seed sample', () => {
-  const rewards = new Set<number | 'JP'>();
-  for (let seed = 0; seed < 12; seed += 1) rewards.add(WHEEL_POCKETS[draw(seed).slot]!);
+it('spreads real landing times while reaching all reward values', () => {
+  const seeds = [...Array.from({ length: 20 }, (_, seed) => seed), 64];
+  const results = seeds.map(draw);
+  const rewards = new Set(results.map(({ slot }) => WHEEL_POCKETS[slot]!));
+  const times = results.map(({ seconds }) => seconds);
+  expect(Math.min(...times)).toBeLessThan(48);
+  expect(Math.max(...times)).toBeGreaterThan(70);
   expect(rewards).toEqual(new Set([100, 200, 300, 'JP']));
-}, 15_000);
+}, 25_000);

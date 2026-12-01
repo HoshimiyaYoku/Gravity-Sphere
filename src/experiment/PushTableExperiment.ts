@@ -123,7 +123,8 @@ export class PushTableExperiment {
     this.createTable();
     this.createBallTower();
     this.cabinet.group.scale.setScalar(0.52);
-    this.cabinet.group.position.set(-3.9, 1.50, -4.55);
+    this.cabinet.group.position.set(-4.08, 1.50, -4.55);
+    this.cabinet.group.rotation.y = -Math.PI / 3;
     this.cabinet.displayGroup.scale.setScalar(1.94);
     this.cabinet.displayGroup.position.set(0, 4.20, -6.35);
     const { ember, star } = this.jackpotBoards;

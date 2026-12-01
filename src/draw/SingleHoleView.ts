@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 import { JP_TYPES } from './JpTypeDraw';
 import { MINI_DRAW_CHARGE, MINI_DRAW_OPTIONS, MINI_SECTOR_ANGLE } from './miniGameDraw';
-import { createBowlMeshData, DRAW_LAYOUT, type SingleHolePhysics } from './SingleHolePhysics';
+import { createBowlMeshData, createDrawGuideMeshData, DRAW_LAYOUT, DRAW_RAIL, drawRailPose, type SingleHolePhysics } from './SingleHolePhysics';
 
 const screenWidth = 4.18;
 const screenHeight = screenWidth * 9 / 16;
@@ -83,7 +83,7 @@ function bowlGeometry(): THREE.BufferGeometry {
 export class SingleHoleView {
   readonly group = new THREE.Group();
   readonly displayGroup = new THREE.Group();
-  private readonly ball: THREE.Mesh;
+  private readonly ball: THREE.Mesh<THREE.SphereGeometry, THREE.MeshStandardMaterial>;
   private readonly miniDial = dialTexture(MINI_DRAW_OPTIONS);
   private readonly jpDial = dialTexture(JP_TYPES.map(({ label }, index) => ({ label, color: index === 0 ? 0xd69351 : 0x66b6c8 })));
   private readonly wheel: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
@@ -99,6 +99,7 @@ export class SingleHoleView {
   private animationTime = 0;
   private animated = false;
   private charge = 0;
+  private cooldown = 0;
   private title = '小游戏轮盘';
   private status = '等待正面出球';
 
@@ -116,11 +117,34 @@ export class SingleHoleView {
     const outerTrim = new THREE.Mesh(new THREE.TorusGeometry(outerRadius + 0.025, 0.023, 4, 48), brass);
     outerTrim.rotation.x = Math.PI / 2;
     outerTrim.position.y = wallTopY - 0.018;
-    const housing = new THREE.Mesh(new THREE.BoxGeometry(4.85, 3.28, 5.1), brass);
-    housing.position.set(0, -1.65, -0.06);
+    const base = new THREE.Mesh(new THREE.BoxGeometry(4.65, 0.30, 5.0), brass);
+    base.position.set(0, -2.17, 0.18);
+    const postGeometry = new THREE.BoxGeometry(0.28, 2.43, 0.28);
+    for (const x of [-1.48, 1.48]) {
+      const post = new THREE.Mesh(postGeometry, brass);
+      post.position.set(x, -0.92, -1.05);
+      this.group.add(post);
+    }
+    const { vertices, indices } = createDrawGuideMeshData();
+    const guideGeometry = new THREE.BufferGeometry();
+    guideGeometry.setAttribute('position', new THREE.BufferAttribute(vertices, 3));
+    guideGeometry.setIndex(new THREE.BufferAttribute(indices, 1));
+    guideGeometry.computeVertexNormals();
+    const guide = new THREE.Mesh(guideGeometry, new THREE.MeshStandardMaterial({
+      color: 0x557571, metalness: 0.31, roughness: 0.48, side: THREE.DoubleSide,
+    }));
+    const rail = drawRailPose();
+    const railGeometry = new THREE.CapsuleGeometry(DRAW_RAIL.radius, rail.length, 2, 8);
+    const steel = new THREE.MeshStandardMaterial({ color: 0xbcdcd7, metalness: 0.38, roughness: 0.34, emissive: 0x527572, emissiveIntensity: 0.32 });
+    for (const x of [-DRAW_RAIL.halfGauge, DRAW_RAIL.halfGauge]) {
+      const track = new THREE.Mesh(railGeometry, steel);
+      track.rotation.x = rail.angle;
+      track.position.set(x, rail.y, rail.z);
+      this.group.add(track);
+    }
     const backing = new THREE.Mesh(new THREE.BoxGeometry(screenWidth + 0.32, screenHeight + 0.26, 0.24), brass);
     backing.position.z = -0.13;
-    this.group.add(openingTrim, outerTrim, housing);
+    this.group.add(openingTrim, outerTrim, base, guide);
     this.displayGroup.add(backing);
     for (const [index, { color }] of MINI_DRAW_OPTIONS.entries()) {
       const start = -(index + 0.5) * MINI_SECTOR_ANGLE + 0.03;
@@ -166,6 +190,7 @@ export class SingleHoleView {
     if (!physics) return;
     const position = physics.ballPosition;
     this.ball.position.set(position.x, position.y, position.z);
+    this.ball.material.emissiveIntensity = physics.collectionPoint ? 1.7 : 0.48;
   }
 
   setWheel(degrees: number): void {
@@ -211,9 +236,10 @@ export class SingleHoleView {
     this.paintDisplay();
   }
 
-  setCharge(value: number): void {
-    if (this.charge === value) return;
+  setCharge(value: number, cooldown: number): void {
+    if (this.charge === value && this.cooldown === cooldown) return;
     this.charge = value;
+    this.cooldown = cooldown;
     this.paintDisplay();
   }
 
@@ -235,7 +261,8 @@ export class SingleHoleView {
     ctx.fillText(this.status, 38, 207, 375);
     ctx.fillStyle = '#a8dccc';
     ctx.font = '30px system-ui, sans-serif';
-    ctx.fillText(`蓄能　${this.charge} / ${MINI_DRAW_CHARGE}`, 38, 292, 375);
+    const interval = this.cooldown ? `　休息 ${this.cooldown}s` : '';
+    ctx.fillText(`蓄能　${this.charge} / ${MINI_DRAW_CHARGE}${interval}`, 38, 292, 375);
     for (let index = 0; index < MINI_DRAW_CHARGE; index += 1) {
       ctx.fillStyle = index < this.charge ? '#75dfc9' : '#2c4a43';
       ctx.fillRect(38 + index * 46, 314, 37, 16);

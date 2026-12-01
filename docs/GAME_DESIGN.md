@@ -20,6 +20,8 @@
 
 配重球对应计划中的平衡挑战，闸门球对应闸门择时。推出球后目前只记录收集。下一步可先试作一项小游戏，让正面推出对应球、启动挑战、达标、发出实体资格球的整段可玩。上方轨道作为正式资格球发放的候选路径，资格球从正面推出才开启 JPC。小游戏达标方式、上方轨道、资格槽位、修复进度和跨局保存待决定或实现。
 
+小游戏轮盘每轮结算后暂设 10 秒间隔，期间出球仍累积蓄能。下一轮等八格蓄满、间隔结束且机台空闲后发球。单孔球穿孔时锁定结果，接着沿实体钢轨滚出。屏幕重点显示实际机械状态和当前可做的动作。
+
 街机参考是蓄能与物理事件之间的接力。《VenusFountain》用可见的轮盘进度、落球入孔和多类奖格串起阶段。《GRANDCROSS CHRONICLE》在推出实体球后开启卫星挑战，再由其中的孔位进入 JPC。Gravity Sphere 采用普通球蓄能和单孔实体抽选，自行设计后续小游戏与资格球路径。 [VenusFountain 官方玩法](https://www.konami.com/arcadegames/products/site/am_venusfountain/info.html) · [GRANDCROSS CHRONICLE 官方玩法](https://www.konami.com/arcadegames/products/site/am_grandcrosschronicle/info.html)
 
 ## 基础抽选表现

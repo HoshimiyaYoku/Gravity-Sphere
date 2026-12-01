@@ -2,7 +2,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 
 import './style.css';
 import { DEFAULT_TUNING } from './config/experiment';
-import { MINI_DRAW_CHARGE, MINI_GAME_BALLS } from './draw/miniGameDraw';
+import { MINI_DRAW_CHARGE, MINI_DRAW_INTERVAL, MINI_GAME_BALLS } from './draw/miniGameDraw';
 import { PushTableExperiment, type ExperimentEvent, type ExperimentSnapshot } from './experiment/PushTableExperiment';
 import { PIECE_SHAPES } from './experiment/pieces';
 import { createJpcFlow } from './jpc/JpcFlow';
@@ -33,10 +33,14 @@ async function boot(): Promise<void> {
   const qualificationState = element('qualification-state');
   const chargeMeter = element<HTMLProgressElement>('mini-charge');
   const chargeCount = element('mini-charge-count');
+  const chargeHint = element('mini-charge-hint');
+  const chargeInstructions = chargeHint.textContent;
   const chargeSlots = Array.from({ length: MINI_DRAW_CHARGE }, () => document.createElement('span'));
   element('mini-charge-slots').replaceChildren(...chargeSlots);
   chargeMeter.max = MINI_DRAW_CHARGE;
   let miniCharge = 0;
+  let miniCooldown = 0;
+  let shownCooldown = 0;
   let pendingJpc = false;
   let stressMode = false;
   let qualificationReport = '';
@@ -110,23 +114,25 @@ async function boot(): Promise<void> {
     onSnapshot: updatePanel,
     onEvent: appendEvent,
     onFrame: (seconds) => {
+      miniCooldown = Math.max(0, miniCooldown - Math.min(seconds, 0.1));
       jpc.tick(seconds);
       if (!stressMode && jpc.idle) {
         if (pendingJpc) {
           pendingJpc = false;
           qualificationReport = '资格球已从正面落下。';
           jpc.open('jp');
-        } else if (miniCharge >= MINI_DRAW_CHARGE) {
+        } else if (miniCharge >= MINI_DRAW_CHARGE && miniCooldown === 0) {
           miniCharge -= MINI_DRAW_CHARGE;
           jpc.open('mini');
         }
       }
-      showCharge(jpc.drawingMini ? MINI_DRAW_CHARGE : Math.min(miniCharge, MINI_DRAW_CHARGE));
+      showCharge(jpc.drawingMini ? MINI_DRAW_CHARGE : Math.min(miniCharge, MINI_DRAW_CHARGE), Math.ceil(miniCooldown));
     },
   });
   const jpc = createJpcFlow(element('jpc-controls'), experiment.cabinet, experiment.jackpotBoards, {
     onTypeLocked: (label) => appendLog(`JPC 实体球穿孔 · 类型锁定 ${label}`),
     onMiniResult: (result) => {
+      miniCooldown = MINI_DRAW_INTERVAL;
       switch (result.kind) {
         case 'mini': experiment.awardMiniGameBall(result.ball); break;
         case 'balls': experiment.awardBalls(result.amount); break;
@@ -143,12 +149,17 @@ async function boot(): Promise<void> {
     },
   });
 
-  function showCharge(value: number): void {
-    if (chargeMeter.value === value) return;
-    chargeMeter.value = value;
-    chargeCount.textContent = `${value} / ${MINI_DRAW_CHARGE}`;
-    chargeSlots.forEach((slot, index) => slot.classList.toggle('filled', index < value));
-    experiment.cabinet.setCharge(value);
+  function showCharge(value: number, cooldown = 0): void {
+    if (chargeMeter.value !== value) {
+      chargeMeter.value = value;
+      chargeCount.textContent = `${value} / ${MINI_DRAW_CHARGE}`;
+      chargeSlots.forEach((slot, index) => slot.classList.toggle('filled', index < value));
+    }
+    if (shownCooldown !== cooldown) {
+      shownCooldown = cooldown;
+      chargeHint.textContent = cooldown ? `轮盘休息 ${cooldown} 秒，正面出球继续蓄能。` : chargeInstructions;
+    }
+    experiment.cabinet.setCharge(value, cooldown);
   }
 
   const bindTuning = <K extends keyof typeof DEFAULT_TUNING>(id: string, key: K, suffix = ''): void => {
@@ -183,6 +194,7 @@ async function boot(): Promise<void> {
   element('reset').addEventListener('click', () => {
     qualificationReport = '';
     miniCharge = 0;
+    miniCooldown = 0;
     pendingJpc = false;
     stressMode = false;
     showCharge(0);
@@ -193,6 +205,7 @@ async function boot(): Promise<void> {
   const beginStress = (): void => {
     stressMode = true;
     miniCharge = 0;
+    miniCooldown = 0;
     pendingJpc = false;
     showCharge(0);
     jpc.reset();
