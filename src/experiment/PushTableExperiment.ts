@@ -48,8 +48,8 @@ interface ExperimentCallbacks {
 
 const { ball, physics } = EXPERIMENT_CONFIG;
 const debugLineLimit = 240;
-const ordinaryColor = new THREE.Color(0xa2c6ba);
-const qualificationColor = new THREE.Color(0xffe058);
+const ordinaryColor = new THREE.Color(0xd4dccc);
+const qualificationColor = new THREE.Color(0xffcd45);
 const miniGameColors = { wheel: new THREE.Color(MINI_GAME_BALLS.wheel.color), gate: new THREE.Color(MINI_GAME_BALLS.gate.color), balance: new THREE.Color(MINI_GAME_BALLS.balance.color) };
 
 function pieceGeometry(shape: PieceShape): THREE.BufferGeometry {
@@ -62,12 +62,16 @@ function pieceGeometry(shape: PieceShape): THREE.BufferGeometry {
     return new ConvexGeometry(points);
   }
 
-  if (shape === 'qualification') return new THREE.SphereGeometry(PIECES.qualification.clearance, 18, 12);
-  const geometry = new THREE.SphereGeometry(ball.radius, 10, 8);
+  const key = shape === 'qualification';
+  const radius = PIECES[shape].clearance;
+  const geometry = new THREE.SphereGeometry(radius, key ? 18 : 10, key ? 12 : 8);
   const positions = geometry.getAttribute('position');
   const colors = new Float32Array(positions.count * 3);
   for (let index = 0; index < positions.count; index += 1) {
-    const shade = Math.abs(positions.getY(index)) < ball.radius * 0.2 ? 0.3 : 1;
+    const latitude = Math.abs(positions.getY(index)) / radius;
+    // The larger key ball carries two engraved bands, visible as it rolls.
+    const band = key ? Math.abs(latitude - 0.5) < 0.04 : latitude < 0.05;
+    const shade = band ? 0.36 : 1;
     colors.fill(shade, index * 3, (index + 1) * 3);
   }
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
@@ -92,7 +96,8 @@ export class PushTableExperiment {
   private readonly towerView = new THREE.Group();
   private readonly pyramidTowerView = new THREE.Group();
   private readonly cylinderTowerView = new THREE.Group();
-  private readonly pusherMaterial = new THREE.MeshStandardMaterial({ color: 0xb39366, metalness: 0.31, roughness: 0.39 });
+  private readonly pusherMaterial = new THREE.MeshStandardMaterial({ color: 0xc39a61, metalness: 0.56, roughness: 0.32 });
+  private readonly floorMap = this.createFloorMap();
   private simulation: TableSimulation;
   private shape: ShapeSelection = 'sphere';
   private paused = false;
@@ -119,13 +124,13 @@ export class PushTableExperiment {
     this.controls.maxDistance = 29;
     this.controls.maxPolarAngle = Math.PI * 0.48;
 
-    this.scene.background = new THREE.Color(0x08100f);
-    this.scene.fog = new THREE.FogExp2(0x08100f, 0.04);
-    const key = new THREE.DirectionalLight(0xffd497, 4.4);
+    this.scene.background = new THREE.Color(0x101c20);
+    this.scene.fog = new THREE.FogExp2(0x101c20, 0.032);
+    const key = new THREE.DirectionalLight(0xffe2ba, 3.35);
     key.position.set(-4, 8, 5);
-    this.scene.add(new THREE.HemisphereLight(0xbbe9df, 0x18211d, 1.85), key);
-    const accent = new THREE.PointLight(0x34d8c0, 19, 12, 2);
-    accent.position.set(3.6, 2.2, -2.4);
+    this.scene.add(new THREE.HemisphereLight(0xd6ede8, 0x4c3931, 1.65), key);
+    const accent = new THREE.DirectionalLight(0x8dd6e8, 1.65);
+    accent.position.set(4, 3, -5);
     this.scene.add(accent);
 
     this.simulation = new TableSimulation(DEFAULT_TUNING, this.shape, true, callbacks.onEvent, true, callbacks.onPlayerLaunch);
@@ -147,7 +152,7 @@ export class PushTableExperiment {
     this.scene.add(this.boxMesh({ size: [2.95, 0.28, 4.6], center: [3.71, -0.47, -1.76] }, this.pusherMaterial));
     this.scene.add(this.boxMesh({ size: [2.76, 1.38, 0.93], center: [4.16, 0.35, -3.51] }, this.pusherMaterial));
     for (const shape of [...PIECE_SHAPES, 'qualification'] as const) {
-      const material = new THREE.MeshStandardMaterial({ vertexColors: shape === 'sphere', metalness: 0.45, roughness: 0.37 });
+      const material = new THREE.MeshStandardMaterial({ vertexColors: shape === 'sphere' || shape === 'qualification', metalness: 0.44, roughness: 0.25 });
       const instances = new THREE.InstancedMesh(pieceGeometry(shape), material, shape === 'qualification' ? 1 : ball.hardLimit);
       instances.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       instances.frustumCulled = false;
@@ -256,6 +261,7 @@ export class PushTableExperiment {
       if (object instanceof THREE.InstancedMesh) object.dispose();
     });
     materials.forEach((material) => material.dispose());
+    this.floorMap.dispose();
     this.renderer.dispose();
   }
 
@@ -274,8 +280,45 @@ export class PushTableExperiment {
     this.emitSnapshot();
   }
 
+  // A single painted ground plane supplies the pool of light and cabinet shadow.
+  private createFloorMap(): THREE.CanvasTexture {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 512;
+    const ctx = canvas.getContext('2d')!;
+    ctx.translate(256, 256);
+    const pool = ctx.createRadialGradient(0, 0, 0, 0, 0, 248);
+    pool.addColorStop(0, '#34484a');
+    pool.addColorStop(0.60, '#26373a');
+    pool.addColorStop(1, '#101c20');
+    ctx.fillStyle = pool;
+    ctx.fillRect(-256, -256, 512, 512);
+    ctx.strokeStyle = '#48554e';
+    ctx.lineWidth = 1;
+    for (const radius of [132, 136, 176]) {
+      ctx.beginPath();
+      ctx.arc(0, 0, radius, 0, 2 * Math.PI);
+      ctx.stroke();
+    }
+    for (let i = 0; i < 72; i++) {
+      ctx.beginPath();
+      ctx.moveTo(136, 0);
+      ctx.lineTo(i % 6 === 0 ? 145 : 139, 0);
+      ctx.stroke();
+      ctx.rotate(Math.PI / 36);
+    }
+    ctx.scale(0.8, 1.35);
+    const shade = ctx.createRadialGradient(0, 0, 22, 0, 0, 100);
+    shade.addColorStop(0, '#070e12');
+    shade.addColorStop(1, '#070e1200');
+    ctx.fillStyle = shade;
+    ctx.fillRect(-100, -100, 200, 200);
+    const map = new THREE.CanvasTexture(canvas);
+    map.colorSpace = THREE.SRGBColorSpace;
+    return map;
+  }
+
   private createTable(): void {
-    const colors = { upper: 0x44786b, middle: 0x386a60, lower: 0x356258, rail: 0x514a3e, chute: 0x22483f };
+    const colors = { upper: 0x497972, middle: 0x3d6964, lower: 0x345c59, rail: 0x364448, chute: 0x273f41 };
     const materials = Object.fromEntries(Object.entries(colors).map(([name, color]) => [name,
       new THREE.MeshStandardMaterial({ color, metalness: 0.4, roughness: 0.51 })]));
     for (const { box, material } of TABLE_BOXES) this.scene.add(this.boxMesh(box, materials[material]!));
@@ -294,7 +337,23 @@ export class PushTableExperiment {
     this.scene.add(new THREE.Mesh(facetedDeck, materials.lower));
     // Flush brass caps and a recessed front apron share one draw call.
     const { table } = EXPERIMENT_CONFIG;
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(36, 36),
+      new THREE.MeshBasicMaterial({ map: this.floorMap, toneMapped: false }));
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.set(0, -1.55, -0.5);
+    this.scene.add(floor);
+    const plinth = this.boxMesh({ size: [table.width + 0.30, 0.43, 13.7], center: [0, -1.31, -0.5] }, materials.rail!);
+    this.scene.add(plinth);
     const trim: TableBox[] = [];
+    for (const side of [-1, 1]) {
+      trim.push({ size: [0.035, 0.045, 13.56], center: [side * (table.width / 2 + 0.15), -1.24, -0.5] });
+      // Repeated ribs frame the stepped enclosure, clear of the side drains.
+      for (const stage of STAGES) {
+        const z = stage.rearZ + 0.24;
+        trim.push({ size: [0.09, stage.topY + 1.19, 0.13],
+          center: [side * (table.width / 2 + 0.16), (stage.topY - 1.05) / 2, z] });
+      }
+    }
     for (const { box, material } of TABLE_BOXES) {
       if (material !== 'rail' || box.size[0] > 0.2) continue;
       trim.push({ size: [0.09, 0.018, box.size[2]], center: [box.center[0], box.center[1] + box.size[1] / 2, box.center[2]] });
@@ -311,7 +370,7 @@ export class PushTableExperiment {
     const transform = new THREE.Matrix4();
     trim.forEach(({ size, center }, i) => bands.setMatrixAt(i, transform.makeScale(...size).setPosition(...center)));
     this.scene.add(bands);
-    const inlays = new THREE.MeshStandardMaterial({ color: 0x4d625b, metalness: 0.3, roughness: 0.46 });
+    const inlays = new THREE.MeshStandardMaterial({ color: 0x37504e, metalness: 0.45, roughness: 0.43 });
     const xEdge = PUSHER_BOX.size[0] / 2;
     const zEdge = PUSHER_BOX.size[2] / 2;
     const yTop = PUSHER_BOX.size[1] / 2 + 0.002;
@@ -362,12 +421,12 @@ export class PushTableExperiment {
       points.push(new THREE.Vector3(vertices[i], vertices[i + 1], vertices[i + 2]));
     }
     const pyramid = new ConvexGeometry(points);
-    const edge = new THREE.LineSegments(new THREE.EdgesGeometry(pyramid), new THREE.LineBasicMaterial({ color: 0xe5be75 }));
+    const edge = new THREE.LineSegments(new THREE.EdgesGeometry(pyramid), new THREE.LineBasicMaterial({ color: 0xffdfa0 }));
     const casing = new THREE.Mesh(pyramid, new THREE.MeshBasicMaterial({
-      color: 0xf9c668, transparent: true, opacity: 0.14, depthWrite: false,
+      color: 0x93dcca, transparent: true, opacity: 0.12, depthWrite: false,
     }));
     const balls = new THREE.InstancedMesh(new THREE.SphereGeometry(0.075, 8, 6),
-      new THREE.MeshStandardMaterial({ color: 0xffcc4f, metalness: 0.36, roughness: 0.34, emissive: 0x7e4905, emissiveIntensity: 0.35 }),
+      new THREE.MeshStandardMaterial({ color: 0xffc65b, metalness: 0.63, roughness: 0.23, emissive: 0x71410e, emissiveIntensity: 0.24 }),
       BALL_TOWER_GOLD_COUNT);
     const matrix = new THREE.Matrix4();
     let index = 0;
@@ -381,7 +440,9 @@ export class PushTableExperiment {
         }
       }
     }
-    this.pyramidTowerView.add(balls, casing, edge);
+    const [width, heightOfPyramid, depth] = BALL_TOWER.size;
+    const foot = this.boxMesh({ size: [width, 0.048, depth], center: [0, -heightOfPyramid / 2 + 0.024, 0] }, this.pusherMaterial);
+    this.pyramidTowerView.add(balls, casing, edge, foot);
 
     const [diameter, height] = ballTowerLayout({ kind: 'jackpot', shape: 'cylinder', payout: 0 }).size;
     const radius = diameter / 2;
@@ -396,7 +457,9 @@ export class PushTableExperiment {
     }
     const column = new THREE.InstancedMesh(new THREE.SphereGeometry(ball.radius, 10, 8), balls.material, CYLINDER_TOWER_GOLD_COUNT);
     CYLINDER_TOWER_BALLS.forEach((position, index) => column.setMatrixAt(index, matrix.makeTranslation(...position)));
-    this.cylinderTowerView.add(caseMesh, rings, column);
+    const footRing = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius * 0.96, 0.07, 24), this.pusherMaterial);
+    footRing.position.y = -height / 2 + 0.035;
+    this.cylinderTowerView.add(caseMesh, rings, column, footRing);
     this.towerView.add(this.pyramidTowerView, this.cylinderTowerView);
     this.towerView.visible = false;
     this.scene.add(this.towerView);

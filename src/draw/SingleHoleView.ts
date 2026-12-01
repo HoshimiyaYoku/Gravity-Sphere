@@ -38,7 +38,23 @@ function dialTexture(options: ReadonlyArray<{ label: string; color: number }>): 
     ctx.restore();
   }
   ctx.beginPath();
-  ctx.arc(0, 0, 24, 0, Math.PI * 2);
+  ctx.strokeStyle = '#f5db9d';
+  ctx.lineWidth = 3;
+  ctx.arc(0, 0, 182, 0, Math.PI * 2);
+  ctx.stroke();
+  for (let tick = 0; tick < 60; tick++) {
+    ctx.save();
+    ctx.rotate(tick * Math.PI / 30);
+    ctx.fillStyle = '#253b38';
+    ctx.fillRect(-1.3, -178, 2.6, tick % 5 === 0 ? 9 : 4);
+    ctx.restore();
+  }
+  ctx.beginPath();
+  ctx.arc(0, 0, 29, 0, Math.PI * 2);
+  ctx.fillStyle = '#314642';
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(0, 0, 19, 0, Math.PI * 2);
   ctx.fillStyle = '#ead4a1';
   ctx.fill();
   const texture = new THREE.CanvasTexture(canvas);
@@ -119,7 +135,7 @@ export class SingleHoleView {
     }));
     this.group.add(bowl);
 
-    const brass = new THREE.MeshStandardMaterial({ color: 0xb5834b, roughness: 0.48, metalness: 0.35 });
+    const brass = new THREE.MeshStandardMaterial({ color: 0xb99761, roughness: 0.33, metalness: 0.54 });
     const openingTrim = new THREE.Mesh(new THREE.TorusGeometry(innerRadius + 0.025, 0.012, 4, 40), brass);
     openingTrim.rotation.x = Math.PI / 2;
     openingTrim.position.y = innerY + 0.003;
@@ -164,7 +180,16 @@ export class SingleHoleView {
     const backing = new THREE.Mesh(new THREE.BoxGeometry(screenWidth + 0.32, screenHeight + 0.26, 0.24), brass);
     backing.position.z = -0.13;
     this.group.add(openingTrim, outerTrim, base, guide);
-    this.displayGroup.add(backing);
+    const bezel = new THREE.Mesh(new THREE.BoxGeometry(screenWidth + 0.11, screenHeight + 0.10, 0.05),
+      new THREE.MeshStandardMaterial({ color: 0x243332, roughness: 0.39, metalness: 0.46 }));
+    bezel.position.z = -0.027;
+    const screws = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.033, 0.033, 0.012, 6), brass, 4);
+    const screw = new THREE.Matrix4().makeRotationX(Math.PI / 2);
+    for (let i = 0; i < screws.count; i++) {
+      screws.setMatrixAt(i, screw.setPosition((i % 2 ? 1 : -1) * (screenWidth / 2 + 0.095),
+        (i < 2 ? 1 : -1) * (screenHeight / 2 + 0.065), -0.001));
+    }
+    this.displayGroup.add(backing, bezel, screws);
     const dials = { mini: MINI_DRAW_OPTIONS, ...CHANCE_DIALS, jp: [{ color: 0xd69351 }, { color: 0x66b6c8 }] };
     for (const [mode, options] of Object.entries(dials)) {
       const marks = new THREE.Group();
@@ -205,7 +230,7 @@ export class SingleHoleView {
     this.paintDisplay();
 
     this.ball = new THREE.Mesh(new THREE.SphereGeometry(ballRadius, 12, 8), new THREE.MeshStandardMaterial({
-      color: 0xffd467, emissive: 0x81560d, emissiveIntensity: 0.48, metalness: 0.25, roughness: 0.3,
+      color: 0xffd67a, emissive: 0x81560d, emissiveIntensity: 0.48, metalness: 0.46, roughness: 0.24,
     }));
     this.ball.visible = false;
     this.group.add(this.ball);
@@ -305,11 +330,11 @@ export class SingleHoleView {
   private paintDisplay(): void {
     const ctx = this.text;
     const background = ctx.createLinearGradient(0, 0, this.display.width, this.display.height);
-    background.addColorStop(0, this.presentation === 'prize' ? '#4b2b0b' : '#183832');
-    background.addColorStop(1, '#080f12');
+    background.addColorStop(0, this.presentation === 'prize' ? '#49331b' : '#24403e');
+    background.addColorStop(1, '#0b151a');
     ctx.fillStyle = background;
     ctx.fillRect(0, 0, this.display.width, this.display.height);
-    ctx.strokeStyle = this.presentation === 'prize' ? '#cd9042' : '#3d776e';
+    ctx.strokeStyle = this.presentation === 'prize' ? '#cd9042' : '#66877a';
     ctx.lineWidth = 2;
     ctx.strokeRect(8, 9, this.display.width - 16, this.display.height - 18);
     ctx.fillStyle = this.presentation === 'prize' ? '#ffe9ae' : '#a8dccc';

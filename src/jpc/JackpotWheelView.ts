@@ -21,11 +21,14 @@ export class JackpotWheelView {
 
   constructor(variant: JpId) {
     const { innerRadius, outerRadius, ballRadius, wallTop, shutterY, floorY } = JACKPOT_WHEEL;
-    const accent = variant === 'ember' ? 0xdd995f : 0x53bccc;
+    const accent = variant === 'ember' ? 0xbb744f : 0x4a9aa6;
     const frame = new THREE.MeshStandardMaterial({ color: accent, metalness: 0.32, roughness: 0.39, side: THREE.DoubleSide });
-    const rim = new THREE.MeshStandardMaterial({ color: 0x4e4632, roughness: 0.44, side: THREE.DoubleSide });
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(2.30, 2.20, 0.68, 32), rim);
-    base.position.y = floorY - 0.36;
+    const rim = new THREE.MeshStandardMaterial({ color: 0xad8852, roughness: 0.34, metalness: 0.59, side: THREE.DoubleSide });
+    // Turned bearing housing with a raised lip and recessed waist in a single mesh.
+    const profile = [[2.05, -0.70], [2.22, -0.66], [2.22, -0.60], [2.13, -0.55],
+      [2.13, -0.22], [2.29, -0.15], [2.30, -0.055], [2.20, -0.02], [0, -0.02]];
+    const base = new THREE.Mesh(new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), 48), rim);
+    base.position.y = floorY;
     const hub = new THREE.Mesh(new THREE.CylinderGeometry(innerRadius - 0.032, innerRadius - 0.032, 0.22, 36),
       new THREE.MeshStandardMaterial({ color: 0x173a37, metalness: 0.32, roughness: 0.35 }));
     hub.position.y = -0.16;
@@ -48,13 +51,37 @@ export class JackpotWheelView {
     ink.textAlign = 'center';
     ink.textBaseline = 'middle';
     ink.font = 'bold 27px system-ui, sans-serif';
+    ink.strokeStyle = '#d8bc83';
+    ink.lineWidth = 2;
+    for (const radius of [52, 58, 188]) {
+      ink.beginPath();
+      ink.arc(0, 0, radius, 0, 2 * Math.PI);
+      ink.stroke();
+    }
+    // Engraved compass and vernier share the existing label texture.
+    ink.fillStyle = '#e4c993';
+    ink.beginPath();
+    for (let tip = 0; tip < 16; tip++) {
+      const angle = tip * Math.PI / 8;
+      const radius = tip % 2 ? 10 : tip % 4 ? 27 : 43;
+      ink.lineTo(Math.cos(angle) * radius, Math.sin(angle) * radius);
+    }
+    ink.closePath();
+    ink.fill();
+    ink.save();
+    for (let tick = 0; tick < 64; tick++) {
+      ink.fillRect(189, -1, tick % 8 === 0 ? 12 : 5, 2);
+      ink.rotate(Math.PI / 32);
+    }
+    ink.restore();
     for (const [index, prize] of WHEEL_POCKETS.entries()) {
       ink.save();
       ink.rotate(pocketPitch * index);
       ink.fillStyle = prize === 'JP' ? '#f6c64e' : prize === 300 ? '#296879' : prize === 200 ? '#36665c' : '#77513d';
       ink.beginPath();
-      ink.arc(223, 0, 26, 0, 2 * Math.PI);
+      ink.arc(223, 0, 24, 0, 2 * Math.PI);
       ink.fill();
+      ink.stroke();
       ink.rotate(Math.PI / 2);
       ink.fillStyle = prize === 'JP' ? '#281b0b' : '#fff3d8';
       ink.fillText(String(prize), 0, -223);
