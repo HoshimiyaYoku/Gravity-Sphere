@@ -30,7 +30,15 @@ export const SIDE_GUIDES = [-1, 1].map(side => ({
 }));
 
 export const STAGES = [table.upper, table.middle, table.lower] as const;
-export const BALL_TOWER: TableBox = { size: [0.78, 1.04, 0.76], center: [0, table.lower.topY + 0.52, table.lower.rearZ + 0.49] };
+export const BALL_TOWER: TableBox = { size: [0.98, 0.66, 0.98], center: [0, table.lower.topY + 0.33, table.lower.rearZ + 0.52] };
+
+export function ballTowerVertices(): Float32Array {
+  const [width, height, depth] = BALL_TOWER.size;
+  const x = width / 2;
+  const y = height / 2;
+  const z = depth / 2;
+  return new Float32Array([-x, -y, -z, x, -y, -z, x, -y, z, -x, -y, z, 0, y, 0]);
+}
 
 export const UPPER_FEED = {
   halfGauge: 0.112,

@@ -77,6 +77,7 @@
         </label>
         <p id="feed-status" class="debug-note" hidden></p>
 
+        <p id="tower-status" class="debug-note">球塔进度 0 / 150</p>
         <p id="pending-status" class="pending-status" role="status">待处理　暂无</p>
         <section id="jpc-controls" class="jpc-entry" aria-label="机台抽选">
           <label class="charge-meter" for="mini-charge">小游戏轮盘蓄能 <span id="mini-charge-count" aria-hidden="true">0 / 8</span></label>
@@ -117,7 +118,8 @@
             <input id="debug-lines" type="checkbox" />
             <i aria-hidden="true"></i>
           </label>
-          <button id="ball-tower" class="button stress-button" type="button">触发底层球塔</button>
+          <button id="ball-tower" class="button stress-button" type="button">测试普通球塔</button>
+          <button id="jp-ball-tower" class="button stress-button" type="button">测试 JP 球塔</button>
           <button id="stress-test" class="button stress-button" type="button">累计投放 1000 压测</button>
           <div class="controls">
             <button id="crowd-600" class="button" type="button">同屏 600 球</button>

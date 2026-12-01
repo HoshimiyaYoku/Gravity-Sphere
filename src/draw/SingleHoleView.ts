@@ -105,6 +105,7 @@ export class SingleHoleView {
   private charge = 0;
   private cooldown = 0;
   private pending = '';
+  private towerStatus = '';
   private title = '小游戏轮盘';
   private status = '等待正面出球';
 
@@ -273,6 +274,12 @@ export class SingleHoleView {
     this.paintDisplay();
   }
 
+  setTowerStatus(status: string): void {
+    if (this.towerStatus === status) return;
+    this.towerStatus = status;
+    this.paintDisplay();
+  }
+
   private paintDisplay(): void {
     const ctx = this.text;
     const background = ctx.createLinearGradient(0, 0, this.display.width, this.display.height);
@@ -297,8 +304,9 @@ export class SingleHoleView {
       ctx.fillStyle = index < this.charge ? '#75dfc9' : '#2c4a43';
       ctx.fillRect(38 + index * 46, 314, 37, 16);
     }
-    ctx.fillStyle = '#6eb8a7';
-    ctx.font = '20px system-ui, sans-serif';
+    ctx.fillStyle = '#efd49c';
+    ctx.font = '23px system-ui, sans-serif';
+    ctx.fillText(this.towerStatus, 38, 265, 365);
     ctx.fillStyle = '#102522';
     ctx.fillRect(16, 16, 736, 65);
     ctx.fillStyle = '#8dd5c1';

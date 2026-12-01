@@ -1,3 +1,5 @@
+import { JP_TYPES } from './draw/JpTypeDraw';
+import { BALL_TOWER_GOLD_COUNT, BALL_TOWER_PROGRESS, towerPayout } from './config/ballTower';
 import RAPIER from '@dimforge/rapier3d-compat';
 
 import './style.css';
@@ -33,6 +35,7 @@ async function boot(): Promise<void> {
   const eventLog = element('event-log');
   const qualify = element<HTMLButtonElement>('qualify');
   const qualificationState = element('qualification-state');
+  const towerStatus = element('tower-status');
   const pendingStatus = element('pending-status');
   let chargeRandom = new SeededRandom(EXPERIMENT_CONFIG.seed);
   const chargeMeter = element<HTMLProgressElement>('mini-charge');
@@ -65,6 +68,11 @@ async function boot(): Promise<void> {
   const appendEvent = (event: ExperimentEvent): void => {
     if (stressMode) return;
     const time = `${event.simulationSeconds.toFixed(2)}s`;
+    if (event.type === 'tower-settled') {
+      const label = event.reward.kind === 'jackpot' ? 'JP 球塔' : '球塔';
+      appendLog(`${time}  ${label}正面落下 · ${towerPayout(event.reward)} 球进入奖励队列`);
+      return;
+    }
     if (event.type === 'settled') {
       const outlet = { front: '正面出球', left: '左侧漏球', right: '右侧漏球' }[event.outlet];
       if (event.qualified && event.outlet === 'front') {
@@ -125,7 +133,15 @@ async function boot(): Promise<void> {
     add('资格球待发', earnedQualifications);
     add('闸门', gateStock);
     add('小游戏轮盘', Math.floor(miniCharge / MINI_DRAW_CHARGE));
-    add('球塔待升', snapshot.towerQueued);
+    add('JP 塔待升', snapshot.jackpotTowersQueued);
+    add('普通塔待升', snapshot.towerQueued - snapshot.jackpotTowersQueued);
+    const reward = snapshot.activeTowerReward;
+    const progress = `${snapshot.towerProgress} / ${BALL_TOWER_PROGRESS}`;
+    const detail = reward ? `${reward.kind === 'jackpot' ? 'JP 塔' : '普通塔'} · ${BALL_TOWER_GOLD_COUNT} 金球 × ${reward.goldValue}` : '';
+    const towerHint = snapshot.towerPhase === 'on-table' ? ' · 推出正面领奖' : '';
+    const towerText = detail ? `球塔进度 ${progress} · ${detail}${towerHint}` : `球塔进度 ${progress}`;
+    if (towerStatus.textContent !== towerText) towerStatus.textContent = towerText;
+    experiment.cabinet.setTowerStatus(reward ? `${detail} = ${towerPayout(reward)} 球` : `下座普通塔　${progress}`);
     const towerStates = { idle: '', retracting: '推块全缩', lifting: '球塔上升', returning: '推块复位', 'on-table': '' };
     if (towerStates[snapshot.towerPhase]) pending.push(towerStates[snapshot.towerPhase]);
     add('奖励待投', snapshot.rewardQueued);
@@ -181,9 +197,10 @@ async function boot(): Promise<void> {
       }
       appendLog(`实体小游戏轮盘 · ${result.label}`);
     },
+    onJackpotTower: (reward) => experiment.requestTower(reward),
     onPrize: (payout) => experiment.awardBalls(payout),
-    onReport: (message, settled) => {
-      qualificationReport = settled ? '本次 JPC 已结算。' : message;
+    onReport: (message) => {
+      qualificationReport = message;
       appendLog(`JPC · ${message}`);
     },
   });
@@ -233,6 +250,7 @@ async function boot(): Promise<void> {
   const debug = element<HTMLInputElement>('debug-lines');
   debug.addEventListener('change', () => experiment.setDebugVisible(debug.checked));
   element('ball-tower').addEventListener('click', () => experiment.requestTower());
+  element('jp-ball-tower').addEventListener('click', () => experiment.requestTower({ kind: 'jackpot', goldValue: JP_TYPES[1].towerGoldValue }));
   drive.addEventListener('click', () => experiment.toggleDrive());
   pause.addEventListener('click', () => experiment.togglePause());
   for (const side of ['left', 'right'] as const) {

@@ -1,3 +1,4 @@
+import { BALL_TOWER_PROGRESS, REGULAR_BALL_TOWER, towerPayout, type BallTowerReward } from '../config/ballTower';
 import RAPIER from '@dimforge/rapier3d-compat';
 
 import { DEFAULT_TUNING, EXPERIMENT_CONFIG } from '../config/experiment';
@@ -12,6 +13,7 @@ const { ball, physics, table, seed } = EXPERIMENT_CONFIG;
 type Tuning = typeof DEFAULT_TUNING;
 
 export type ExperimentEvent =
+  | { type: 'tower-settled'; reward: BallTowerReward; simulationSeconds: number }
   | { type: 'settled'; id: string; outlet: Outlet; qualified: boolean; miniGame?: MiniGameBall; total: number; simulationSeconds: number }
   | { type: 'recovered'; id: string; qualified: boolean; miniGame?: MiniGameBall; simulationSeconds: number };
 
@@ -68,7 +70,9 @@ export class TableSimulation {
   private readonly exits = new Map<number, Outlet>();
   tower: RAPIER.RigidBody | undefined;
   towerPhase: 'idle' | 'retracting' | 'lifting' | 'returning' | 'on-table' = 'idle';
-  towerQueued = 0;
+  towerProgress = 0;
+  activeTowerReward: BallTowerReward | undefined;
+  private readonly towerOrders: BallTowerReward[] = [];
   private liftSeconds = 0;
   private lowerDriveSeconds = 0;
 
@@ -86,11 +90,13 @@ export class TableSimulation {
   get queued(): number { return this.feedOrders.reduce((sum, order) => sum + order.remaining, 0); }
   get rewardQueued(): number { return this.feedOrders.reduce((sum, order) => sum + (order.route === 'reward' ? order.remaining : 0), 0); }
 
+  get towerQueued(): number { return this.towerOrders.length; }
+  get jackpotTowersQueued(): number { return this.towerOrders.filter(tower => tower.kind === 'jackpot').length; }
+
   setTuning<K extends keyof Tuning>(key: K, value: Tuning[K]): void {
     this.tuning[key] = value;
     if (key === 'friction') {
       for (const collider of this.surfaces) collider.setFriction(value);
-      this.tower?.collider(0).setFriction(value);
       for (const { collider } of this.pieces.values()) collider.setFriction(value);
     }
     if (key === 'rollingDrag') {
@@ -102,14 +108,14 @@ export class TableSimulation {
     this.feedOrders.push({ route: side === 'left' ? 'playerLeft' : 'playerRight', remaining: count, shape });
   }
 
-  requestTower(): void {
-    this.towerQueued += 1;
+  requestTower(reward: BallTowerReward = REGULAR_BALL_TOWER): void {
+    this.towerOrders.push(reward);
   }
 
   private stepLowerPusher(dt: number): void {
     const pusher = this.pushers[2]!;
     if (this.towerQueued && this.towerPhase === 'idle') {
-      this.towerQueued -= 1;
+      this.activeTowerReward = this.towerOrders.shift()!;
       this.towerPhase = 'retracting';
     }
     const { restZ, parkedZ } = pusherStroke(2);
@@ -118,7 +124,7 @@ export class TableSimulation {
       const z = Math.max(parkedZ, pos.z - 1.2 * dt);
       pusher.setNextKinematicTranslation({ ...pos, z });
       if (Math.abs(pos.z - parkedZ) < 0.0001) {
-        this.tower = createBallTower(this.world, this.tuning.friction);
+        this.tower = createBallTower(this.world);
         this.liftSeconds = 0;
         this.towerPhase = 'lifting';
       }
@@ -211,7 +217,11 @@ export class TableSimulation {
 
     // Bounds can be sampled at 30 Hz. Exit sensors still run every physics step.
     if (Math.floor((this.seconds - dt) * 30) !== Math.floor(this.seconds * 30)) {
-      if (this.tower && this.towerPhase === 'on-table' && this.tower.translation().y < -1.5) this.removeTower();
+      if (this.tower && this.towerPhase === 'on-table' && this.tower.translation().y < -1.5) {
+        // A tower that escaped the cabinet still represents an unclaimed reward.
+        this.towerOrders.unshift(this.activeTowerReward!);
+        this.removeTower();
+      }
       for (const [handle, piece] of this.pieces) {
         if (piece.body.isSleeping()) continue;
         const position = piece.body.translation();
@@ -344,6 +354,7 @@ export class TableSimulation {
   private removeTower(): void {
     this.world.removeRigidBody(this.tower!);
     this.tower = undefined;
+    this.activeTowerReward = undefined;
     if (this.towerPhase === 'on-table') this.towerPhase = 'idle';
   }
 
@@ -364,14 +375,23 @@ export class TableSimulation {
       if (piece && this.ledger.settle(piece.id)) this.exits.set(handle, outlet);
     });
 
-    if (towerExit) {
+    if (towerExit === 'front') {
+      const reward = this.activeTowerReward!;
       this.removeTower();
-      if (towerExit === 'front') this.enqueueJackpotBalls(36);
+      this.enqueueJackpotBalls(towerPayout(reward));
+      this.onEvent?.({ type: 'tower-settled', reward, simulationSeconds: this.seconds });
     }
     for (const [handle, outlet] of this.exits) {
       const piece = this.pieces.get(handle)!;
       this.remove(handle, piece);
       const total = ++this.outlets[outlet];
+      if (!this.stressTotal && outlet === 'front' && !piece.qualified && !piece.miniGame) {
+        this.towerProgress += 1;
+        if (this.towerProgress === BALL_TOWER_PROGRESS) {
+          this.towerProgress = 0;
+          this.requestTower();
+        }
+      }
       this.onEvent?.({ type: 'settled', id: piece.id, outlet, qualified: piece.qualified, miniGame: piece.miniGame, total, simulationSeconds: this.seconds });
     }
   }

@@ -22,7 +22,7 @@ function runDraw(mode: 'gate' | 'admission', seed: number) {
     setDial(name: string) { dials.push(name); }, setDisplay() {}, setWheel() {}, setPresentation() {}, updateBall() {},
   } as unknown as SingleHoleView;
   const board = { update() {}, settle() {} } as unknown as JackpotWheelView;
-  const callbacks = { onGateResult: vi.fn(), onPrize: vi.fn(), onReport: vi.fn(), onTypeLocked: vi.fn(), onMiniResult: vi.fn() };
+  const callbacks = { onGateResult: vi.fn(), onPrize: vi.fn(), onJackpotTower: vi.fn(), onReport: vi.fn(), onTypeLocked: vi.fn(), onMiniResult: vi.fn() };
   const flow = createJpcFlow(panel, display, { ember: board, star: board }, callbacks);
   flow.open(mode);
   for (let frame = 0; frame < 60 * 200 && !flow.idle; frame += 1) flow.tick(1 / 60);
@@ -44,6 +44,6 @@ it('only starts the type draw and final board after a physical promotion', () =>
   const win = runDraw('admission', 1);
   expect(win.dials).toEqual(['admission', 'jp']);
   expect(win.callbacks.onTypeLocked).toHaveBeenCalledTimes(1);
-  expect(win.callbacks.onPrize).toHaveBeenCalledTimes(1);
-  expect(win.callbacks.onPrize.mock.calls[0]![0]).toBeGreaterThanOrEqual(100);
+  expect(win.callbacks.onPrize).not.toHaveBeenCalled();
+  expect(win.callbacks.onJackpotTower.mock.calls).toEqual([[{ kind: 'jackpot', goldValue: 40 }]]);
 });

@@ -3,7 +3,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { DEFAULT_TUNING, EXPERIMENT_CONFIG } from '../config/experiment';
 import { smoothPingPong } from '../core/motion';
 import { PIECES, type PieceShape } from './pieces';
-import { BALL_TOWER, OUTLETS, PUSHER_BOX, SIDE_GUIDES, STAGES, TABLE_BOXES, UPPER_FEED, createLowerDeckMeshData, pusherStroke, pusherTopY, upperRailGeometry, type Outlet, type TableBox, type UpperFeed } from './tableLayout';
+import { BALL_TOWER, ballTowerVertices, OUTLETS, PUSHER_BOX, SIDE_GUIDES, STAGES, TABLE_BOXES, UPPER_FEED, createLowerDeckMeshData, pusherStroke, pusherTopY, upperRailGeometry, type Outlet, type TableBox, type UpperFeed } from './tableLayout';
 
 const { table } = EXPERIMENT_CONFIG;
 const ordinaryPieces = 0x0001;
@@ -35,12 +35,14 @@ export function createUpperFeedRails(world: RAPIER.World, channel: UpperFeed): v
   }
 }
 
-export function createBallTower(world: RAPIER.World, friction: number): RAPIER.RigidBody {
+export function createBallTower(world: RAPIER.World): RAPIER.RigidBody {
   const [x, y, z] = BALL_TOWER.center;
   const body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(x, y - BALL_TOWER.size[1], z));
-  const [width, height, depth] = BALL_TOWER.size;
-  world.createCollider(RAPIER.ColliderDesc.cuboid(width / 2, height / 2, depth / 2)
-    .setMass(0.20).setFriction(friction).setRestitution(0), body);
+  body.setEnabledRotations(false, true, false, true);
+  body.enableCcd(true);
+  world.createCollider(RAPIER.ColliderDesc.convexHull(ballTowerVertices())!
+    .setMass(0.09).setFriction(0.27).setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min).setRestitution(0)
+    .setCollisionGroups(collisionGroups(qualificationPieces)), body);
   return body;
 }
 

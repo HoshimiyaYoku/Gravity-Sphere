@@ -219,12 +219,52 @@ describe('push table physics', () => {
       sim.setTuning('activeLimit', 0);
       sim.tower!.setTranslation({ x: 0, y: 0.6, z: EXPERIMENT_CONFIG.table.lower.frontZ + 0.65 }, true);
       stepFor(sim, 0.8);
-      expect(sim.rewardQueued).toBe(36);
+      expect(sim.rewardQueued).toBe(150);
       expect(sim.towerQueued).toBe(0);
     } finally {
       sim.dispose();
     }
   });
+
+  it('queues a regular tower on the 150th ordinary front exit', () => {
+    const sim = new TableSimulation(DEFAULT_TUNING, 'sphere', true);
+    try {
+      sim.towerProgress = 149;
+      sim.running = true;
+      for (let frame = 0; frame < 15 / dt && !sim.outlets.front; frame += 1) sim.step(dt);
+      expect(sim.outlets.front).toBe(1);
+      expect(sim.towerProgress).toBe(0);
+      expect(sim.towerQueued).toBe(1);
+      expect(sim.rewardQueued).toBe(0);
+    } finally {
+      sim.dispose();
+    }
+  });
+
+  it('lets the player push a JP pyramid off the front and queues its full payout once', () => {
+    const exits: ExperimentEvent[] = [];
+    const sim = new TableSimulation(DEFAULT_TUNING, 'sphere', true, event => {
+      if (event.type === 'tower-settled') exits.push(event);
+    });
+    try {
+      const reward = { kind: 'jackpot', goldValue: 50 } as const;
+      sim.requestTower(reward);
+      sim.running = true;
+      for (let frame = 0; frame < 110 / dt && !exits.length; frame += 1) {
+        if (frame % 96 === 0 && sim.queued < 60) sim.enqueue(6, 'sphere', frame % 192 ? 'left' : 'right');
+        expect(sim.rewardQueued).toBe(0);
+        sim.step(dt);
+      }
+      expect(exits).toEqual([expect.objectContaining({ type: 'tower-settled', reward })]);
+      expect(sim.rewardQueued).toBe(1500);
+      expect(sim.tower).toBeUndefined();
+      stepFor(sim, 1);
+      expect(exits).toHaveLength(1);
+      expect(sim.peakActive).toBeLessThanOrEqual(DEFAULT_TUNING.activeLimit);
+    } finally {
+      sim.dispose();
+    }
+  }, 20_000);
 
   it('queues one larger spherical qualification on the upper reward rail', () => {
     const sim = new TableSimulation(DEFAULT_TUNING, 'sphere', false);
@@ -260,7 +300,7 @@ describe('push table physics', () => {
       expect(sim.totalSpawned).toBe(ball.initialCount);
       sim.running = true;
       stepFor(sim, 15);
-      expect(exits.filter((event) => event.miniGame === 'gate')).toEqual([
+      expect(exits.filter((event) => event.type !== 'tower-settled' && event.miniGame === 'gate')).toEqual([
         expect.objectContaining({ type: 'settled', outlet: 'front' }),
       ]);
       expect(passesAtCrossing('gate', { x: 1, z: 0 })).toBe(true);
@@ -268,13 +308,13 @@ describe('push table physics', () => {
       expect(sim.requestQualification()).toBe(false);
       stepFor(sim, 1);
       expect(sim.totalSpawned).toBe(ball.initialCount + 1);
-      expect(exits.filter((event) => event.qualified)).toEqual([]);
+      expect(exits.filter((event) => event.type !== 'tower-settled' && event.qualified)).toEqual([]);
       for (let batch = 0; batch < 18; batch += 1) {
         sim.enqueue(6, 'sphere', 'left');
         sim.enqueue(6, 'sphere', 'right');
       }
       for (let time = 0; time < 170 && sim.qualification !== 'idle'; time += dt) sim.step(dt);
-      expect(exits.filter((event) => event.qualified)).toEqual([
+      expect(exits.filter((event) => event.type !== 'tower-settled' && event.qualified)).toEqual([
         expect.objectContaining({ type: 'settled', outlet: 'front' }),
       ]);
       expect(sim.qualification).toBe('idle');
@@ -317,6 +357,7 @@ describe('push table physics', () => {
     const ids = new Set<string>();
     const tuning = { ...DEFAULT_TUNING, activeLimit: 360 };
     const sim = new TableSimulation(tuning, 'sphere', true, (event) => {
+      if (event.type === 'tower-settled') return;
       expect(ids.has(event.id)).toBe(false);
       ids.add(event.id);
     });

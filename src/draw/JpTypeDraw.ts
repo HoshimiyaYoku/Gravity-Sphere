@@ -1,6 +1,6 @@
 export const JP_TYPES = [
-  { id: 'ember', label: '余烬 JP', machine: '余烬轮盘', payout: 450 },
-  { id: 'star', label: '星轨 JP', machine: '星轨轮盘', payout: 600 },
+  { id: 'ember', label: '余烬 JP', machine: '余烬轮盘', towerGoldValue: 40 },
+  { id: 'star', label: '星轨 JP', machine: '星轨轮盘', towerGoldValue: 50 },
 ] as const;
 
 export type JpType = (typeof JP_TYPES)[number];

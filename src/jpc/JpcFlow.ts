@@ -1,3 +1,4 @@
+import { towerPayout, type BallTowerReward } from '../config/ballTower';
 import { FixedStepRunner } from '../core/FixedStepRunner';
 import { passesAtCrossing, type ChanceMode } from '../draw/GateChallenge';
 import { WHEEL_POCKETS, jpTypeAtCrossing, type JpType, type JpId } from '../draw/JpTypeDraw';
@@ -15,6 +16,7 @@ interface Callbacks {
   onTypeLocked: (label: string) => void;
   onMiniResult: (result: MiniDrawOption) => void;
   onPrize: (payout: number) => void;
+  onJackpotTower: (reward: BallTowerReward) => void;
   onReport: (message: string, settled: boolean) => void;
 }
 
@@ -274,14 +276,16 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     board?.dispose();
     board = undefined;
     const prize = WHEEL_POCKETS[slot]!;
-    const payout = prize === 'JP' ? jp.payout : prize;
-    const message = prize === 'JP' ? `命中 ${jp.label}，开始投放 ${payout} 颗实体奖球！`
+    const tower = { kind: 'jackpot', goldValue: jp.towerGoldValue } as const;
+    const payout = prize === 'JP' ? towerPayout(tower) : prize;
+    const message = prize === 'JP' ? `命中 ${jp.label}，获得价值 ${payout} 球的金字塔。请从正面推出领取。`
       : `落入 ${prize} 球奖孔，开始投放 ${payout} 颗实体奖球。`;
     status.textContent = message;
     cabinet.setPresentation('prize', !reducedMotion.matches);
-    cabinet.setDisplay(jp.label, prize === 'JP' ? `JACKPOT　${payout} 球` : `获得 ${payout} 球`);
+    cabinet.setDisplay(jp.label, prize === 'JP' ? `JP 球塔 · ${payout} 球` : `获得 ${payout} 球`);
     updateControls();
-    callbacks.onPrize(payout);
+    if (prize === 'JP') callbacks.onJackpotTower(tower);
+    else callbacks.onPrize(payout);
     callbacks.onReport(message, true);
   }
 

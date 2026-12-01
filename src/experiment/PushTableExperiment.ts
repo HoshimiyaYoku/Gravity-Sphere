@@ -1,3 +1,4 @@
+import { BALL_TOWER_GOLD_COUNT, BALL_TOWER_LEVELS, type BallTowerReward } from '../config/ballTower';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
@@ -8,7 +9,7 @@ import { MINI_GAME_BALLS, type MiniGameBall } from '../draw/miniGameDraw';
 import { SingleHoleView } from '../draw/SingleHoleView';
 import { JackpotWheelView } from '../jpc/JackpotWheelView';
 import { PIECES, PIECE_SHAPES, type PieceShape, type ShapeSelection } from './pieces';
-import { BALL_TOWER, PUSHER_BOX, SIDE_GUIDES, STAGES, TABLE_BOXES, UPPER_FEED, UPPER_RAILS, createLowerDeckMeshData, upperRailGeometry, type FeedSide, type TableBox, type UpperFeed } from './tableLayout';
+import { BALL_TOWER, ballTowerVertices, PUSHER_BOX, SIDE_GUIDES, STAGES, TABLE_BOXES, UPPER_FEED, UPPER_RAILS, createLowerDeckMeshData, upperRailGeometry, type FeedSide, type TableBox, type UpperFeed } from './tableLayout';
 import { TableSimulation, type ExperimentEvent } from './TableSimulation';
 
 export type { ExperimentEvent } from './TableSimulation';
@@ -24,6 +25,9 @@ export interface ExperimentSnapshot {
   queued: number;
   rewardQueued: number;
   towerQueued: number;
+  jackpotTowersQueued: number;
+  towerProgress: number;
+  activeTowerReward?: BallTowerReward;
   towerPhase: TableSimulation['towerPhase'];
   stressFed: number;
   stressTotal: number;
@@ -188,8 +192,8 @@ export class PushTableExperiment {
     this.emitSnapshot();
   }
 
-  requestTower(): void {
-    this.simulation.requestTower();
+  requestTower(reward?: BallTowerReward): void {
+    this.simulation.requestTower(reward);
     this.emitSnapshot();
   }
 
@@ -350,17 +354,30 @@ export class PushTableExperiment {
 
   private createBallTower(): void {
     this.towerView.position.set(...BALL_TOWER.center);
-    const box = new THREE.BoxGeometry(...BALL_TOWER.size);
-    const edge = new THREE.LineSegments(new THREE.EdgesGeometry(box), new THREE.LineBasicMaterial({ color: 0x90cfbd }));
-    const casing = new THREE.Mesh(box, new THREE.MeshBasicMaterial({ color: 0x65b7a9, transparent: true, opacity: 0.15, depthWrite: false }));
-    const balls = new THREE.InstancedMesh(new THREE.SphereGeometry(0.107, 8, 6),
-      new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.44, roughness: 0.47 }), 36);
+    const vertices = ballTowerVertices();
+    const points = [];
+    for (let i = 0; i < vertices.length; i += 3) {
+      points.push(new THREE.Vector3(vertices[i], vertices[i + 1], vertices[i + 2]));
+    }
+    const pyramid = new ConvexGeometry(points);
+    const edge = new THREE.LineSegments(new THREE.EdgesGeometry(pyramid), new THREE.LineBasicMaterial({ color: 0xe5be75 }));
+    const casing = new THREE.Mesh(pyramid, new THREE.MeshBasicMaterial({
+      color: 0xf9c668, transparent: true, opacity: 0.14, depthWrite: false,
+    }));
+    const balls = new THREE.InstancedMesh(new THREE.SphereGeometry(0.075, 8, 6),
+      new THREE.MeshStandardMaterial({ color: 0xffcc4f, metalness: 0.36, roughness: 0.34, emissive: 0x7e4905, emissiveIntensity: 0.35 }),
+      BALL_TOWER_GOLD_COUNT);
     const matrix = new THREE.Matrix4();
-    for (let index = 0; index < 36; index += 1) {
-      const level = Math.floor(index / 9);
-      matrix.makeTranslation((index % 3 - 1) * 0.225, -0.35 + level * 0.225, (Math.floor(index / 3) % 3 - 1) * 0.225);
-      balls.setMatrixAt(index, matrix);
-      balls.setColorAt(index, ordinaryColor);
+    let index = 0;
+    for (let layer = 0; layer < BALL_TOWER_LEVELS; layer += 1) {
+      const side = BALL_TOWER_LEVELS - layer;
+      const center = (side - 1) / 2;
+      for (let row = 0; row < side; row += 1) {
+        for (let column = 0; column < side; column += 1) {
+          matrix.makeTranslation((column - center) * 0.15, -0.246 + layer * 0.108, (row - center) * 0.15);
+          balls.setMatrixAt(index++, matrix);
+        }
+      }
     }
     this.towerView.add(balls, casing, edge);
     this.towerView.visible = false;
@@ -471,7 +488,8 @@ export class PushTableExperiment {
     this.callbacks.onSnapshot({
       fps: this.fps, active: sim.pieces.size, front: sim.outlets.front, left: sim.outlets.left, right: sim.outlets.right,
       recovered: sim.recovered, peak: sim.peakActive, queued: sim.queued, stressFed: sim.stressFed, stressTotal: sim.stressTotal,
-      rewardQueued: sim.rewardQueued, towerQueued: sim.towerQueued, towerPhase: sim.towerPhase,
+      rewardQueued: sim.rewardQueued, towerQueued: sim.towerQueued, towerPhase: sim.towerPhase, towerProgress: sim.towerProgress,
+      jackpotTowersQueued: sim.jackpotTowersQueued, activeTowerReward: sim.activeTowerReward,
       crowdStress: sim.crowdStress, physicsStepMilliseconds: this.physicsStepMilliseconds,
       drive: sim.running, paused: this.paused, droppedSeconds: this.droppedSeconds, qualification: sim.qualification,
       debugLimited: this.showDebug && sim.pieces.size > debugLineLimit,
