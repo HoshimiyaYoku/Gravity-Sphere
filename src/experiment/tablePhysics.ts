@@ -3,7 +3,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { DEFAULT_TUNING, EXPERIMENT_CONFIG } from '../config/experiment';
 import { smoothPingPong } from '../core/motion';
 import { PIECES, type PieceShape } from './pieces';
-import { OUTLETS, PUSHER_BOX, STAGES, TABLE_BOXES, pusherStroke, pusherTopY, type Outlet, type TableBox } from './tableLayout';
+import { OUTLETS, PUSHER_BOX, STAGES, TABLE_BOXES, createLowerDeckMeshData, pusherStroke, pusherTopY, type Outlet, type TableBox } from './tableLayout';
 
 const { table, ball } = EXPERIMENT_CONFIG;
 const pusherFriction = 0.12;
@@ -19,6 +19,9 @@ function boxCollider(box: TableBox): RAPIER.ColliderDesc {
 
 export function createTableBodies(world: RAPIER.World, friction: number) {
   const surfaces = TABLE_BOXES.map(({ box }) => world.createCollider(boxCollider(box).setFriction(friction)));
+  const { vertices, indices } = createLowerDeckMeshData();
+  surfaces.push(world.createCollider(RAPIER.ColliderDesc.trimesh(vertices, indices, RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES)
+    .setFriction(friction)));
   const pushers = STAGES.map((_, index) => {
     const body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased()
       .setTranslation(0, pusherTopY(index) - PUSHER_BOX.size[1] / 2, pusherStroke(index).restZ));

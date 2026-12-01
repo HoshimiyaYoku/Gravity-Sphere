@@ -1,8 +1,9 @@
 import { EXPERIMENT_CONFIG } from '../config/experiment';
 
 export const PIECE_SHAPES = ['sphere', 'reuleaux', 'ellipsoid', 'tetrahedron'] as const;
-export type PieceShape = typeof PIECE_SHAPES[number];
-export type ShapeSelection = PieceShape | 'mixed';
+type StandardShape = typeof PIECE_SHAPES[number];
+export type PieceShape = StandardShape | 'qualification';
+export type ShapeSelection = StandardShape | 'mixed';
 
 const { radius } = EXPERIMENT_CONFIG.ball;
 
@@ -58,16 +59,16 @@ function createReuleauxTetrahedron(edge: number): { clearance: number; vertices:
   return { clearance: edge - circumradius, vertices: new Float32Array(points) };
 }
 
-function ellipsoidVertices(): Float32Array {
-  const points = [0, -0.111, 0, 0, 0.111, 0];
+function ellipsoidVertices(xRadius: number, yRadius: number, zRadius: number): Float32Array {
+  const points = [0, -yRadius, 0, 0, yRadius, 0];
   for (let ring = 1; ring < 8; ring += 1) {
     const latitude = Math.PI * ring / 8;
     for (let segment = 0; segment < 12; segment += 1) {
       const azimuth = Math.PI * 2 * segment / 12;
       points.push(
-        0.196 * Math.sin(latitude) * Math.cos(azimuth),
-        0.111 * Math.cos(latitude),
-        0.129 * Math.sin(latitude) * Math.sin(azimuth),
+        xRadius * Math.sin(latitude) * Math.cos(azimuth),
+        yRadius * Math.cos(latitude),
+        zRadius * Math.sin(latitude) * Math.sin(azimuth),
       );
     }
   }
@@ -81,9 +82,15 @@ const tetrahedronVertices = new Float32Array([
   0, 0.1755, 0,
 ]);
 
+export const QUALIFICATION_RADII = { x: 0.151, y: 0.155, z: 0.225 } as const;
+
 export const PIECES = {
   sphere: { clearance: radius, vertices: null },
   reuleaux: createReuleauxTetrahedron(radius * 2),
-  ellipsoid: { clearance: 0.111, vertices: ellipsoidVertices() },
+  ellipsoid: { clearance: 0.111, vertices: ellipsoidVertices(0.196, 0.111, 0.129) },
   tetrahedron: { clearance: 0.072, vertices: tetrahedronVertices },
+  qualification: {
+    clearance: QUALIFICATION_RADII.y,
+    vertices: ellipsoidVertices(QUALIFICATION_RADII.x, QUALIFICATION_RADII.y, QUALIFICATION_RADII.z),
+  },
 } satisfies Record<PieceShape, { clearance: number; vertices: Float32Array | null }>;

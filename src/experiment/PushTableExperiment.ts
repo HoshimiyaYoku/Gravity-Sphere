@@ -5,7 +5,7 @@ import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
 import { DEFAULT_TUNING, EXPERIMENT_CONFIG } from '../config/experiment';
 import { FixedStepRunner } from '../core/FixedStepRunner';
 import { PIECES, PIECE_SHAPES, type PieceShape, type ShapeSelection } from './pieces';
-import { PUSHER_BOX, STAGES, TABLE_BOXES, type TableBox } from './tableLayout';
+import { PUSHER_BOX, STAGES, TABLE_BOXES, createLowerDeckMeshData, type TableBox } from './tableLayout';
 import { TableSimulation, type ExperimentEvent } from './TableSimulation';
 
 export type { ExperimentEvent } from './TableSimulation';
@@ -105,9 +105,9 @@ export class PushTableExperiment {
 
     this.simulation = new TableSimulation(DEFAULT_TUNING, this.shape, true, callbacks.onEvent);
     this.createTable();
-    for (const shape of PIECE_SHAPES) {
+    for (const shape of [...PIECE_SHAPES, 'qualification'] as const) {
       const material = new THREE.MeshStandardMaterial({ vertexColors: shape === 'sphere', metalness: 0.45, roughness: 0.37 });
-      const instances = new THREE.InstancedMesh(pieceGeometry(shape), material, ball.hardLimit);
+      const instances = new THREE.InstancedMesh(pieceGeometry(shape), material, shape === 'qualification' ? 1 : ball.hardLimit);
       instances.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       instances.frustumCulled = false;
       instances.count = 0;
@@ -211,6 +211,14 @@ export class PushTableExperiment {
     const materials = Object.fromEntries(Object.entries(colors).map(([name, color]) => [name,
       new THREE.MeshStandardMaterial({ color, metalness: 0.4, roughness: 0.51 })]));
     for (const { box, material } of TABLE_BOXES) this.scene.add(this.boxMesh(box, materials[material]!));
+    const { vertices, indices } = createLowerDeckMeshData();
+    const lowerDeck = new THREE.BufferGeometry();
+    lowerDeck.setAttribute('position', new THREE.BufferAttribute(vertices, 3));
+    lowerDeck.setIndex(new THREE.BufferAttribute(indices, 1));
+    const facetedDeck = lowerDeck.toNonIndexed();
+    lowerDeck.dispose();
+    facetedDeck.computeVertexNormals();
+    this.scene.add(new THREE.Mesh(facetedDeck, materials.lower));
     STAGES.forEach(() => {
       const pusher = this.boxMesh(PUSHER_BOX, this.pusherMaterial);
       this.pusherViews.push(pusher);

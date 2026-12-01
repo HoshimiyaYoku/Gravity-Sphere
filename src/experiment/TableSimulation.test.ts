@@ -80,6 +80,9 @@ describe('push table physics', () => {
       sim.requestQualification();
       expect(sim.qualification).toBe('on-table');
       expect(sim.totalSpawned).toBe(ball.initialCount + 1);
+      const qualification = [...sim.pieces.values()].find(({ qualified }) => qualified)!;
+      expect(qualification.collider.shapeType()).toBe(RAPIER.ShapeType.ConvexPolyhedron);
+      expect(Math.max(...qualification.collider.vertices()!)).toBeGreaterThan(ball.radius);
       stepFor(sim, 5);
       expect(qualifications).toEqual([]);
       sim.running = true;

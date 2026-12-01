@@ -84,6 +84,23 @@ describe('half-deck cuboid pushers', () => {
     }
   });
 
+  it('leaves the last deck open across the center and both ends of the front edge', () => {
+    const world = new RAPIER.World(physics.gravity);
+    try {
+      createTableBodies(world, DEFAULT_TUNING.friction);
+      world.step();
+      for (const x of [-table.width / 2 + ball.radius, 0, table.width / 2 - ball.radius]) {
+        const ray = new RAPIER.Ray(
+          { x, y: table.lower.topY + ball.radius, z: table.lower.frontZ - ball.radius },
+          { x: 0, y: 0, z: 1 },
+        );
+        expect(world.castRay(ray, 0.5, true)).toBeNull();
+      }
+    } finally {
+      world.free();
+    }
+  });
+
   it('keeps a lone sphere on the last deck while a packed row presses the lead sphere through the front sensor', () => {
     const run = (count: number): boolean => {
       const world = new RAPIER.World(physics.gravity);

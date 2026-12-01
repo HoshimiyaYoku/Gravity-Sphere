@@ -3,7 +3,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { DEFAULT_TUNING, EXPERIMENT_CONFIG } from '../config/experiment';
 import { SeededRandom } from '../core/SeededRandom';
 import { SettlementLedger } from '../core/SettlementLedger';
-import { PIECES, PIECE_SHAPES, type PieceShape, type ShapeSelection } from './pieces';
+import { PIECES, PIECE_SHAPES, QUALIFICATION_RADII, type PieceShape, type ShapeSelection } from './pieces';
 import { PUSHER_BOX, STAGES, pusherTopY, type Outlet } from './tableLayout';
 import { applyRollingDrag, createPieceBody, createTableBodies, positionPusher } from './tablePhysics';
 
@@ -121,12 +121,13 @@ export class TableSimulation {
     this.world.free();
   }
 
-  private createPiece(x: number, y: number, z: number, selection: ShapeSelection, resting = false, qualified = false): void {
+  private createPiece(x: number, y: number, z: number, selection: ShapeSelection | 'qualification', resting = false): void {
     const number = this.totalSpawned + 1;
     const shape = selection === 'mixed' ? PIECE_SHAPES[(number - 1) % PIECE_SHAPES.length]! : selection;
+    const qualified = shape === 'qualification';
     const { body, collider } = createPieceBody(
       this.world, { x, y: y + PIECES[shape].clearance, z }, shape,
-      this.random.range(-Math.PI, Math.PI), this.tuning.friction, this.tuning.rollingDrag,
+      qualified ? 0 : this.random.range(-Math.PI, Math.PI), this.tuning.friction, this.tuning.rollingDrag,
     );
     const id = `ball-${String(number).padStart(4, '0')}`;
     this.pieces.set(collider.handle, { id, number, shape, qualified, body, collider });
@@ -140,13 +141,20 @@ export class TableSimulation {
     for (const stage of STAGES) {
       // Fit the starting rows in front of the parked slabs, with a center slot for JPC on the lower deck.
       const lower = stage === table.lower;
-      const columns = lower ? 8 : stage === table.middle ? 10 : 7;
-      const columnSpacing = (lower ? 4.36 : 4.08) / (columns - 1);
-      const lipSetback = lower ? 0.14 : 0.18;
+      const columns = lower ? 9 : stage === table.middle ? 10 : 7;
+      const centerColumn = (columns - 1) / 2;
+      const columnSpacing = 4.08 / (columns - 1);
+      const lipSetback = lower ? 0.145 : 0.18;
       const rowSpacing = lower ? 0.30 : 0.305;
       for (let index = 0; index < count; index += 1) {
-        const x = (index % columns - (columns - 1) / 2) * columnSpacing + this.random.range(-0.013, 0.013);
-        const z = stage.frontZ - lipSetback - Math.floor(index / columns) * rowSpacing + this.random.range(-0.005, 0.005);
+        const slot = lower && index >= centerColumn ? index + 1 : index;
+        const column = slot % columns - centerColumn;
+        // Leave starting balls clear of the two inside corners at the ends of the side cutouts.
+        const cornerClearance = lower && slot < columns && Math.abs(column) === centerColumn ? 0.12 : 0;
+        const x = column * columnSpacing - Math.sign(column) * cornerClearance + this.random.range(-0.013, 0.013);
+        // Set the middle lane back to leave space for the longer qualification ball at the front.
+        const laneSetback = lower && slot % columns === centerColumn ? 0.15 : 0;
+        const z = stage.frontZ - lipSetback - Math.floor(slot / columns) * rowSpacing - laneSetback + this.random.range(-0.005, 0.005);
         this.createPiece(x, stage.topY + 0.001, z, shape, true);
       }
     }
@@ -155,14 +163,22 @@ export class TableSimulation {
   private placeQualification(): void {
     this.nextQualificationAttempt = this.seconds + 0.25;
     if (this.pieces.size >= this.tuning.activeLimit) return;
-    const minClearance = ball.radius * 2 + 0.013;
-    const positions = Array.from(this.pieces.values(), ({ body }) => body.translation());
-    for (const offset of [0.20, 0.70, 1.045, 1.15]) {
+    const hull = new RAPIER.ConvexPolyhedron(PIECES.qualification.vertices);
+    const rotation = { x: 0, y: 0, z: 0, w: 1 };
+    const slabFront = this.pushers[2]!.translation().z + PUSHER_BOX.size[2] / 2;
+    const pieces = Array.from(this.pieces.values());
+    for (const offset of [0.21, 0.70, 1.045, 1.15]) {
       const z = table.lower.frontZ - offset;
+      if (z - QUALIFICATION_RADII.z <= slabFront) continue;
       for (const x of [0, -0.68, 0.68]) {
-        const occupied = positions.some((point) => point.y < 0.45 && Math.hypot(point.x - x, point.z - z) < minClearance);
+        const position = { x, y: table.lower.topY + PIECES.qualification.clearance + 0.001, z };
+        const occupied = pieces.some(({ body, collider }) => {
+          const point = body.translation();
+          return Math.abs(point.y - position.y) <= 0.45 && Math.hypot(point.x - x, point.z - z) <= 0.45
+            && hull.intersectsShape(position, rotation, collider.shape, point, body.rotation());
+        });
         if (occupied) continue;
-        this.createPiece(x, table.lower.topY + 0.001, z, 'sphere', true, true);
+        this.createPiece(x, table.lower.topY + 0.001, z, 'qualification', true);
         this.qualification = 'on-table';
         return;
       }

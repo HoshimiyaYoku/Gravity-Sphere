@@ -14,7 +14,7 @@ const halfWidth = table.width / 2;
 const railThickness = 0.16;
 const railHeight = 1.04;
 const pusherClearance = 0.012;
-const frontRetainerWidth = 1.3;
+const sideEdgeX = halfWidth - table.sideOpening.inset;
 const openingLength = table.sideOpening.frontZ - table.sideOpening.rearZ;
 const openingCenter = (table.sideOpening.frontZ + table.sideOpening.rearZ) / 2;
 
@@ -51,8 +51,35 @@ const sideRails = [
   [table.sideOpening.frontZ, table.lower.frontZ, table.lower.topY + railHeight],
 ] as const;
 
+export function createLowerDeckMeshData(): { vertices: Float32Array; indices: Uint32Array } {
+  const deck = table.lower;
+  const widths = [-halfWidth, -sideEdgeX, sideEdgeX, halfWidth];
+  const depths = [backingRearZ(2), table.sideOpening.rearZ, table.sideOpening.frontZ, deck.frontZ];
+  const vertices = [deck.topY, deck.topY - deck.thickness].flatMap((y) =>
+    depths.flatMap((z) => widths.flatMap((x) => [x, y, z])));
+  const bottom = widths.length * depths.length;
+  const indices: number[] = [];
+  for (let row = 0; row < depths.length - 1; row += 1) {
+    for (let column = 0; column < widths.length - 1; column += 1) {
+      if (row === 1 && column !== 1) continue;
+      const a = row * widths.length + column;
+      const b = a + 1;
+      const c = a + widths.length;
+      const d = c + 1;
+      indices.push(a, c, b, b, c, d, a + bottom, b + bottom, c + bottom, b + bottom, d + bottom, c + bottom);
+    }
+  }
+  // Join the outline of the side cutouts and front lip to the bottom face.
+  const outline = [0, 1, 2, 3, 7, 6, 10, 11, 15, 14, 13, 12, 8, 9, 5, 4];
+  outline.forEach((a, index) => {
+    const b = outline[(index + 1) % outline.length]!;
+    indices.push(a, b, a + bottom, b, b + bottom, a + bottom);
+  });
+  return { vertices: new Float32Array(vertices), indices: new Uint32Array(indices) };
+}
+
 export const TABLE_BOXES: ReadonlyArray<{ box: TableBox; material: TableMaterial }> = [
-  ...(['upper', 'middle', 'lower'] as const).map((material, index) => {
+  ...(['upper', 'middle'] as const).map((material, index) => {
     const deck = table[material];
     // Extend each fixed deck under the slab's entire sweep. Lower slabs retract beneath the deck above.
     return { box: boxAcrossZ(table.width, deck.topY - deck.thickness, deck.topY, backingRearZ(index), deck.frontZ), material };
@@ -66,14 +93,9 @@ export const TABLE_BOXES: ReadonlyArray<{ box: TableBox; material: TableMaterial
     box: boxAcrossZ(railThickness, -0.22, top, rear, front, side * (halfWidth + railThickness / 2)),
     material: 'rail' as const,
   }))),
-  ...[-1, 1].map((side) => ({
-    box: boxAcrossZ(frontRetainerWidth, -0.15, 0.48, table.lower.frontZ - 0.015, table.lower.frontZ + 0.145,
-      side * (halfWidth - frontRetainerWidth / 2)),
-    material: 'rail' as const,
-  })),
   { box: boxAcrossZ(table.width, -0.99, -0.87, table.lower.frontZ, table.lower.frontZ + 1.12), material: 'chute' },
   ...[-1, 1].map((side) => ({
-    box: boxAcrossZ(1.06, -0.99, -0.87, table.sideOpening.rearZ, table.sideOpening.frontZ, side * (halfWidth + 0.49)),
+    box: boxAcrossZ(1.06, -0.99, -0.87, table.sideOpening.rearZ, table.sideOpening.frontZ, side * (sideEdgeX + 0.49)),
     material: 'chute' as const,
   })),
 ];
@@ -83,7 +105,7 @@ export const OUTLETS: ReadonlyArray<{ outlet: Outlet; box: TableBox }> = [
   { outlet: 'front', box: boxAcrossZ(table.width + 0.2, -0.81, -0.19, table.lower.frontZ, table.lower.frontZ + 1.6) },
   ...([-1, 1] as const).map((side): { outlet: Outlet; box: TableBox } => ({
     outlet: side < 0 ? 'left' : 'right',
-    box: { size: [1.55, 0.62, openingLength], center: [side * (halfWidth + 0.775), -0.5, openingCenter] },
+    box: { size: [1.55, 0.62, openingLength], center: [side * (sideEdgeX + 0.775), -0.5, openingCenter] },
   })),
 ];
 

@@ -122,13 +122,12 @@
         <strong id="jpc-type"></strong>
       </header>
       <section id="jp-draw-pane" aria-label="单孔物理抽选">
-        <div class="jp-draw-layout">
-          <div class="jp-apparatus">
-            <h3>单孔装置</h3>
-            <canvas id="jp-draw-device" width="600" height="440" aria-label="实体球在三维轨道上滚动，中心设有一个落孔"></canvas>
-          </div>
+        <div class="jp-cabinet">
           <div class="jp-display">
-            <h3>电子轮盘</h3>
+            <div class="jp-display-copy">
+              <h3>电子轮盘</h3>
+              <p>球穿过唯一孔口时锁定类型</p>
+            </div>
             <div class="jp-wheel-frame" aria-hidden="true">
               <div class="jp-wheel-pointer"></div>
               <div id="jp-wheel" class="jp-wheel">
@@ -137,8 +136,8 @@
               </div>
               <span class="jp-wheel-hub">JP</span>
             </div>
-            <p class="jp-wheel-note">球穿过唯一孔口时锁定类型</p>
           </div>
+          <canvas id="jp-draw-device" width="600" height="370" aria-label="实体球在三维轨道上滚动，中心设有一个落孔"></canvas>
         </div>
       </section>
       <section id="jpc-challenge-pane" aria-label="后续物理挑战试作" hidden>
