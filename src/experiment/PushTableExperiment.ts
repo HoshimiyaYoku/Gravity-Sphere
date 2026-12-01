@@ -9,7 +9,7 @@ import { MINI_GAME_BALLS, type MiniGameBall } from '../draw/miniGameDraw';
 import { SingleHoleView } from '../draw/SingleHoleView';
 import { JackpotWheelView } from '../jpc/JackpotWheelView';
 import { PIECES, PIECE_SHAPES, type PieceShape, type ShapeSelection } from './pieces';
-import { BALL_TOWER, CYLINDER_TOWER_BALLS, JP_TOWER_SCALE, ballTowerLayout, ballTowerVertices, PUSHER_BOX, STAGES, TABLE_BOXES, UPPER_FEED, UPPER_RAILS, createLowerDeckMeshData, upperRailGeometry, type FeedSide, type TableBox, type UpperFeed } from './tableLayout';
+import { BALL_TOWER, CATCH_FLOOR_Y, CYLINDER_TOWER_BALLS, JP_TOWER_SCALE, ballTowerLayout, ballTowerVertices, PUSHER_BOX, STAGES, TABLE_BOXES, UPPER_FEED, UPPER_RAILS, createLowerDeckMeshData, upperRailGeometry, type FeedSide, type TableBox, type UpperFeed } from './tableLayout';
 import { TableSimulation, type ExperimentEvent } from './TableSimulation';
 
 export type { ExperimentEvent } from './TableSimulation';
@@ -20,6 +20,8 @@ export interface ExperimentSnapshot {
   front: number;
   left: number;
   right: number;
+  ordinaryFront: number;
+  ordinarySide: number;
   recovered: number;
   peak: number;
   queued: number;
@@ -156,8 +158,8 @@ export class PushTableExperiment {
     this.scene.add(this.cabinet.group, this.cabinet.displayGroup, ember.group, star.group);
     this.scene.add(this.boxMesh({ size: [2.95, 0.28, 4.6], center: [3.71, -0.47, -1.76] }, this.pusherMaterial));
     this.scene.add(this.boxMesh({ size: [2.76, 1.38, 0.93], center: [4.16, 0.35, -3.51] }, this.pusherMaterial));
-    for (const shape of [...PIECE_SHAPES, 'qualification'] as const) {
-      const material = new THREE.MeshStandardMaterial({ vertexColors: shape === 'sphere' || shape === 'qualification', metalness: 0.44, roughness: 0.25 });
+    for (const shape of [...PIECE_SHAPES, 'reward', 'qualification'] as const) {
+      const material = new THREE.MeshStandardMaterial({ vertexColors: PIECES[shape].vertices === null, metalness: 0.44, roughness: 0.25 });
       const instances = new THREE.InstancedMesh(pieceGeometry(shape), material, shape === 'qualification' ? 1 : ball.hardLimit);
       instances.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       instances.frustumCulled = false;
@@ -323,7 +325,7 @@ export class PushTableExperiment {
   }
 
   private createTable(): void {
-    const colors = { upper: 0x497972, middle: 0x3d6964, lower: 0x345c59, rail: 0x364448, chute: 0x273f41 };
+    const colors = { upper: 0x497972, middle: 0x3d6964, lower: 0x345c59, rail: 0x364448, chute: 0x273f41, rewardGuide: 0xb18855 };
     const materials = Object.fromEntries(Object.entries(colors).map(([name, color]) => [name,
       new THREE.MeshStandardMaterial({ color, metalness: 0.4, roughness: 0.51 })]));
     for (const { box, material } of TABLE_BOXES) this.scene.add(this.boxMesh(box, materials[material]!));
@@ -340,13 +342,13 @@ export class PushTableExperiment {
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(36, 36),
       new THREE.MeshBasicMaterial({ map: this.floorMap, toneMapped: false }));
     floor.rotation.x = -Math.PI / 2;
-    floor.position.set(0, -1.55, -0.5);
+    floor.position.set(0, CATCH_FLOOR_Y - 0.46, -0.5);
     this.scene.add(floor);
-    const plinth = this.boxMesh({ size: [table.width + 0.30, 0.43, 13.7], center: [0, -1.31, -0.5] }, materials.rail!);
+    const plinth = this.boxMesh({ size: [table.width + 0.30, 0.43, 13.7], center: [0, CATCH_FLOOR_Y - 0.22, -0.5] }, materials.rail!);
     this.scene.add(plinth);
     const trim: TableBox[] = [];
     for (const side of [-1, 1]) {
-      trim.push({ size: [0.035, 0.045, 13.56], center: [side * (table.width / 2 + 0.15), -1.24, -0.5] });
+      trim.push({ size: [0.035, 0.045, 13.56], center: [side * (table.width / 2 + 0.15), CATCH_FLOOR_Y - 0.14, -0.5] });
       // Repeated ribs frame the stepped enclosure, clear of the side drains.
       for (const stage of STAGES) {
         const z = stage.rearZ + 0.24;
@@ -361,10 +363,10 @@ export class PushTableExperiment {
     for (const stage of STAGES) {
       trim.push({ size: [table.width, 0.034, 0.016], center: [0, stage.topY - 0.11, stage.frontZ] });
     }
-    const front = table.lower.frontZ + 1.12;
-    this.scene.add(this.boxMesh({ size: [table.width + 0.12, 0.36, 0.16], center: [0, -1.05, front] }, materials.rail!));
+    const front = table.lower.frontZ + 2.08;
+    this.scene.add(this.boxMesh({ size: [table.width + 0.12, 0.36, 0.16], center: [0, CATCH_FLOOR_Y + 0.05, front] }, materials.rail!));
     for (let i = -5; i <= 5; i += 1) {
-      trim.push({ size: [0.23, 0.024, 0.018], center: [i * 0.39, -1.02, front + 0.086] });
+      trim.push({ size: [0.23, 0.024, 0.018], center: [i * 0.39, CATCH_FLOOR_Y + 0.08, front + 0.086] });
     }
     const bands = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), this.pusherMaterial, trim.length);
     const transform = new THREE.Matrix4();
@@ -410,6 +412,7 @@ export class PushTableExperiment {
   private boxMesh(box: TableBox, material: THREE.MeshStandardMaterial): THREE.Mesh {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(...box.size), material);
     mesh.position.set(...box.center);
+    mesh.rotation.y = box.yaw ?? 0;
     return mesh;
   }
 
@@ -582,6 +585,7 @@ export class PushTableExperiment {
     const sim = this.simulation;
     this.callbacks.onSnapshot({
       fps: this.fps, active: sim.pieces.size, front: sim.outlets.front, left: sim.outlets.left, right: sim.outlets.right,
+      ordinaryFront: sim.ordinaryFront, ordinarySide: sim.ordinarySide,
       recovered: sim.recovered, peak: sim.peakActive, queued: sim.queued, stressFed: sim.stressFed, stressTotal: sim.stressTotal,
       rewardQueued: sim.rewardQueued, towerQueued: sim.towerQueued, towerPhase: sim.towerPhase,
       jackpotTowersQueued: sim.jackpotTowersQueued, activeTowerReward: sim.activeTowerReward,

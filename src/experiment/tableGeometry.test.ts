@@ -2,7 +2,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import { DEFAULT_TUNING, EXPERIMENT_CONFIG } from '../config/experiment';
-import { QUALIFICATION_RADIUS } from './pieces';
+import { PIECES } from './pieces';
 import { PUSHER_BOX, STAGES, TABLE_BOXES, pusherStroke, pusherTopY } from './tableLayout';
 import { createPieceBody, createTableBodies, positionPusher } from './tablePhysics';
 
@@ -140,23 +140,23 @@ describe('half-deck cuboid pushers', () => {
     expect(run(7)).toBe(true);
   });
 
-  it.each([-1, 1])('has a continuous side shelf and only leaks unprotected balls through the side wall at %d', (side) => {
-    const escaped = (shape: 'sphere' | 'qualification', lift = 0, protectedBall = shape === 'qualification'): boolean => {
+  it.each([-1, 1])('has a continuous side shelf and leaks small balls and retains larger rewards through the side wall at %d', (side) => {
+    const escaped = (shape: 'sphere' | 'reward' | 'qualification', lift = 0): boolean => {
       const world = new RAPIER.World(physics.gravity);
       world.timestep = physics.fixedStepSeconds;
       const events = new RAPIER.EventQueue(true);
       try {
         const { outletByHandle } = createTableBodies(world, DEFAULT_TUNING.friction);
-        const height = shape === 'sphere' ? ball.radius : QUALIFICATION_RADIUS;
+        const height = PIECES[shape].clearance;
         const z = (table.sideOpening.rearZ + table.sideOpening.frontZ) / 2;
-        const { body, collider } = createPieceBody(world, { x: side * 1.94, y: height + 0.003 + lift, z }, shape, 0, DEFAULT_TUNING.friction, DEFAULT_TUNING.rollingDrag, protectedBall);
+        const { body, collider } = createPieceBody(world, { x: side * 1.94, y: height + 0.003 + lift, z }, shape, 0, DEFAULT_TUNING.friction, DEFAULT_TUNING.rollingDrag);
         world.step();
         const shelf = new RAPIER.Ray({ x: side * 2.36, y: 0.24, z }, { x: 0, y: -1, z: 0 });
         expect(world.castRay(shelf, 0.38, true)).not.toBeNull();
         body.setLinvel({ x: side * 4, y: 0, z: 0 }, true);
         for (let step = 0; step < 2 / world.timestep; step += 1) {
           world.step(events);
-          if (protectedBall && Math.abs(body.translation().x) >= table.width / 2) return true;
+          if (shape !== 'sphere' && Math.abs(body.translation().x) >= table.width / 2) return true;
           let settled = false;
           events.drainCollisionEvents((first, second, started) => {
             const outlet = outletByHandle.get(first) ?? outletByHandle.get(second);
@@ -171,8 +171,8 @@ describe('half-deck cuboid pushers', () => {
       }
     };
     expect(escaped('sphere')).toBe(true);
-    expect(escaped('sphere', 0, true)).toBe(false);
+    expect(escaped('reward')).toBe(false);
     expect(escaped('qualification')).toBe(false);
-    expect(escaped('qualification', 1.7)).toBe(false);
+    expect(escaped('qualification', 0.7)).toBe(false);
   });
 });

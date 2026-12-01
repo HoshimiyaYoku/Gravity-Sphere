@@ -2,7 +2,7 @@ import { EXPERIMENT_CONFIG } from '../config/experiment';
 
 export const PIECE_SHAPES = ['sphere', 'reuleaux', 'ellipsoid', 'tetrahedron'] as const;
 type StandardShape = typeof PIECE_SHAPES[number];
-export type PieceShape = StandardShape | 'qualification';
+export type PieceShape = StandardShape | 'reward' | 'qualification';
 export type ShapeSelection = StandardShape | 'mixed';
 
 const { radius } = EXPERIMENT_CONFIG.ball;
@@ -89,5 +89,6 @@ export const PIECES = {
   reuleaux: createReuleauxTetrahedron(radius * 2),
   ellipsoid: { clearance: 0.111, vertices: ellipsoidVertices(0.196, 0.111, 0.129) },
   tetrahedron: { clearance: 0.072, vertices: tetrahedronVertices },
+  reward: { clearance: 0.21, vertices: null },
   qualification: { clearance: QUALIFICATION_RADIUS, vertices: null },
 } satisfies Record<PieceShape, { clearance: number; vertices: Float32Array | null }>;

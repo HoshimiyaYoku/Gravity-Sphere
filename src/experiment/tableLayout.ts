@@ -3,11 +3,12 @@ import { EXPERIMENT_CONFIG } from '../config/experiment';
 
 export type Triple = readonly [number, number, number];
 export type Outlet = 'front' | 'left' | 'right';
-export type TableMaterial = 'upper' | 'middle' | 'lower' | 'rail' | 'chute';
+export type TableMaterial = 'upper' | 'middle' | 'lower' | 'rail' | 'chute' | 'rewardGuide';
 
 export interface TableBox {
   size: Triple;
   center: Triple;
+  yaw?: number;
 }
 
 const { table } = EXPERIMENT_CONFIG;
@@ -102,7 +103,7 @@ const sideRails = [
 ] as const;
 
 // A shallow continuous bevel beside each side slot guides moving balls to the lip.
-const bevelStartX = halfWidth - 0.36;
+const bevelStartX = halfWidth - 0.48;
 export function lowerDeckHeight(x: number, z: number): number {
   const edge = Math.min(1, Math.max(0, (Math.abs(x) - bevelStartX) / (halfWidth - bevelStartX)));
   const entrance = Math.min(1, Math.max(0, (z - table.sideOpening.rearZ) / 0.40));
@@ -130,6 +131,22 @@ export function createLowerDeckMeshData() {
   return { vertices: new Float32Array([...top, ...base]), indices: new Uint32Array(indices) };
 }
 
+export const CATCH_FLOOR_Y = -1.66;
+export const CATCH_SETTLE_Y = -1.23;
+
+// Viewed from above, the rails narrow toward the front. The gap below them is taller than a standard ball.
+export const REWARD_GUIDES = [-1, 1].map((side): TableBox => {
+  const rearX = side * 2.35;
+  const frontX = side * 1.53;
+  const rearZ = 3.23;
+  const frontZ = table.lower.frontZ - 0.02;
+  return {
+    size: [0.075, 0.20, Math.hypot(frontX - rearX, frontZ - rearZ)],
+    center: [(rearX + frontX) / 2, 0.416, (rearZ + frontZ) / 2],
+    yaw: Math.atan2(frontX - rearX, frontZ - rearZ),
+  };
+});
+
 export const TABLE_BOXES: ReadonlyArray<{ box: TableBox; material: TableMaterial }> = [
   ...(['upper', 'middle'] as const).map((material, index) => {
     const deck = table[material];
@@ -147,25 +164,26 @@ export const TABLE_BOXES: ReadonlyArray<{ box: TableBox; material: TableMaterial
   }))),
   ...[-1, 1].map((side) => ({
     box: boxAcrossZ(railThickness, table.lower.topY + table.sideOpening.maxHeight,
-      table.lower.topY + railHeight, table.sideOpening.rearZ, table.sideOpening.frontZ,
+      table.lower.topY + 1.42, table.sideOpening.rearZ, table.sideOpening.frontZ,
       side * (halfWidth + railThickness / 2)),
     material: 'rail' as const,
   })),
-  { box: boxAcrossZ(table.width, -1.22, -1.10, table.lower.frontZ, table.lower.frontZ + 1.35), material: 'chute' },
+  ...REWARD_GUIDES.map(box => ({ box, material: 'rewardGuide' as const })),
+  { box: boxAcrossZ(table.width + 0.35, CATCH_FLOOR_Y - 0.12, CATCH_FLOOR_Y, table.lower.frontZ, table.lower.frontZ + 2.15), material: 'chute' },
   ...[-1, 1].map((side) => ({
-    box: boxAcrossZ(1.23, -1.22, -1.10, table.sideOpening.rearZ - 0.13, table.sideOpening.frontZ + 0.13, side * (halfWidth + 0.53)),
+    box: boxAcrossZ(1.38, CATCH_FLOOR_Y - 0.12, CATCH_FLOOR_Y, table.sideOpening.rearZ - 0.13, table.sideOpening.frontZ + 0.13, side * (halfWidth + 0.53)),
     material: 'chute' as const,
   })),
 ];
 
 // Side sensors begin far enough past the edge that a regular ball's center must leave the deck.
-const sideSensorWidth = 1.05;
+const sideSensorWidth = 1.25;
 const sideSensorX = halfWidth + EXPERIMENT_CONFIG.ball.radius + 0.01 + sideSensorWidth / 2;
 export const OUTLETS: ReadonlyArray<{ outlet: Outlet; box: TableBox }> = [
-  { outlet: 'front', box: boxAcrossZ(table.width + 0.2, -1.09, -0.54, table.lower.frontZ, table.lower.frontZ + 1.85) },
+  { outlet: 'front', box: boxAcrossZ(table.width + 0.32, CATCH_FLOOR_Y, -0.54, table.lower.frontZ, table.lower.frontZ + 2.2) },
   ...([-1, 1] as const).map((side): { outlet: Outlet; box: TableBox } => ({
     outlet: side < 0 ? 'left' : 'right',
-    box: boxAcrossZ(sideSensorWidth, -1.09, -0.49, table.sideOpening.rearZ - 0.13, table.sideOpening.frontZ + 0.13, side * sideSensorX),
+    box: boxAcrossZ(sideSensorWidth, CATCH_FLOOR_Y, -0.16, table.sideOpening.rearZ - 0.13, table.sideOpening.frontZ + 0.13, side * sideSensorX),
   })),
 ];
 

@@ -154,12 +154,12 @@ async function boot(): Promise<void> {
 
   const updatePanel = (snapshot: ExperimentSnapshot): void => {
     const sideCount = snapshot.left + snapshot.right;
-    const exits = snapshot.front + sideCount;
+    const ordinaryExits = snapshot.ordinaryFront + snapshot.ordinarySide;
     fps.textContent = snapshot.fps > 0 ? snapshot.fps.toFixed(0) : '–';
     active.textContent = String(snapshot.active);
     front.textContent = String(snapshot.front);
     side.textContent = String(sideCount);
-    sideRate.textContent = exits ? `${Math.round(100 * sideCount / exits)}%` : '';
+    sideRate.textContent = ordinaryExits ? `普通 ${Math.round(100 * snapshot.ordinarySide / ordinaryExits)}%` : '';
     runState.textContent = snapshot.paused ? '实验暂停' : snapshot.drive ? '推块运行' : '推块待机';
     runState.classList.toggle('state--running', snapshot.drive && !snapshot.paused);
     runState.classList.toggle('state--paused', snapshot.paused);

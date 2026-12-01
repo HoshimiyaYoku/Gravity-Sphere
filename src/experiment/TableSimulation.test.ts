@@ -3,9 +3,9 @@ import { beforeAll, describe, expect, it } from 'vitest';
 
 import { DEFAULT_TUNING, EXPERIMENT_CONFIG } from '../config/experiment';
 import { passesAtWheelAngle } from '../draw/GateChallenge';
-import { PIECE_SHAPES, QUALIFICATION_RADIUS } from './pieces';
+import { PIECES, PIECE_SHAPES, QUALIFICATION_RADIUS } from './pieces';
 import { TableSimulation, type ExperimentEvent } from './TableSimulation';
-import { BALL_TOWER, pusherStroke, upperRailGeometry } from './tableLayout';
+import { BALL_TOWER, CATCH_SETTLE_Y, pusherStroke, upperRailGeometry } from './tableLayout';
 import { applyRollingDrag, createPieceBody } from './tablePhysics';
 
 const { ball, physics } = EXPERIMENT_CONFIG;
@@ -153,14 +153,19 @@ describe('push table physics', () => {
       expect(piece.miniGame).toBe('wheel');
       expect(piece.body.translation().y).toBeGreaterThan(table.upper.topY);
       expect(events).toEqual([]);
-      piece.body.setTranslation({ x: 1.37, y: ball.radius, z: table.sideOpening.rearZ + 0.4 }, true);
+      piece.body.setTranslation({ x: 1.37, y: PIECES.reward.clearance, z: table.sideOpening.rearZ + 0.4 }, true);
       piece.body.setLinvel({ x: 4, y: 0, z: 0 }, true);
       stepFor(sim, 0.7);
       expect(events).toEqual([]);
       expect(sim.pieces.size).toBe(1);
-      piece.body.setTranslation({ x: 0, y: 0.4, z: table.lower.frontZ + 0.5 }, true);
-      stepFor(sim, 0.8);
+      piece.body.setTranslation({ x: 0, y: -0.55, z: table.lower.frontZ + 0.5 }, true);
+      piece.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      stepFor(sim, 0.15);
+      expect(piece.body.translation().y).toBeGreaterThan(CATCH_SETTLE_Y);
+      expect(events).toEqual([]);
+      stepFor(sim, 0.65);
       expect(events).toEqual([expect.objectContaining({ type: 'settled', outlet: 'front', miniGame: 'wheel' })]);
+      expect(sim.ordinaryFront).toBe(0);
     } finally {
       sim.dispose();
     }
@@ -292,7 +297,7 @@ describe('push table physics', () => {
     }
   }, 20_000);
 
-  it('keeps a ball-grazed cylinder upright, then scatters 63 full-size balls when pushed over the front', () => {
+  it('keeps a ball-grazed cylinder upright, then scatters 63 larger rewards when pushed over the front', () => {
     const exits: ExperimentEvent[] = [];
     const sim = new TableSimulation(DEFAULT_TUNING, 'sphere', true, event => {
       if (event.type === 'tower-settled') exits.push(event);
@@ -315,7 +320,7 @@ describe('push table physics', () => {
       expect(exits).toEqual([expect.objectContaining({ type: 'tower-settled', cause: 'front' })]);
       const gold = [...sim.pieces.values()].filter(piece => piece.gold);
       expect(gold).toHaveLength(63);
-      expect(gold.every(piece => Math.abs(piece.collider.radius() - ball.radius) < 0.00001)).toBe(true);
+      expect(gold.every(piece => Math.abs(piece.collider.radius() - PIECES.reward.clearance) < 0.00001)).toBe(true);
       expect(sim.peakActive).toBeLessThanOrEqual(ball.hardLimit);
       stepFor(sim, 1);
       expect(sim.towerCredits).toBe(1500);

@@ -6,7 +6,7 @@ import { SeededRandom } from '../core/SeededRandom';
 import { SettlementLedger } from '../core/SettlementLedger';
 import type { MiniGameBall } from '../draw/miniGameDraw';
 import { PIECES, PIECE_SHAPES, type PieceShape, type ShapeSelection } from './pieces';
-import { ballTowerLayout, CYLINDER_TOWER_BALLS, lowerDeckHeight, PUSHER_BOX, pusherStroke, STAGES, UPPER_FEED, UPPER_RAILS, upperRailGeometry, type FeedSide, type Outlet, type UpperFeed } from './tableLayout';
+import { ballTowerLayout, CATCH_FLOOR_Y, CATCH_SETTLE_Y, CYLINDER_TOWER_BALLS, lowerDeckHeight, PUSHER_BOX, pusherStroke, STAGES, UPPER_FEED, UPPER_RAILS, upperRailGeometry, type FeedSide, type Outlet, type UpperFeed } from './tableLayout';
 import { applyRollingDrag, createBallTower, createPieceBody, createTableBodies, createUpperFeedRails, positionPusher } from './tablePhysics';
 
 const { ball, physics, table, seed } = EXPERIMENT_CONFIG;
@@ -33,7 +33,7 @@ type FeedRoute = typeof feedRoutes[number] | 'stress';
 interface FeedOrder {
   route: FeedRoute;
   remaining: number;
-  shape: ShapeSelection | 'qualification';
+  shape: ShapeSelection | 'reward' | 'qualification';
   miniGame?: MiniGameBall;
 }
 
@@ -45,6 +45,8 @@ export class TableSimulation {
   readonly world = new RAPIER.World(physics.gravity);
   readonly pieces = new Map<number, LivePiece>();
   readonly outlets = { front: 0, left: 0, right: 0 };
+  ordinaryFront = 0;
+  ordinarySide = 0;
   readonly tuning: Tuning;
   readonly pushers: ReturnType<typeof createTableBodies>['pushers'];
   running = false;
@@ -68,7 +70,7 @@ export class TableSimulation {
   private nextFeedRoute = 0;
   private nextRewardRail: UpperFeed = 'playerLeft';
   private driveSeconds = 0;
-  private readonly exits = new Map<number, Outlet>();
+  private readonly pendingExits = new Map<number, Outlet>();
   tower: RAPIER.RigidBody | undefined;
   towerPhase: 'idle' | 'retracting' | 'lifting' | 'returning' | 'on-table' = 'idle';
   towerCredits = 0;
@@ -161,11 +163,11 @@ export class TableSimulation {
   }
 
   enqueueMiniGameBall(miniGame: MiniGameBall): void {
-    this.feedOrders.unshift({ route: 'reward', remaining: 1, shape: 'sphere', miniGame });
+    this.feedOrders.unshift({ route: 'reward', remaining: 1, shape: 'reward', miniGame });
   }
 
   enqueueJackpotBalls(count: number): void {
-    this.feedOrders.push({ route: 'reward', remaining: count, shape: 'sphere' });
+    this.feedOrders.push({ route: 'reward', remaining: count, shape: 'reward' });
   }
 
   startStressFeed(shape: ShapeSelection): void {
@@ -231,7 +233,7 @@ export class TableSimulation {
 
     // Bounds can be sampled at 30 Hz. Exit sensors still run every physics step.
     if (Math.floor((this.seconds - dt) * 30) !== Math.floor(this.seconds * 30)) {
-      if (this.tower && this.towerPhase === 'on-table' && this.tower.translation().y < -1.5) {
+      if (this.tower && this.towerPhase === 'on-table' && this.tower.translation().y < CATCH_FLOOR_Y - 0.4) {
         // A tower that escaped the cabinet still represents an unclaimed reward.
         this.towerOrders.unshift(this.activeTowerReward!);
         this.removeTower();
@@ -239,7 +241,7 @@ export class TableSimulation {
       for (const [handle, piece] of this.pieces) {
         if (piece.body.isSleeping()) continue;
         const position = piece.body.translation();
-        if (position.y >= -1.5 && Math.abs(position.x) <= 6 && position.z >= table.upper.rearZ - 3.5 && position.z <= table.lower.frontZ + 3) continue;
+        if (position.y >= CATCH_FLOOR_Y - 0.4 && Math.abs(position.x) <= 6 && position.z >= table.upper.rearZ - 3.5 && position.z <= table.lower.frontZ + 3) continue;
         this.remove(handle, piece);
         this.recovered += 1;
         this.onEvent?.({ type: 'recovered', id: piece.id, qualified: piece.qualified, miniGame: piece.miniGame, simulationSeconds: this.seconds });
@@ -252,15 +254,15 @@ export class TableSimulation {
     this.world.free();
   }
 
-  private createPiece(x: number, y: number, z: number, selection: ShapeSelection | 'qualification', options: {
-    resting?: boolean; protectedReward?: boolean; gold?: boolean; miniGame?: MiniGameBall; velocity?: RAPIER.Vector;
+  private createPiece(x: number, y: number, z: number, selection: ShapeSelection | 'reward' | 'qualification', options: {
+    resting?: boolean; gold?: boolean; miniGame?: MiniGameBall; velocity?: RAPIER.Vector;
   } = {}): LivePiece {
     const number = this.totalSpawned + 1;
     const shape = selection === 'mixed' ? PIECE_SHAPES[(number - 1) % PIECE_SHAPES.length]! : selection;
     const qualified = shape === 'qualification';
     const { body, collider } = createPieceBody(
       this.world, { x, y: y + PIECES[shape].clearance, z }, shape,
-      qualified ? 0 : this.random.range(-Math.PI, Math.PI), this.tuning.friction, this.tuning.rollingDrag, options.protectedReward || options.gold || !!options.miniGame,
+      qualified ? 0 : this.random.range(-Math.PI, Math.PI), this.tuning.friction, this.tuning.rollingDrag,
     );
     if (options.velocity) body.setLinvel(options.velocity, true);
     const id = `ball-${String(number).padStart(4, '0')}`;
@@ -294,7 +296,8 @@ export class TableSimulation {
         const z = stage.frontZ - lipSetback - Math.floor(slot / columns) * rowSpacing - laneSetback + this.random.range(-0.005, 0.005);
         // The first session has a visible blue target near the front.
         const gate = preloadGate && lower && slot === 0;
-        this.createPiece(x, (lower ? lowerDeckHeight(x, z) : stage.topY) + 0.001, z, gate ? 'sphere' : shape, { resting: true, miniGame: gate ? 'gate' : undefined });
+        if (gate) this.createPiece(0, stage.topY + 0.001, stage.frontZ - lipSetback, 'reward', { resting: true, miniGame: 'gate' });
+        else this.createPiece(x, (lower ? lowerDeckHeight(x, z) : stage.topY) + 0.001, z, shape, { resting: true });
       }
     }
   }
@@ -334,21 +337,21 @@ export class TableSimulation {
     const across = dx * Math.cos(yaw) - dz * Math.sin(yaw);
     if (progress > run + 0.12 || Math.abs(across) > 0.44 || y < start[1] - drop * Math.max(0, progress) / run - 0.08) return true;
     // Irregular pieces may tumble in place. Wait until they, and larger qualification balls, clear the rail.
-    if (last.shape !== 'sphere' || nextShape !== 'sphere') return false;
+    if ((last.shape !== 'sphere' && last.shape !== 'reward') || (nextShape !== 'sphere' && nextShape !== 'reward')) return false;
     const releasePoint = 0.13;
-    return progress >= releasePoint + 2 * ball.radius + 0.15;
+    return progress >= releasePoint + PIECES[last.shape].clearance + PIECES[nextShape].clearance + 0.15;
   }
 
   private releaseFromUpperRail(rail: UpperFeed, order: FeedOrder): void {
     const { start, yaw, speed, length, run, drop } = upperRailGeometry(rail);
-    const rollRadius = order.shape === 'qualification' ? PIECES.qualification.clearance : ball.radius;
+    const rollRadius = order.shape === 'reward' || order.shape === 'qualification' ? PIECES[order.shape].clearance : ball.radius;
     const height = Math.sqrt((rollRadius + UPPER_FEED.radius) ** 2 - UPPER_FEED.halfGauge ** 2) * length / run;
     const clearance = order.shape === 'mixed' ? PIECES[PIECE_SHAPES[this.totalSpawned % PIECE_SHAPES.length]!].clearance : PIECES[order.shape].clearance;
     const onward = 0.13;
     const sin = Math.sin(yaw);
     const cos = Math.cos(yaw);
     this.lastRailBall[rail] = this.createPiece(start[0] + onward * sin, start[1] - onward * drop / run + height + 0.007 - clearance,
-      start[2] + onward * cos, order.shape, { miniGame: order.miniGame, protectedReward: order.route === 'reward', velocity: { x: speed * sin, y: -speed * drop / run, z: speed * cos } });
+      start[2] + onward * cos, order.shape, { miniGame: order.miniGame, velocity: { x: speed * sin, y: -speed * drop / run, z: speed * cos } });
     if (order.shape === 'qualification') this.qualification = 'on-table';
   }
 
@@ -386,17 +389,31 @@ export class TableSimulation {
     const angular = tower.angvel();
     this.settleTower(this.cylinderFrontReached ? 'front' : 'tipped');
 
-    // Rotate the stored contact-free packing to the position of the falling cage.
-    for (const [bx, by, bz] of CYLINDER_TOWER_BALLS) {
+    // Space the larger release balls apart before rotating the packing with the cage.
+    const rewardRadius = PIECES.reward.clearance;
+    const spread = rewardRadius / ball.radius;
+    const offsets = CYLINDER_TOWER_BALLS.map(([packedX, packedY, packedZ]) => {
+      const bx = packedX * spread;
+      const by = packedY * spread;
+      const bz = packedZ * spread;
       const tx = 2 * (y * bz - z * by);
       const ty = 2 * (z * bx - x * bz);
       const tz = 2 * (x * by - y * bx);
-      const offsetX = bx + w * tx + y * tz - z * ty;
-      const offsetY = by + w * ty + z * tx - x * tz;
-      const offsetZ = bz + w * tz + x * ty - y * tx;
-      const floorY = position.z + offsetZ < table.lower.frontZ ? table.lower.topY : -0.8;
-      this.createPiece(position.x + offsetX, Math.max(floorY + 0.018, position.y + offsetY - ball.radius),
-        position.z + offsetZ, 'sphere', { gold: true, velocity: {
+      return {
+        x: bx + w * tx + y * tz - z * ty,
+        y: by + w * ty + z * tx - x * tz,
+        z: bz + w * tz + x * ty - y * tx,
+      };
+    });
+    // Keep the whole expanded packing inside the cabinet when the tower tips near a wall.
+    const lateralLimit = table.width / 2 - rewardRadius - 0.015;
+    const minOffsetX = Math.min(...offsets.map(offset => offset.x));
+    const maxOffsetX = Math.max(...offsets.map(offset => offset.x));
+    const centerX = Math.max(-lateralLimit - minOffsetX, Math.min(lateralLimit - maxOffsetX, position.x));
+    for (const { x: offsetX, y: offsetY, z: offsetZ } of offsets) {
+      const floorY = position.z + offsetZ < table.lower.frontZ ? table.lower.topY : CATCH_SETTLE_Y;
+      this.createPiece(centerX + offsetX, Math.max(floorY + 0.018, position.y + offsetY - rewardRadius),
+        position.z + offsetZ, 'reward', { gold: true, velocity: {
           x: velocity.x + angular.y * offsetZ - angular.z * offsetY,
           y: velocity.y + angular.z * offsetX - angular.x * offsetZ,
           z: velocity.z + angular.x * offsetY - angular.y * offsetX,
@@ -413,8 +430,7 @@ export class TableSimulation {
   }
 
   private collectExits(): void {
-    this.exits.clear();
-    let towerExit: Outlet | undefined;
+    let towerReachedFront = false;
     this.queue.drainCollisionEvents((first, second, started) => {
       if (!started) return;
       const firstOutlet = this.outletByHandle.get(first);
@@ -422,26 +438,32 @@ export class TableSimulation {
       if (!outlet) return;
       const handle = firstOutlet ? second : first;
       if (this.tower && (this.towerPhase === 'on-table' || this.towerPhase === 'returning') && handle === this.tower.collider(0).handle) {
-        towerExit ??= outlet;
+        if (outlet === 'front') towerReachedFront = true;
         return;
       }
       const piece = this.pieces.get(handle);
-      if (piece && this.ledger.settle(piece.id)) this.exits.set(handle, outlet);
+      if (piece && !this.pendingExits.has(handle)) this.pendingExits.set(handle, outlet);
     });
 
-    if (towerExit === 'front') {
+    if (towerReachedFront) {
       if (this.activeTowerReward?.shape === 'cylinder') this.cylinderFrontReached = true;
       else this.settleTower('front');
     }
-    for (const [handle, outlet] of this.exits) {
+    for (const [handle, outlet] of this.pendingExits) {
       const piece = this.pieces.get(handle)!;
+      if (piece.body.translation().y > CATCH_SETTLE_Y || !this.ledger.settle(piece.id)) continue;
       this.remove(handle, piece);
       const total = ++this.outlets[outlet];
+      if (piece.shape !== 'reward' && !piece.qualified) {
+        if (outlet === 'front') this.ordinaryFront += 1;
+        else this.ordinarySide += 1;
+      }
       this.onEvent?.({ type: 'settled', id: piece.id, outlet, qualified: piece.qualified, miniGame: piece.miniGame, total, simulationSeconds: this.seconds });
     }
   }
 
   private remove(handle: number, piece: LivePiece): void {
+    this.pendingExits.delete(handle);
     this.pieces.delete(handle);
     this.world.removeRigidBody(piece.body);
     if (piece.qualified) this.qualification = 'idle';
