@@ -24,4 +24,7 @@ it('migrates tower credits and persists net winnings without charging unreleased
   expect(reopened.balance).toBe(1949);
   expect(reopened.available).toBe(1949);
   expect(reopened.queued).toBe(0);
+  reopened.record('topUps', 300);
+  expect(new BallAccount(storage).balance).toBe(2249);
+  expect(reopened.net).toBe(149);
 });

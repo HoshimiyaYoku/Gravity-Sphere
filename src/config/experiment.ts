@@ -15,7 +15,7 @@ export const EXPERIMENT_CONFIG = {
   },
   ball: {
     radius: 0.145,
-    initialCount: 144,
+    initialCount: 240,
     spawnBatchSize: 6,
     stressCount: 1000,
     hardLimit: 1000,
@@ -25,5 +25,5 @@ export const EXPERIMENT_CONFIG = {
 export const DEFAULT_TUNING = {
   friction: 1.45,
   rollingDrag: 3.5,
-  activeLimit: 300,
+  activeLimit: 600,
 };

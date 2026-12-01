@@ -277,7 +277,7 @@ export class TableSimulation {
       // Fit the starting rows in front of the parked slabs and leave a clear center lane on the lower deck.
       const lower = stage === table.lower;
       const count = ball.initialCount / STAGES.length + (lower ? 6 : stage === table.middle ? -6 : 0);
-      const columns = lower ? 9 : stage === table.middle ? 8 : 7;
+      const columns = 11;
       const centerColumn = (columns - 1) / 2;
       const columnSpacing = 4.08 / (columns - 1);
       const lipSetback = lower ? 0.145 : 0.18;

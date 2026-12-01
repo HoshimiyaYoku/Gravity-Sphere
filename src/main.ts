@@ -1,4 +1,4 @@
-import { BallAccount } from './core/BallAccount';
+import { BallAccount, BALL_TOP_UP } from './core/BallAccount';
 import { JP_TYPES } from './draw/JpTypeDraw';
 import { BALL_TOWER_GOLD_COUNT, CYLINDER_TOWER_GOLD_COUNT } from './config/ballTower';
 import RAPIER from '@dimforge/rapier3d-compat';
@@ -43,6 +43,9 @@ async function boot(): Promise<void> {
   const spent = element('account-spent');
   const returned = element('account-returned');
   const awards = element('account-awards');
+  const topUps = element('account-top-ups');
+  const topUp = element<HTMLButtonElement>('account-top-up');
+  topUp.textContent = `免费充值 +${BALL_TOP_UP} 球`;
   const net = element('account-net');
   const accountHint = element('account-hint');
   const spawnButtons = {
@@ -140,6 +143,7 @@ async function boot(): Promise<void> {
     spent.textContent = String(account.spent);
     returned.textContent = String(account.returned);
     awards.textContent = String(account.towerAwards);
+    topUps.textContent = String(account.topUps);
     net.textContent = `${account.net > 0 ? '+' : ''}${account.net}`;
     const insufficient = account.available < count;
     const hint = stressMode ? '压测期间暂停账户投球' : insufficient ? `可用 ${account.available} 球，余额不足`
@@ -330,6 +334,11 @@ async function boot(): Promise<void> {
   }
   drive.addEventListener('click', () => experiment.toggleDrive());
   pause.addEventListener('click', () => experiment.togglePause());
+  topUp.addEventListener('click', () => {
+    account.record('topUps', BALL_TOP_UP);
+    updateAccount();
+    appendLog(`试玩充值 · +${BALL_TOP_UP} 球`);
+  });
   feedCount.addEventListener('change', updateAccount);
   for (const side of ['left', 'right'] as const) {
     spawnButtons[side].addEventListener('click', () => {
