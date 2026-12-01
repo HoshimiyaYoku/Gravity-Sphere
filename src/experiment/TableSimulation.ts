@@ -167,7 +167,7 @@ export class TableSimulation {
   }
 
   enqueueJackpotBalls(count: number): void {
-    this.feedOrders.push({ route: 'reward', remaining: count, shape: 'reward' });
+    this.feedOrders.push({ route: 'reward', remaining: count, shape: 'sphere' });
   }
 
   startStressFeed(shape: ShapeSelection): void {

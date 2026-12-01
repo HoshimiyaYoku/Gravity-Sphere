@@ -232,7 +232,8 @@ describe('push table physics', () => {
       expect(sim.recovered).toBe(0);
       const settledAwards = events.filter(event => event.type === 'settled' && Number(event.id.slice(5)) > before);
       expect(settledAwards.length).toBeGreaterThan(0);
-      expect(settledAwards.every(event => event.type === 'settled' && event.outlet === 'front')).toBe(true);
+      expect(settledAwards.some(event => event.type === 'settled' && event.outlet !== 'front')).toBe(true);
+      expect([...sim.pieces.values()].filter(piece => piece.number > before).every(piece => piece.shape === 'sphere')).toBe(true);
     } finally {
       sim.dispose();
     }
