@@ -2,6 +2,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 
 import './style.css';
 import { DEFAULT_TUNING } from './config/experiment';
+import { MINI_DRAW_CHARGE, MINI_GAME_BALLS } from './draw/miniGameDraw';
 import { PushTableExperiment, type ExperimentEvent, type ExperimentSnapshot } from './experiment/PushTableExperiment';
 import { PIECE_SHAPES } from './experiment/pieces';
 import { createJpcFlow } from './jpc/JpcFlow';
@@ -30,7 +31,11 @@ async function boot(): Promise<void> {
   const eventLog = element('event-log');
   const qualify = element<HTMLButtonElement>('qualify');
   const qualificationState = element('qualification-state');
-  const jpcDialog = element<HTMLDialogElement>('jpc-dialog');
+  const chargeMeter = element<HTMLProgressElement>('mini-charge');
+  chargeMeter.max = MINI_DRAW_CHARGE;
+  let miniCharge = 0;
+  let pendingJpc = false;
+  let stressMode = false;
   let qualificationReport = '';
 
   const appendLog = (message: string, warning = false): void => {
@@ -42,26 +47,19 @@ async function boot(): Promise<void> {
     while (eventLog.children.length > 6) eventLog.lastElementChild?.remove();
   };
 
-  const jpc = createJpcFlow(jpcDialog, {
-    onOpenChanged: (open) => {
-      experiment.setChallengeOpen(open);
-      if (!open) qualify.focus();
-    },
-    onTypeLocked: (label) => appendLog(`JPC 实体球穿孔 · 类型锁定 ${label}`),
-    onReport: (message, settled) => {
-      qualificationReport = message;
-      if (settled) appendLog(`JPC 物理挑战 · ${message}`);
-    },
-  });
-
   const appendEvent = (event: ExperimentEvent): void => {
     const time = `${event.simulationSeconds.toFixed(2)}s`;
     if (event.type === 'settled') {
       const outlet = { front: '正面出球', left: '左侧漏球', right: '右侧漏球' }[event.outlet];
-      appendLog(event.qualified
-        ? `${time}  JPC 资格球 · ${outlet}` : `${time}  ${event.id} ${outlet} · 累计 ${event.total}`);
-      if (event.qualified && event.outlet === 'front') jpc.open();
-      if (event.qualified && event.outlet !== 'front') qualificationReport = '资格球从侧口漏出，可再投一颗。';
+      if (event.qualified && event.outlet === 'front') {
+        pendingJpc = true;
+        qualificationReport = '资格球已从正面落下，等待机台抽选。';
+      } else if (event.outlet === 'front' && !event.miniGame && !stressMode) {
+        miniCharge += 1;
+      }
+      const name = event.qualified ? 'JPC 资格球' : event.miniGame ? MINI_GAME_BALLS[event.miniGame].label : event.id;
+      appendLog(`${time}  ${name} · ${outlet}`);
+      if (event.miniGame && event.outlet === 'front') qualificationReport = `已收集${name}。`;
     } else {
       appendLog(`${time}  ${event.qualified ? 'JPC 资格球' : event.id} 越界回收`, true);
       if (event.qualified) qualificationReport = '资格球已越界回收，可再投一颗。';
@@ -93,17 +91,44 @@ async function boot(): Promise<void> {
     const queued = snapshot.queued ? `待投放 ${snapshot.queued}` : '';
     feed.textContent = [stress, queued].filter(Boolean).join(' · ');
     feed.hidden = !feed.textContent;
-    qualify.disabled = snapshot.qualification !== 'idle' || snapshot.stressTotal > 0 || jpcDialog.open;
+    qualify.disabled = snapshot.qualification !== 'idle' || snapshot.stressTotal > 0 || pendingJpc || !jpc.idle;
     qualificationState.textContent = snapshot.stressTotal ? '重置推台后可投放 JPC 测试资格球。'
       : snapshot.qualification === 'queued' ? '等待末段腾出资格球的位置。'
       : snapshot.qualification === 'on-table' ? '金色资格球在末段。启动推块，让球群把它挤出正面。'
-      : jpcDialog.open ? '资格球已从正面落下。'
       : qualificationReport || '金色资格球被挤出正面出口后，开启 JPC。';
     const lineNote = snapshot.debugLimited ? ' · 超过 240 件时隐藏调试线' : '';
     stats.textContent = `左侧 ${snapshot.left} · 右侧 ${snapshot.right} · 峰值 ${snapshot.peak} · 越界 ${snapshot.recovered} · 物理追帧丢弃 ${snapshot.droppedSeconds.toFixed(1)} s${lineNote}`;
   };
 
-  const experiment = new PushTableExperiment(element<HTMLCanvasElement>('scene'), { onSnapshot: updatePanel, onEvent: appendEvent });
+  const experiment = new PushTableExperiment(element<HTMLCanvasElement>('scene'), {
+    onSnapshot: updatePanel,
+    onEvent: appendEvent,
+    onFrame: (seconds) => {
+      jpc.tick(seconds);
+      if (!stressMode && jpc.idle) {
+        if (pendingJpc) {
+          pendingJpc = false;
+          qualificationReport = '资格球已从正面落下。';
+          jpc.open('jp');
+        } else if (miniCharge >= MINI_DRAW_CHARGE) {
+          miniCharge -= MINI_DRAW_CHARGE;
+          jpc.open('mini');
+        }
+      }
+      if (chargeMeter.value !== Math.min(miniCharge, MINI_DRAW_CHARGE)) chargeMeter.value = miniCharge;
+    },
+  });
+  const jpc = createJpcFlow(element('jpc-controls'), experiment.cabinet, {
+    onTypeLocked: (label) => appendLog(`JPC 实体球穿孔 · 类型锁定 ${label}`),
+    onMiniGameBall: (ball) => {
+      experiment.awardMiniGameBall(ball);
+      appendLog(`实体抽选 · ${MINI_GAME_BALLS[ball].label}进入投放队列`);
+    },
+    onReport: (message, settled) => {
+      qualificationReport = message;
+      if (settled) appendLog(`JPC 物理挑战 · ${message}`);
+    },
+  });
   const bindTuning = <K extends keyof typeof DEFAULT_TUNING>(id: string, key: K, suffix = ''): void => {
     const input = element<HTMLInputElement | HTMLSelectElement>(id);
     const output = document.getElementById(`${id}-value`);
@@ -132,14 +157,27 @@ async function boot(): Promise<void> {
   element('spawn-balls').addEventListener('click', () => experiment.spawnBatch());
   element('reset').addEventListener('click', () => {
     qualificationReport = '';
+    miniCharge = 0;
+    pendingJpc = false;
+    stressMode = false;
+    chargeMeter.value = 0;
+    jpc.reset();
     setLogNote('已用相同种子重建实验。');
     experiment.reset();
   });
-  element('stress-test').addEventListener('click', () => { setLogNote('已预装开局球群，继续分段投放至千颗。'); experiment.startStress(); });
+  element('stress-test').addEventListener('click', () => {
+    stressMode = true;
+    miniCharge = 0;
+    pendingJpc = false;
+    chargeMeter.value = 0;
+    jpc.reset();
+    setLogNote('已预装开局球群，继续分段投放至千颗。');
+    experiment.startStress();
+  });
   qualify.addEventListener('click', () => { qualificationReport = ''; experiment.requestQualification(); });
   window.addEventListener('pagehide', (event) => {
     if (event.persisted) return;
-    jpc.dispose();
+    jpc.reset();
     experiment.dispose();
   });
 

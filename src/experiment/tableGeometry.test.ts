@@ -2,6 +2,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import { DEFAULT_TUNING, EXPERIMENT_CONFIG } from '../config/experiment';
+import { QUALIFICATION_RADII } from './pieces';
 import { PUSHER_BOX, STAGES, TABLE_BOXES, pusherStroke, pusherTopY } from './tableLayout';
 import { createPieceBody, createTableBodies, positionPusher } from './tablePhysics';
 
@@ -110,7 +111,8 @@ describe('half-deck cuboid pushers', () => {
         const { pushers, outletByHandle } = createTableBodies(world, DEFAULT_TUNING.friction);
         let lead = -1;
         for (let index = 0; index < count; index += 1) {
-          const { collider } = createPieceBody(world, { x: 0, y: ball.radius + 0.001, z: 1.7 + index * 0.298 }, 'sphere');
+          const z = table.lower.frontZ - 1.9 + index * 0.298;
+          const { collider } = createPieceBody(world, { x: 0, y: ball.radius + 0.001, z }, 'sphere');
           lead = collider.handle;
         }
         let exited = false;
@@ -130,5 +132,38 @@ describe('half-deck cuboid pushers', () => {
 
     expect(run(1)).toBe(false);
     expect(run(7)).toBe(true);
+  });
+
+  it.each([-1, 1])('passes ordinary balls but stops a tilted qualification ball at side %d', (side) => {
+    const escaped = (shape: 'sphere' | 'qualification', tilt = 0, lift = 0): boolean => {
+      const world = new RAPIER.World(physics.gravity);
+      world.timestep = physics.fixedStepSeconds;
+      const events = new RAPIER.EventQueue(true);
+      try {
+        const { outletByHandle } = createTableBodies(world, DEFAULT_TUNING.friction);
+        const height = shape === 'sphere' ? ball.radius : Math.hypot(QUALIFICATION_RADII.y * Math.cos(tilt), QUALIFICATION_RADII.z * Math.sin(tilt));
+        const z = (table.sideOpening.rearZ + table.sideOpening.frontZ) / 2;
+        const { body, collider } = createPieceBody(world, { x: side * 1.37, y: height + 0.003 + lift, z }, shape);
+        body.setRotation({ x: Math.sin(tilt / 2), y: 0, z: 0, w: Math.cos(tilt / 2) }, true);
+        body.setLinvel({ x: side * 4, y: 0, z: 0 }, true);
+        for (let step = 0; step < 2 / world.timestep; step += 1) {
+          world.step(events);
+          if (shape === 'qualification' && Math.abs(body.translation().x) >= table.width / 2 - table.sideOpening.inset) return true;
+          let settled = false;
+          events.drainCollisionEvents((first, second, started) => {
+            const outlet = outletByHandle.get(first) ?? outletByHandle.get(second);
+            if (started && (first === collider.handle || second === collider.handle) && outlet === (side < 0 ? 'left' : 'right')) settled = true;
+          });
+          if (settled) return true;
+        }
+        return false;
+      } finally {
+        events.free();
+        world.free();
+      }
+    };
+    expect(escaped('sphere')).toBe(true);
+    for (const angle of [0, Math.PI / 4, Math.PI / 2]) expect(escaped('qualification', angle)).toBe(false);
+    expect(escaped('qualification', Math.PI / 4, 1.7)).toBe(false);
   });
 });

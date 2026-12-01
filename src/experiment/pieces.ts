@@ -82,7 +82,7 @@ const tetrahedronVertices = new Float32Array([
   0, 0.1755, 0,
 ]);
 
-export const QUALIFICATION_RADII = { x: 0.151, y: 0.155, z: 0.225 } as const;
+export const QUALIFICATION_RADII = { x: 0.217, y: 0.217, z: 0.29 } as const;
 
 export const PIECES = {
   sphere: { clearance: radius, vertices: null },

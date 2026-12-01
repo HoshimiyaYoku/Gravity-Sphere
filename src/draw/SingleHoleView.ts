@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 
+import { MINI_GAME_BALLS } from './miniGameDraw';
 import { createBowlMeshData, DRAW_LAYOUT, type SingleHolePhysics } from './SingleHolePhysics';
 
 function bowlGeometry(): THREE.BufferGeometry {
@@ -38,106 +39,95 @@ function bowlGeometry(): THREE.BufferGeometry {
 }
 
 export class SingleHoleView {
-  private readonly scene = new THREE.Scene();
-  private readonly camera = new THREE.OrthographicCamera();
-  private readonly renderer: THREE.WebGLRenderer;
-  private readonly observer: ResizeObserver;
+  readonly group = new THREE.Group();
   private readonly ball: THREE.Mesh;
-  private width = 0;
-  private height = 0;
-  private hasFrame = false;
-  private disposed = false;
+  private readonly wheel = new THREE.Group();
+  private readonly sectors = new THREE.Group();
+  private readonly display = document.createElement('canvas');
+  private readonly displayTexture: THREE.CanvasTexture;
+  private readonly text: CanvasRenderingContext2D;
 
-  constructor(private readonly canvas: HTMLCanvasElement) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'low-power' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.15));
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.scene.background = new THREE.Color(0x07100e);
-
+  constructor() {
     const { innerRadius, outerRadius, innerY, wallTopY, ballRadius } = DRAW_LAYOUT;
-    this.camera.near = 0.1;
-    this.camera.far = outerRadius * 20;
-    this.camera.position.set(outerRadius * 0.9, outerRadius * 2.75, outerRadius * 1.95);
-    this.camera.lookAt(0, (innerY + wallTopY) * 0.4, 0);
-
-    const key = new THREE.DirectionalLight(0xffdba7, 2.5);
-    key.position.set(-4, 7, 4);
-    const fill = new THREE.HemisphereLight(0xbcefe4, 0x171c17, 1.65);
-    this.scene.add(fill, key);
-
     const bowl = new THREE.Mesh(bowlGeometry(), new THREE.MeshStandardMaterial({
-      vertexColors: true,
-      side: THREE.DoubleSide,
-      metalness: 0.22,
-      roughness: 0.67,
+      vertexColors: true, side: THREE.DoubleSide, metalness: 0.22, roughness: 0.67,
     }));
-    this.scene.add(bowl);
+    this.group.add(bowl);
 
-    // Trim stays outside the actual opening and outer wall.
-    const brass = new THREE.MeshStandardMaterial({ color: 0xb5834b, roughness: 0.38, metalness: 0.43 });
-    const openingTrim = new THREE.Mesh(new THREE.TorusGeometry(innerRadius + 0.025, 0.012, 5, 48), brass);
+    const brass = new THREE.MeshStandardMaterial({ color: 0xb5834b, roughness: 0.48, metalness: 0.35 });
+    const openingTrim = new THREE.Mesh(new THREE.TorusGeometry(innerRadius + 0.025, 0.012, 4, 40), brass);
     openingTrim.rotation.x = Math.PI / 2;
     openingTrim.position.y = innerY + 0.003;
-    const outerTrim = new THREE.Mesh(new THREE.TorusGeometry(outerRadius + 0.025, 0.023, 5, 64), brass);
+    const outerTrim = new THREE.Mesh(new THREE.TorusGeometry(outerRadius + 0.025, 0.023, 4, 48), brass);
     outerTrim.rotation.x = Math.PI / 2;
     outerTrim.position.y = wallTopY - 0.018;
-    this.scene.add(openingTrim, outerTrim);
+    const housing = new THREE.Mesh(new THREE.BoxGeometry(4.85, 3.28, 5.1), brass);
+    housing.position.set(0, -1.65, -0.06);
+    const backing = new THREE.Mesh(new THREE.BoxGeometry(4.85, 2.25, 0.24), brass);
+    backing.position.set(0, 1.82, -2.37);
+    this.group.add(openingTrim, outerTrim, housing, backing);
+    for (const [color, angle] of [[MINI_GAME_BALLS.gate.color, -Math.PI / 2], [MINI_GAME_BALLS.balance.color, Math.PI / 2]] as const) {
+      const mark = new THREE.Mesh(new THREE.TorusGeometry(innerRadius + 0.055, 0.022, 4, 24, Math.PI),
+        new THREE.MeshBasicMaterial({ color }));
+      mark.rotation.set(Math.PI / 2, 0, angle);
+      mark.position.y = innerY + 0.02;
+      this.sectors.add(mark);
+    }
+    this.sectors.visible = false;
+    this.group.add(this.sectors);
 
-    this.ball = new THREE.Mesh(new THREE.SphereGeometry(ballRadius, 18, 12), new THREE.MeshStandardMaterial({
-      color: 0xffd467,
-      emissive: 0x81560d,
-      emissiveIntensity: 0.48,
-      metalness: 0.25,
-      roughness: 0.3,
+    this.display.width = 512;
+    this.display.height = 176;
+    this.text = this.display.getContext('2d')!;
+    this.displayTexture = new THREE.CanvasTexture(this.display);
+    this.displayTexture.colorSpace = THREE.SRGBColorSpace;
+    const screen = new THREE.Mesh(new THREE.PlaneGeometry(4.18, 1.43), new THREE.MeshBasicMaterial({ map: this.displayTexture }));
+    screen.position.set(0, 2.08, -2.23);
+    const dial = new THREE.Mesh(new THREE.CircleGeometry(0.49, 32, 0, Math.PI), new THREE.MeshBasicMaterial({ color: 0xd69351 }));
+    const other = new THREE.Mesh(new THREE.CircleGeometry(0.49, 32, Math.PI, Math.PI), new THREE.MeshBasicMaterial({ color: 0x439eb1 }));
+    this.wheel.add(dial, other);
+    this.wheel.position.set(1.35, 2.08, -2.21);
+    const pointer = new THREE.Mesh(new THREE.CircleGeometry(0.075, 3, -Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xfff0c0 }));
+    pointer.position.set(1.35, 2.61, -2.20);
+    this.group.add(screen, this.wheel, pointer);
+    this.setDisplay('单孔抽选', '等待蓄能或 JPC');
+
+    this.ball = new THREE.Mesh(new THREE.SphereGeometry(ballRadius, 12, 8), new THREE.MeshStandardMaterial({
+      color: 0xffd467, emissive: 0x81560d, emissiveIntensity: 0.48, metalness: 0.25, roughness: 0.3,
     }));
-    this.scene.add(this.ball);
-
-    this.observer = new ResizeObserver(() => this.resize());
-    this.observer.observe(canvas);
-    this.resize();
+    this.ball.visible = false;
+    this.group.add(this.ball);
   }
 
-  render(physics: SingleHolePhysics): void {
-    if (this.disposed || !this.width || !this.height) return;
-    const ball = physics.ballPosition;
-    this.ball.position.set(ball.x, ball.y, ball.z);
-    this.renderer.render(this.scene, this.camera);
-    this.hasFrame = true;
+  updateBall(physics?: SingleHolePhysics): void {
+    this.ball.visible = physics !== undefined;
+    if (!physics) return;
+    const position = physics.ballPosition;
+    this.ball.position.set(position.x, position.y, position.z);
+  }
+
+  setWheel(degrees: number): void {
+    this.wheel.rotation.z = -THREE.MathUtils.degToRad(degrees);
+  }
+
+  showMiniSectors(visible: boolean): void {
+    this.sectors.visible = visible;
+  }
+
+  setDisplay(title: string, status: string): void {
+    const ctx = this.text;
+    ctx.fillStyle = '#091b17';
+    ctx.fillRect(0, 0, this.display.width, this.display.height);
+    ctx.fillStyle = '#a8dccc';
+    ctx.font = '27px system-ui, sans-serif';
+    ctx.fillText(title, 27, 61, 309);
+    ctx.fillStyle = '#ffe2a2';
+    ctx.font = 'bold 34px system-ui, sans-serif';
+    ctx.fillText(status, 27, 117, 309);
+    this.displayTexture.needsUpdate = true;
   }
 
   dispose(): void {
-    if (this.disposed) return;
-    this.disposed = true;
-    this.observer.disconnect();
-    const materials = new Set<THREE.Material>();
-    this.scene.traverse((object) => {
-      if (!(object instanceof THREE.Mesh)) return;
-      object.geometry.dispose();
-      const entries = Array.isArray(object.material) ? object.material : [object.material];
-      entries.forEach((material) => materials.add(material));
-    });
-    materials.forEach((material) => material.dispose());
-    this.renderer.dispose();
-  }
-
-  private resize(): void {
-    if (this.disposed) return;
-    const width = this.canvas.clientWidth;
-    const height = this.canvas.clientHeight;
-    if (width === this.width && height === this.height) return;
-    this.width = width;
-    this.height = height;
-    if (!width || !height) return;
-
-    this.renderer.setSize(width, height, false);
-    const { outerRadius } = DRAW_LAYOUT;
-    const aspect = width / height;
-    const halfHeight = Math.max(outerRadius * 1.04, outerRadius * 1.13 / aspect);
-    this.camera.left = -halfHeight * aspect;
-    this.camera.right = halfHeight * aspect;
-    this.camera.top = halfHeight;
-    this.camera.bottom = -halfHeight;
-    this.camera.updateProjectionMatrix();
-    if (this.hasFrame) this.renderer.render(this.scene, this.camera);
+    this.displayTexture.dispose();
   }
 }

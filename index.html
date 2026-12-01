@@ -72,6 +72,24 @@
           <p id="qualification-state" class="debug-note" aria-live="polite">金色资格球被挤出正面出口后，开启 JPC。</p>
         </section>
 
+        <section id="jpc-controls" class="jpc-entry" aria-label="机台抽选">
+          <label class="charge-meter" for="mini-charge">小游戏球蓄能 <progress id="mini-charge" max="8" value="0"></progress></label>
+          <p id="jpc-status" class="debug-note" role="status"></p>
+          <section id="jpc-challenge-pane" aria-label="JPC 物理挑战" hidden>
+            <canvas id="jpc-board" width="560" height="440" aria-label="JPC 物理钉板和五个落球槽"></canvas>
+            <label class="tuning-row" for="jpc-aim">
+              <span>调整放球位置</span>
+              <input id="jpc-aim" type="range" min="-1" max="1" value="0" step="0.02" />
+            </label>
+          </section>
+          <div class="controls jpc-actions">
+            <button id="jp-draw-retry" class="button" type="button" hidden>复位抽选球</button>
+            <button id="jp-draw-continue" class="button button--primary" type="button" hidden>进入物理挑战</button>
+            <button id="jpc-release" class="button button--primary" type="button" hidden>放球</button>
+            <button id="jpc-close" class="button" type="button" hidden>结束本次 JPC</button>
+          </div>
+        </section>
+
         <details class="debug-panel">
           <summary>物理调试</summary>
           <label class="tuning-row" for="friction">
@@ -116,45 +134,6 @@
         <p>正在启动物理核心…</p>
       </div>
     </main>
-    <dialog id="jpc-dialog" class="jpc-dialog" aria-labelledby="jpc-title">
-      <header class="jpc-heading">
-        <h2 id="jpc-title">JP 类型抽选</h2>
-        <strong id="jpc-type"></strong>
-      </header>
-      <section id="jp-draw-pane" aria-label="单孔物理抽选">
-        <div class="jp-cabinet">
-          <div class="jp-display">
-            <div class="jp-display-copy">
-              <h3>电子轮盘</h3>
-              <p>球穿过唯一孔口时锁定类型</p>
-            </div>
-            <div class="jp-wheel-frame" aria-hidden="true">
-              <div class="jp-wheel-pointer"></div>
-              <div id="jp-wheel" class="jp-wheel">
-                <span id="jp-wheel-ember" class="jp-wheel-label jp-wheel-label--ember"></span>
-                <span id="jp-wheel-star" class="jp-wheel-label jp-wheel-label--star"></span>
-              </div>
-              <span class="jp-wheel-hub">JP</span>
-            </div>
-          </div>
-          <canvas id="jp-draw-device" width="600" height="370" aria-label="实体球在三维轨道上滚动，中心设有一个落孔"></canvas>
-        </div>
-      </section>
-      <section id="jpc-challenge-pane" aria-label="后续物理挑战试作" hidden>
-        <canvas id="jpc-board" width="560" height="440" aria-label="JPC 物理钉板和五个落球槽"></canvas>
-        <label class="tuning-row" for="jpc-aim">
-          <span>调整放球位置</span>
-          <input id="jpc-aim" type="range" min="-1" max="1" value="0" step="0.02" />
-        </label>
-      </section>
-      <p id="jpc-status" class="jpc-status" role="status"></p>
-      <div class="controls jpc-actions">
-        <button id="jp-draw-retry" class="button button--primary" type="button" hidden>复位抽选球</button>
-        <button id="jp-draw-continue" class="button button--primary" type="button" hidden>进入物理挑战</button>
-        <button id="jpc-release" class="button button--primary" type="button" hidden>放球</button>
-        <button id="jpc-close" class="button" type="button">返回推台</button>
-      </div>
-    </dialog>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

@@ -4,6 +4,8 @@ import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
 
 import { DEFAULT_TUNING, EXPERIMENT_CONFIG } from '../config/experiment';
 import { FixedStepRunner } from '../core/FixedStepRunner';
+import { MINI_GAME_BALLS, type MiniGameBall } from '../draw/miniGameDraw';
+import { SingleHoleView } from '../draw/SingleHoleView';
 import { PIECES, PIECE_SHAPES, type PieceShape, type ShapeSelection } from './pieces';
 import { PUSHER_BOX, STAGES, TABLE_BOXES, createLowerDeckMeshData, type TableBox } from './tableLayout';
 import { TableSimulation, type ExperimentEvent } from './TableSimulation';
@@ -31,12 +33,14 @@ export interface ExperimentSnapshot {
 interface ExperimentCallbacks {
   onSnapshot: (snapshot: ExperimentSnapshot) => void;
   onEvent: (event: ExperimentEvent) => void;
+  onFrame: (seconds: number) => void;
 }
 
 const { ball, physics } = EXPERIMENT_CONFIG;
 const debugLineLimit = 240;
 const palette = [0x68e6d5, 0xd9a14a, 0xd66b4d, 0xb7c7d9].map((color) => new THREE.Color(color));
 const qualificationColor = new THREE.Color(0xffe058);
+const miniGameColors = { gate: new THREE.Color(MINI_GAME_BALLS.gate.color), balance: new THREE.Color(MINI_GAME_BALLS.balance.color) };
 
 function pieceGeometry(shape: PieceShape): THREE.BufferGeometry {
   const vertices = PIECES[shape].vertices;
@@ -48,7 +52,7 @@ function pieceGeometry(shape: PieceShape): THREE.BufferGeometry {
     return new ConvexGeometry(points);
   }
 
-  const geometry = new THREE.SphereGeometry(ball.radius, 14, 10);
+  const geometry = new THREE.SphereGeometry(ball.radius, 10, 8);
   const positions = geometry.getAttribute('position');
   const colors = new Float32Array(positions.count * 3);
   for (let index = 0; index < positions.count; index += 1) {
@@ -60,6 +64,7 @@ function pieceGeometry(shape: PieceShape): THREE.BufferGeometry {
 }
 
 export class PushTableExperiment {
+  readonly cabinet = new SingleHoleView();
   private readonly scene = new THREE.Scene();
   private readonly renderer: THREE.WebGLRenderer;
   private readonly camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
@@ -68,6 +73,8 @@ export class PushTableExperiment {
   private readonly stepRunner = new FixedStepRunner(physics.fixedStepSeconds, physics.maxSubSteps);
   private readonly matrix = new THREE.Object3D();
   private readonly instances = new Map<PieceShape, THREE.InstancedMesh>();
+  private readonly renderedPieces = new Map<THREE.InstancedMesh, number[]>();
+  private readonly changedInstances = new Set<THREE.InstancedMesh>();
   private readonly debugLines = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ vertexColors: true, depthTest: false }));
   private readonly pusherViews: THREE.Mesh[] = [];
   private readonly pusherMaterial = new THREE.MeshStandardMaterial({ color: 0xbd9357, metalness: 0.45, roughness: 0.44 });
@@ -80,18 +87,19 @@ export class PushTableExperiment {
   private lastDebugFrame = -Infinity;
   private droppedSeconds = 0;
   private fps = 0;
-  private challengeOpen = false;
+  private pixelRatio = 1;
 
   constructor(canvas: HTMLCanvasElement, private readonly callbacks: ExperimentCallbacks) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+    this.pixelRatio = Math.min(window.devicePixelRatio, window.innerWidth <= 760 ? 1 : 1.25);
+    this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.camera.position.set(5.2, 10.6, 9.7);
+    this.camera.position.set(7.0, 14.1, 13.5);
     this.controls = new OrbitControls(this.camera, canvas);
-    this.controls.target.set(0.1, 0.58, -0.12);
+    this.controls.target.set(0.1, 0.60, -2.4);
     this.controls.enableDamping = true;
     this.controls.minDistance = 5.2;
-    this.controls.maxDistance = 18;
+    this.controls.maxDistance = 29;
     this.controls.maxPolarAngle = Math.PI * 0.48;
 
     this.scene.background = new THREE.Color(0x08100f);
@@ -105,6 +113,9 @@ export class PushTableExperiment {
 
     this.simulation = new TableSimulation(DEFAULT_TUNING, this.shape, true, callbacks.onEvent);
     this.createTable();
+    this.cabinet.group.scale.setScalar(0.78);
+    this.cabinet.group.position.set(0, 2.34, EXPERIMENT_CONFIG.table.upper.rearZ - 3.50);
+    this.scene.add(this.cabinet.group);
     for (const shape of [...PIECE_SHAPES, 'qualification'] as const) {
       const material = new THREE.MeshStandardMaterial({ vertexColors: shape === 'sphere', metalness: 0.45, roughness: 0.37 });
       const instances = new THREE.InstancedMesh(pieceGeometry(shape), material, shape === 'qualification' ? 1 : ball.hardLimit);
@@ -112,6 +123,7 @@ export class PushTableExperiment {
       instances.frustumCulled = false;
       instances.count = 0;
       this.instances.set(shape, instances);
+      this.renderedPieces.set(instances, []);
       this.scene.add(instances);
     }
     this.debugLines.renderOrder = 20;
@@ -163,12 +175,9 @@ export class PushTableExperiment {
     this.emitSnapshot();
   }
 
-  setChallengeOpen(open: boolean): void {
-    this.challengeOpen = open;
-    if (!open) {
-      this.stepRunner.reset();
-      this.emitSnapshot();
-    }
+  awardMiniGameBall(ball: MiniGameBall): void {
+    this.simulation.enqueueMiniGameBall(ball);
+    this.emitSnapshot();
   }
 
   startStress(): void {
@@ -184,6 +193,7 @@ export class PushTableExperiment {
     this.resizeObserver.disconnect();
     this.controls.dispose();
     this.simulation.dispose();
+    this.cabinet.dispose();
     const materials = new Set<THREE.Material>();
     this.scene.traverse((object) => {
       if (!(object instanceof THREE.Mesh || object instanceof THREE.LineSegments)) return;
@@ -200,6 +210,7 @@ export class PushTableExperiment {
     const tuning = this.simulation.tuning;
     this.simulation.dispose();
     this.simulation = new TableSimulation(tuning, this.shape, true, this.callbacks.onEvent);
+    for (const slots of this.renderedPieces.values()) slots.length = 0;
     this.stepRunner.reset();
     this.droppedSeconds = 0;
     this.lastDebugFrame = -Infinity;
@@ -235,12 +246,10 @@ export class PushTableExperiment {
   private animate(time: number): void {
     const frameSeconds = Math.max((time - this.lastFrame) / 1000, 0);
     this.lastFrame = time;
-    if (this.challengeOpen) return;
     if (!this.paused) {
-      const report = this.stepRunner.advance(frameSeconds, (dt) => {
-        if (!this.challengeOpen) this.simulation.step(dt);
-      });
+      const report = this.stepRunner.advance(frameSeconds, (dt) => this.simulation.step(dt));
       this.droppedSeconds += report.droppedSeconds;
+      this.callbacks.onFrame(frameSeconds);
     }
     if (frameSeconds > 0) this.fps = this.fps === 0 ? 1 / frameSeconds : THREE.MathUtils.lerp(this.fps, 1 / frameSeconds, 0.08);
     this.syncVisuals();
@@ -253,28 +262,39 @@ export class PushTableExperiment {
     this.renderer.render(this.scene, this.camera);
     if (time - this.lastSnapshot >= 250) {
       this.lastSnapshot = time;
+      const targetRatio = Math.min(window.devicePixelRatio, window.innerWidth <= 760 ? 1 : 1.25,
+        this.simulation.pieces.size >= 240 && this.fps < 44 ? 0.85 : Infinity);
+      if (Math.abs(targetRatio - this.pixelRatio) > 0.01 && (targetRatio < this.pixelRatio || this.fps > 56)) {
+        this.pixelRatio = targetRatio;
+        this.renderer.setPixelRatio(targetRatio);
+      }
       this.emitSnapshot();
     }
   }
 
   private syncVisuals(): void {
+    this.changedInstances.clear();
     for (const instances of this.instances.values()) instances.count = 0;
-    for (const { body, shape, number, qualified } of this.simulation.pieces.values()) {
+    for (const { body, shape, number, qualified, miniGame } of this.simulation.pieces.values()) {
       const instances = this.instances.get(shape)!;
+      const index = instances.count++;
+      const slots = this.renderedPieces.get(instances)!;
+      const changed = slots[index] !== number;
+      if (!changed && body.isSleeping()) continue;
       const position = body.translation(this.matrix.position);
       const rotation = body.rotation();
       this.matrix.position.set(position.x, position.y, position.z);
       this.matrix.quaternion.set(rotation.x, rotation.y, rotation.z, rotation.w);
       this.matrix.updateMatrix();
-      instances.setMatrixAt(instances.count, this.matrix.matrix);
-      instances.setColorAt(instances.count, qualified ? qualificationColor : palette[(number - 1) % palette.length]!);
-      instances.count += 1;
+      instances.setMatrixAt(index, this.matrix.matrix);
+      this.changedInstances.add(instances);
+      if (changed) {
+        slots[index] = number;
+        instances.setColorAt(index, qualified ? qualificationColor : miniGame ? miniGameColors[miniGame] : palette[(number - 1) % palette.length]!);
+        instances.instanceColor!.needsUpdate = true;
+      }
     }
-    for (const instances of this.instances.values()) {
-      if (!instances.count) continue;
-      instances.instanceMatrix.needsUpdate = true;
-      if (instances.instanceColor) instances.instanceColor.needsUpdate = true;
-    }
+    for (const instances of this.changedInstances) instances.instanceMatrix.needsUpdate = true;
     this.simulation.pushers.forEach((body, index) => {
       const view = this.pusherViews[index]!;
       const position = body.translation();

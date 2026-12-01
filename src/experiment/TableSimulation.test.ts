@@ -70,6 +70,23 @@ describe('push table physics', () => {
     }
   });
 
+  it('feeds the drawn mini-game ball through the real upper feed after capacity opens', () => {
+    const sim = new TableSimulation({ ...DEFAULT_TUNING, activeLimit: 0 }, 'sphere', false);
+    try {
+      sim.enqueueMiniGameBall('gate');
+      stepFor(sim, 0.5);
+      expect(sim.pieces.size).toBe(0);
+      sim.setTuning('activeLimit', 1);
+      stepFor(sim, 0.5);
+      expect(sim.queued).toBe(0);
+      const ballOnTable = sim.pieces.values().next().value!;
+      expect(ballOnTable.miniGame).toBe('gate');
+      expect(ballOnTable.body.translation().y).toBeCloseTo(pusherTopY(0) + ball.radius, 2);
+    } finally {
+      sim.dispose();
+    }
+  });
+
   it('releases a single JPC test qualification through the front only after the drive starts', () => {
     const qualifications: ExperimentEvent[] = [];
     const sim = new TableSimulation(DEFAULT_TUNING, 'sphere', true, (event) => {

@@ -3,6 +3,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { DEFAULT_TUNING, EXPERIMENT_CONFIG } from '../config/experiment';
 import { SeededRandom } from '../core/SeededRandom';
 import { SettlementLedger } from '../core/SettlementLedger';
+import type { MiniGameBall } from '../draw/miniGameDraw';
 import { PIECES, PIECE_SHAPES, QUALIFICATION_RADII, type PieceShape, type ShapeSelection } from './pieces';
 import { PUSHER_BOX, STAGES, pusherTopY, type Outlet } from './tableLayout';
 import { applyRollingDrag, createPieceBody, createTableBodies, positionPusher } from './tablePhysics';
@@ -11,14 +12,15 @@ const { ball, physics, table, seed } = EXPERIMENT_CONFIG;
 type Tuning = typeof DEFAULT_TUNING;
 
 export type ExperimentEvent =
-  | { type: 'settled'; id: string; outlet: Outlet; qualified: boolean; total: number; simulationSeconds: number }
-  | { type: 'recovered'; id: string; qualified: boolean; simulationSeconds: number };
+  | { type: 'settled'; id: string; outlet: Outlet; qualified: boolean; miniGame?: MiniGameBall; total: number; simulationSeconds: number }
+  | { type: 'recovered'; id: string; qualified: boolean; miniGame?: MiniGameBall; simulationSeconds: number };
 
 interface LivePiece {
   id: string;
   number: number;
   shape: PieceShape;
   qualified: boolean;
+  miniGame?: MiniGameBall;
   body: RAPIER.RigidBody;
   collider: RAPIER.Collider;
 }
@@ -46,7 +48,7 @@ export class TableSimulation {
   private readonly outletByHandle: ReturnType<typeof createTableBodies>['outletByHandle'];
   private readonly random = new SeededRandom(seed);
   private readonly ledger = new SettlementLedger();
-  private readonly feedOrders: Array<{ remaining: number; shape: ShapeSelection; stress: boolean }> = [];
+  private readonly feedOrders: Array<{ remaining: number; shape: ShapeSelection; stress: boolean; miniGame?: MiniGameBall }> = [];
   private feedTimer = 0;
   private nextQualificationAttempt = 0;
   private driveSeconds = 0;
@@ -80,6 +82,10 @@ export class TableSimulation {
     if (stress) this.stressTotal += count;
   }
 
+  enqueueMiniGameBall(miniGame: MiniGameBall): void {
+    this.feedOrders.unshift({ remaining: 1, shape: 'sphere', stress: false, miniGame });
+  }
+
   startStressFeed(shape: ShapeSelection): void {
     this.stressFed = this.totalSpawned;
     this.stressTotal = this.stressFed;
@@ -108,10 +114,10 @@ export class TableSimulation {
       for (const [handle, piece] of this.pieces) {
         if (piece.body.isSleeping()) continue;
         const position = piece.body.translation();
-        if (position.y >= -1.5 && Math.abs(position.x) <= 6 && Math.abs(position.z) <= 7) continue;
+        if (position.y >= -1.5 && Math.abs(position.x) <= 6 && position.z >= table.upper.rearZ - 3.5 && position.z <= table.lower.frontZ + 3) continue;
         this.remove(handle, piece);
         this.recovered += 1;
-        this.onEvent?.({ type: 'recovered', id: piece.id, qualified: piece.qualified, simulationSeconds: this.seconds });
+        this.onEvent?.({ type: 'recovered', id: piece.id, qualified: piece.qualified, miniGame: piece.miniGame, simulationSeconds: this.seconds });
       }
     }
   }
@@ -121,7 +127,7 @@ export class TableSimulation {
     this.world.free();
   }
 
-  private createPiece(x: number, y: number, z: number, selection: ShapeSelection | 'qualification', resting = false): void {
+  private createPiece(x: number, y: number, z: number, selection: ShapeSelection | 'qualification', resting = false, miniGame?: MiniGameBall): void {
     const number = this.totalSpawned + 1;
     const shape = selection === 'mixed' ? PIECE_SHAPES[(number - 1) % PIECE_SHAPES.length]! : selection;
     const qualified = shape === 'qualification';
@@ -130,18 +136,18 @@ export class TableSimulation {
       qualified ? 0 : this.random.range(-Math.PI, Math.PI), this.tuning.friction, this.tuning.rollingDrag,
     );
     const id = `ball-${String(number).padStart(4, '0')}`;
-    this.pieces.set(collider.handle, { id, number, shape, qualified, body, collider });
+    this.pieces.set(collider.handle, { id, number, shape, qualified, miniGame, body, collider });
     if (resting) body.sleep();
     this.totalSpawned = number;
     this.peakActive = Math.max(this.peakActive, this.pieces.size);
   }
 
   private populate(shape: ShapeSelection): void {
-    const count = ball.initialCount / STAGES.length;
     for (const stage of STAGES) {
       // Fit the starting rows in front of the parked slabs, with a center slot for JPC on the lower deck.
       const lower = stage === table.lower;
-      const columns = lower ? 9 : stage === table.middle ? 10 : 7;
+      const count = ball.initialCount / STAGES.length + (lower ? 6 : stage === table.middle ? -6 : 0);
+      const columns = lower ? 9 : stage === table.middle ? 8 : 7;
       const centerColumn = (columns - 1) / 2;
       const columnSpacing = 4.08 / (columns - 1);
       const lipSetback = lower ? 0.145 : 0.18;
@@ -149,11 +155,12 @@ export class TableSimulation {
       for (let index = 0; index < count; index += 1) {
         const slot = lower && index >= centerColumn ? index + 1 : index;
         const column = slot % columns - centerColumn;
-        // Leave starting balls clear of the two inside corners at the ends of the side cutouts.
-        const cornerClearance = lower && slot < columns && Math.abs(column) === centerColumn ? 0.12 : 0;
-        const x = column * columnSpacing - Math.sign(column) * cornerClearance + this.random.range(-0.013, 0.013);
+        // Leave the outermost starting lanes clear of the recessed side lips.
+        const edgeClearance = lower && Math.abs(column) === centerColumn ? 0.14 : 0;
+        const lateralJitter = this.random.range(-0.013, 0.013);
+        const x = column * columnSpacing - Math.sign(column) * edgeClearance + (lower && column === 0 ? 0 : lateralJitter);
         // Set the middle lane back to leave space for the longer qualification ball at the front.
-        const laneSetback = lower && slot % columns === centerColumn ? 0.15 : 0;
+        const laneSetback = lower && slot % columns === centerColumn ? 0.23 : 0;
         const z = stage.frontZ - lipSetback - Math.floor(slot / columns) * rowSpacing - laneSetback + this.random.range(-0.005, 0.005);
         this.createPiece(x, stage.topY + 0.001, z, shape, true);
       }
@@ -167,14 +174,14 @@ export class TableSimulation {
     const rotation = { x: 0, y: 0, z: 0, w: 1 };
     const slabFront = this.pushers[2]!.translation().z + PUSHER_BOX.size[2] / 2;
     const pieces = Array.from(this.pieces.values());
-    for (const offset of [0.21, 0.70, 1.045, 1.15]) {
+    for (const offset of [0.16, 0.70, 1.045, 1.15]) {
       const z = table.lower.frontZ - offset;
       if (z - QUALIFICATION_RADII.z <= slabFront) continue;
       for (const x of [0, -0.68, 0.68]) {
         const position = { x, y: table.lower.topY + PIECES.qualification.clearance + 0.001, z };
         const occupied = pieces.some(({ body, collider }) => {
           const point = body.translation();
-          return Math.abs(point.y - position.y) <= 0.45 && Math.hypot(point.x - x, point.z - z) <= 0.45
+          return Math.abs(point.y - position.y) <= 0.50 && Math.hypot(point.x - x, point.z - z) <= 0.50
             && hull.intersectsShape(position, rotation, collider.shape, point, body.rotation());
         });
         if (occupied) continue;
@@ -202,7 +209,7 @@ export class TableSimulation {
       const x = (lanes[index]! - (laneCount - 1) / 2) * 0.383 + this.random.range(-0.015, 0.015);
       const stageIndex = order.stress ? (this.stressFed + index) % STAGES.length : 0;
       if (stageIndex === 0) {
-        this.createPiece(x, pusherTopY(0) + 0.30, upperFront - 0.38 + this.random.range(-0.07, 0.07), order.shape);
+        this.createPiece(x, pusherTopY(0) + 0.30, upperFront - 0.38 + this.random.range(-0.07, 0.07), order.shape, false, order.miniGame);
       } else {
         const stage = STAGES[stageIndex]!;
         const z = (stage.rearZ + stage.frontZ) / 2 + 0.23 + this.random.range(-0.11, 0.11);
@@ -231,7 +238,7 @@ export class TableSimulation {
       const piece = this.pieces.get(handle)!;
       this.remove(handle, piece);
       const total = ++this.outlets[outlet];
-      this.onEvent?.({ type: 'settled', id: piece.id, outlet, qualified: piece.qualified, total, simulationSeconds: this.seconds });
+      this.onEvent?.({ type: 'settled', id: piece.id, outlet, qualified: piece.qualified, miniGame: piece.miniGame, total, simulationSeconds: this.seconds });
     }
   }
 

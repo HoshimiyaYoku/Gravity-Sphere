@@ -61,6 +61,7 @@ export class SingleHolePhysics {
   private readonly ballCollider: RAPIER.Collider;
   private readonly collectionSensor: RAPIER.Collider;
   private collected = false;
+  private crossingX: number | undefined;
   private disposed = false;
 
   constructor(seed: number) {
@@ -93,6 +94,7 @@ export class SingleHolePhysics {
   }
 
   get ballPosition(): RAPIER.Vector { return this.ball.translation(); }
+  get collectionX(): number | undefined { return this.crossingX; }
 
   /** Only the first downward passage of the whole ball into the sole chute emits a signal. */
   step(): boolean {
@@ -110,6 +112,7 @@ export class SingleHolePhysics {
     if (Math.hypot(crossingX, crossingZ) > DRAW_LAYOUT.innerRadius - DRAW_LAYOUT.ballRadius + 0.015) return false;
 
     this.collected = true;
+    this.crossingX = crossingX;
     return true;
   }
 

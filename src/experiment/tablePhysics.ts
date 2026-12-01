@@ -6,6 +6,13 @@ import { PIECES, type PieceShape } from './pieces';
 import { OUTLETS, PUSHER_BOX, STAGES, TABLE_BOXES, createLowerDeckMeshData, pusherStroke, pusherTopY, type Outlet, type TableBox } from './tableLayout';
 
 const { table, ball } = EXPERIMENT_CONFIG;
+const ordinaryPieces = 0x0001;
+const qualificationPieces = 0x0002;
+const qualificationGuard = 0x0004;
+
+function collisionGroups(member: number, filter = 0xffff): number {
+  return (member << 16) | filter;
+}
 const pusherFriction = 0.12;
 
 function yawRotation(yaw: number): RAPIER.Rotation {
@@ -33,10 +40,19 @@ export function createTableBodies(world: RAPIER.World, friction: number) {
 
   const outletByHandle = new Map<number, Outlet>();
   for (const { outlet, box } of OUTLETS) {
-    const sensor = world.createCollider(boxCollider(box)
-      .setSensor(true)
-      .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS));
+    const desc = boxCollider(box).setSensor(true).setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS);
+    if (outlet !== 'front') desc.setCollisionGroups(collisionGroups(ordinaryPieces, ordinaryPieces));
+    const sensor = world.createCollider(desc);
     outletByHandle.set(sensor.handle, outlet);
+  }
+
+  const sideEdge = table.width / 2 - table.sideOpening.inset;
+  for (const side of [-1, 1]) {
+    // Keep a piled-up qualification ball inside the side lip even if it bounces above the limiter.
+    const z = (table.sideOpening.rearZ + table.lower.frontZ) / 2;
+    world.createCollider(RAPIER.ColliderDesc.cuboid(0.025, 3.1, (table.lower.frontZ - table.sideOpening.rearZ) / 2)
+      .setTranslation(side * (sideEdge + 0.025), 2.9, z)
+      .setCollisionGroups(collisionGroups(qualificationGuard, qualificationPieces)));
   }
 
   return { surfaces, pushers, outletByHandle };
@@ -65,10 +81,11 @@ export function createPieceBody(
   const body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic()
     .setTranslation(position.x, position.y, position.z)
     .setRotation(yawRotation(yaw))
-    .setCcdEnabled(shape === 'sphere')
-    .setSoftCcdPrediction(shape === 'sphere' ? 0 : 0.06)
+    .setCcdEnabled(shape === 'sphere' || shape === 'qualification')
+    .setSoftCcdPrediction(shape === 'sphere' || shape === 'qualification' ? 0 : 0.06)
     .setAdditionalSolverIterations(shape === 'reuleaux' ? 6 : 0));
   applyRollingDrag(body, drag);
-  const collider = world.createCollider(desc.setMass(0.015).setFriction(friction).setRestitution(0.035), body);
+  const collider = world.createCollider(desc.setMass(0.015).setFriction(friction).setRestitution(0.035)
+    .setCollisionGroups(collisionGroups(shape === 'qualification' ? qualificationPieces : ordinaryPieces)), body);
   return { body, collider };
 }

@@ -2,6 +2,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import { createBowlMeshData, DRAW_LAYOUT, SingleHolePhysics } from './SingleHolePhysics';
+import { miniGameBallAtCrossing } from './miniGameDraw';
 
 beforeAll(async () => { await RAPIER.init(); });
 
@@ -20,7 +21,7 @@ function run(seed: number) {
       if (!collected) continue;
       // Leave the chute running after the result to exercise the one-shot latch.
       for (let check = 0; check < 120; check += 1) expect(physics.step()).toBe(false);
-      return { step, position, laps: Math.abs(totalAngle) / (2 * Math.PI) };
+      return { step, position, laps: Math.abs(totalAngle) / (2 * Math.PI), crossingX: physics.collectionX! };
     }
     throw new Error(`Seed ${seed} did not cross the sole hole; last pose ${JSON.stringify(physics.ballPosition)}`);
   } finally {
@@ -91,6 +92,7 @@ describe('single-hole Rapier draw', () => {
       expect(Math.hypot(position.x, position.z)).toBeLessThan(DRAW_LAYOUT.innerRadius);
     }
     expect(new Set(runs.map(({ step }) => step)).size).toBeGreaterThan(2);
+    expect(new Set(runs.map(({ crossingX }) => miniGameBallAtCrossing(crossingX)))).toEqual(new Set(['gate', 'balance']));
     expect(run(35)).toEqual(runs[5]);
   });
 });

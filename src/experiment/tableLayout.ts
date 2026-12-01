@@ -48,7 +48,6 @@ const sideRails = [
   [backingRearZ(0), table.upper.frontZ, table.upper.topY + railHeight],
   [table.upper.frontZ, table.middle.frontZ, table.middle.topY + railHeight],
   [table.middle.frontZ, table.sideOpening.rearZ, table.lower.topY + railHeight],
-  [table.sideOpening.frontZ, table.lower.frontZ, table.lower.topY + railHeight],
 ] as const;
 
 export function createLowerDeckMeshData(): { vertices: Float32Array; indices: Uint32Array } {
@@ -93,6 +92,12 @@ export const TABLE_BOXES: ReadonlyArray<{ box: TableBox; material: TableMaterial
     box: boxAcrossZ(railThickness, -0.22, top, rear, front, side * (halfWidth + railThickness / 2)),
     material: 'rail' as const,
   }))),
+  ...[-1, 1].map((side) => ({
+    box: boxAcrossZ(0.69, table.lower.topY + table.sideOpening.maxHeight,
+      table.lower.topY + railHeight, table.sideOpening.rearZ, table.lower.frontZ,
+      side * (sideEdgeX + 0.08)),
+    material: 'rail' as const,
+  })),
   { box: boxAcrossZ(table.width, -0.99, -0.87, table.lower.frontZ, table.lower.frontZ + 1.12), material: 'chute' },
   ...[-1, 1].map((side) => ({
     box: boxAcrossZ(1.06, -0.99, -0.87, table.sideOpening.rearZ, table.sideOpening.frontZ, side * (sideEdgeX + 0.49)),
