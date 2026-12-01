@@ -45,7 +45,7 @@ async function boot(): Promise<void> {
   const awards = element('account-awards');
   const topUps = element('account-top-ups');
   const topUp = element<HTMLButtonElement>('account-top-up');
-  topUp.textContent = `免费充值 +${BALL_TOP_UP} 球`;
+  topUp.textContent = `免费补球 +${BALL_TOP_UP} 球`;
   const net = element('account-net');
   const accountHint = element('account-hint');
   const spawnButtons = {
@@ -337,7 +337,7 @@ async function boot(): Promise<void> {
   topUp.addEventListener('click', () => {
     account.record('topUps', BALL_TOP_UP);
     updateAccount();
-    appendLog(`试玩充值 · +${BALL_TOP_UP} 球`);
+    appendLog(`免费补球 · +${BALL_TOP_UP} 球`);
   });
   feedCount.addEventListener('change', updateAccount);
   for (const side of ['left', 'right'] as const) {

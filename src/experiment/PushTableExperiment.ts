@@ -565,7 +565,6 @@ export class PushTableExperiment {
     this.camera.aspect = width / height;
     const widthFov = 2 * Math.atan(Math.tan(21 * Math.PI / 180) / this.camera.aspect) * 180 / Math.PI;
     this.camera.fov = Math.min(95, Math.max(42, widthFov));
-    this.camera.filmOffset = width > 760 ? 3.2 : 0;
     this.camera.updateProjectionMatrix();
   }
 
