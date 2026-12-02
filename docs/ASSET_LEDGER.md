@@ -31,6 +31,20 @@
 
 以上素材由本项目使用 Codex 编写生成代码，随源码复现，文字使用系统字体。未导入外部底图、字体或模型。项目素材的公开授权仍待决定。
 
+### 暂定实验 · 遗迹星仪 UI 图标与合成音效
+
+以下均为本项目原创，由本仓库 Codex 手工编写。图标借用机台上的铭牌切角、铜环分度和星芒，音效直接编写音高、时间和音量包络。两组资源均可随源码复现，署名与公开再分发条件随项目素材许可证待决定。
+
+| 原创资源 | 用途 | 路径与格式 |
+|---|---|---|
+| `token`、`sphere`、`jackpot-star`、`tower`、`meridian-ring` | 代币、球体、JP 星、球塔与子午环标识 | `src/art/icons/`，每项一个同名 SVG |
+| `play`、`pause`、`settings`、`volume-on`、`volume-off`、`camera` | 播放、暂停、星盘设置、音量开关与机台近景 | 同上 |
+| `info`、`close`、`refresh`、`back`、`check` | 信息铭牌、关闭、刷新、返回与确认 | 同上 |
+| `click`、`coin`、`pocket`、`wheelTick` | 按钮轻响、投币双音、落袋回响与轮齿短音 | `src/audio/sfx.ts`，Web Audio 振荡器与增益包络 |
+| `jackpotFanfare`、`chargeTick`、`towerFall`、`error` | JP 短乐句、蓄能升音、倒塔低音与轻声否定 | 同上 |
+
+16 个 SVG 均使用 24 × 24 视框和 `currentColor`，单个 290–526 字节，原文件合计 5,705 字节，无字体或外部引用。`src/art/icons.ts` 按文件名提供 SVG 字符串。八种音效共用约 5.2 KiB 的 TypeScript 源码，音频文件为 0 字节。本轮两组资源均保留独立入口，尚未接入游戏。
+
 ## 发布前阻塞项
 
 - 项目代码总许可证尚未确定，当前不添加推测性 `LICENSE`。
