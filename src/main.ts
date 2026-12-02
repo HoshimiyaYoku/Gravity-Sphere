@@ -197,6 +197,7 @@ async function boot(): Promise<void> {
     if (towerStates[snapshot.towerPhase]) pending.push(towerStates[snapshot.towerPhase]);
     add('奖励待投', snapshot.rewardQueued);
     add('手投待发', queued);
+    if (jpc.ignitionProgress) pending.push(`点火 ${jpc.ignitionProgress}/3`);
     if (balanceStock) pending.push(`配重 ${balanceStock}/3`);
     if (ordinaryTowerValue) pending.push(`普通塔 ${ordinaryTowerValue}/150`);
     const summary = pending.join(' · ');
@@ -252,10 +253,11 @@ async function boot(): Promise<void> {
     },
   });
   const jpc = createJpcFlow(element('jpc-controls'), experiment.cabinet, experiment.jackpotBoards, {
-    onGateResult: (passed) => {
-      if (passed) earnedQualifications += 1;
-      else experiment.awardBalls(6);
-      appendLog(passed ? '遗迹复燃 · 获得实体金色资格球' : '火种熄灭 · 获得 6 球');
+    onGateResult: (passed, completed) => {
+      if (completed) earnedQualifications += 1;
+      if (!passed) experiment.awardBalls(6);
+      appendLog(completed ? '遗迹复燃 · 获得实体金色资格球'
+        : passed ? `点火成功 · ${jpc.ignitionProgress}/3` : '火种熄灭 · 获得 6 球 · 点火进度保留');
       miniCooldown = MINI_DRAW_INTERVAL;
     },
     onTypeLocked: (label) => appendLog(`JPC 实体球穿孔 · 类型锁定 ${label}`),
@@ -289,6 +291,7 @@ async function boot(): Promise<void> {
   }
 
   function clearPending(): void {
+    jpc.clearIgnitionProgress();
     wheelBallsOutstanding = 0;
     pendingWheels = 0;
     reportEnergyDraw('');

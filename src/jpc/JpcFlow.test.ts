@@ -23,13 +23,13 @@ function speedFixture(seed: number, target: number): number {
   return Math.floor(phase / turn * 0x100000000);
 }
 
-function runDraw(mode: 'gate' | 'jp' | 'balance' | 'star' | 'ember', seed: number, target: number, reducedMotion = true, boardSeeds: number[] = []) {
-  const phase = speedFixture(seed, target);
+function runDraw(mode: 'gate' | 'jp' | 'balance' | 'star' | 'ember', seed: number, target: number, reducedMotion = true, boardSeeds: number[] = [], gateTargets = [target]) {
+  const phases = gateTargets.map(angle => speedFixture(seed, angle));
   vi.stubGlobal('window', globalThis);
   vi.stubGlobal('matchMedia', () => ({ matches: reducedMotion }));
   vi.stubGlobal('crypto', { getRandomValues: (buffer: Uint32Array) => {
     buffer[0] = buffer.length === 1 ? boardSeeds.shift() ?? seed : seed;
-    if (buffer.length > 1) buffer[1] = phase;
+    if (buffer.length > 1) buffer[1] = phases.shift() ?? 0;
     return buffer;
   } });
   const controls = new Map();
@@ -53,16 +53,18 @@ function runDraw(mode: 'gate' | 'jp' | 'balance' | 'star' | 'ember', seed: numbe
   const board = { update() {}, settle() {}, setLayers() {} } as unknown as JackpotWheelView;
   const callbacks = { onGateResult: vi.fn(), onPrize: vi.fn(), onJackpotTower: vi.fn(), onReport: vi.fn(), onTypeLocked: vi.fn(), onMiniResult: vi.fn() };
   const flow = createJpcFlow(panel, display, { ember: board, star: board }, callbacks);
-  if (mode === 'star' || mode === 'ember') flow.previewChallenge(mode);
-  else flow.open(mode);
-  for (let frame = 0; frame < 60 * 600 && !flow.idle; frame += 1) flow.tick(1 / 60);
-  expect(flow.idle).toBe(true);
+  for (const _ of gateTargets) {
+    if (mode === 'star' || mode === 'ember') flow.previewChallenge(mode);
+    else flow.open(mode);
+    for (let frame = 0; frame < 60 * 600 && !flow.idle; frame += 1) flow.tick(1 / 60);
+    expect(flow.idle).toBe(true);
+  }
   return { dials, callbacks, wheelAngles, crossingAngle };
 }
 
 it.each([[0, true], [Math.PI / 3, false]] as const)('resolves the automatic gate from screen angle %f with the same ball trajectory', (angle, passed) => {
   const { callbacks } = runDraw('gate', 1, angle);
-  expect(callbacks.onGateResult.mock.calls).toEqual([[passed]]);
+  expect(callbacks.onGateResult.mock.calls).toEqual([[passed, false]]);
   expect(callbacks.onTypeLocked).not.toHaveBeenCalled();
 });
 
@@ -107,4 +109,10 @@ it('pays a single wave after winning all three physical ember rounds', () => {
 it('releases a 3000-value tower and keeps drawing until a stop pocket', () => {
   const { callbacks } = runDraw('star', 0, 0, true, [...Array<number>(22).fill(0), 2]);
   expect(callbacks.onJackpotTower.mock.calls.map(([tower]) => tower.payout)).toEqual([3000, 125]);
+});
+
+it('keeps ignition progress across individual draws and a miss', () => {
+  const { callbacks, dials } = runDraw('gate', 1, 0, true, [], [0, Math.PI / 3, 0, 0, 0]);
+  expect(dials).toEqual(Array(5).fill('gate'));
+  expect(callbacks.onGateResult.mock.calls).toEqual([[true, false], [false, false], [true, false], [true, true], [true, false]]);
 });
