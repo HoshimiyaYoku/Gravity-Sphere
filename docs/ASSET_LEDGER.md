@@ -33,11 +33,12 @@
 
 ### 暂定实验 · 机台音效
 
-2026-12-02，本项目用 Codex 编写 `tools/generate-cabinet-sounds.py`，以 Python 标准库合成钢轨、铜器和玻璃的短促共鸣。五个原创样本存放在 `src/audio/clips/`，均为 22.05 kHz 单声道 PCM WAV，可用该脚本重新生成。
+2026-12-02，本项目用 Codex 编写 `tools/generate-cabinet-sounds.py`，以 Python 标准库合成钢轨、铜器和玻璃的短促共鸣。六个原创样本存放在 `src/audio/clips/`，均为 22.05 kHz 单声道 PCM WAV，可用该脚本重新生成。
 
 | 样本 | 对应动作 |
 |---|---|
 | `rail.wav` | 手投球实际进入钢轨 |
+| `impact.wav` | 两球相撞时的轻响，峰值低于投球与接球声 |
 | `catch.wav` | 球从正面落入接球槽 |
 | `charge.wav` | 蓄能满格开奖 |
 | `reveal.wav` | 轮盘揭晓、火种抽选或 JP 类型锁定 |

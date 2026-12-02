@@ -37,6 +37,9 @@ def render(name, seconds, strikes):
 
 if __name__ == "__main__":
     OUTPUT.mkdir(parents=True, exist_ok=True)
+    render("impact", 0.068, [
+        (0, 1360, 0.045, 0.010, STEEL), (0.001, 720, 0.024, 0.006, GLASS),
+    ])
     render("rail", 0.13, [
         (0, 470, 0.22, 0.016, STEEL), (0.036, 920, 0.17, 0.019, STEEL),
     ])
