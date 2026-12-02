@@ -1,0 +1,56 @@
+"""Rebuild the original mono PCM samples using only Python's standard library."""
+
+import math
+import struct
+import wave
+from pathlib import Path
+
+
+RATE = 22050
+OUTPUT = Path(__file__).resolve().parents[1] / "src" / "audio" / "clips"
+# Partial ratios, relative levels and decay rates of each resonator.
+STEEL = [(1, 1, 1), (2.76, 0.48, 1.7), (4.18, 0.22, 2.3)]
+BRASS = [(1, 1, 1), (1.98, 0.35, 1.4), (3.12, 0.19, 2)]
+GLASS = [(1, 1, 1), (2.41, 0.28, 1.6), (3.87, 0.12, 2.5)]
+
+
+def render(name, seconds, strikes):
+    samples = [0.0] * round(seconds * RATE)
+    for onset, frequency, level, decay, partials in strikes:
+        start = round(onset * RATE)
+        for i in range(start, len(samples)):
+            t = (i - start) / RATE
+            attack = min(1, t / 0.002)
+            samples[i] += level * attack * sum(
+                weight * math.exp(-t * damping / decay)
+                * math.sin(math.tau * frequency * ratio * t)
+                for ratio, weight, damping in partials
+            )
+    # A short final fade avoids a click when a resonator's tail reaches the cut.
+    for i in range(min(160, len(samples))):
+        samples[-1 - i] *= i / 160
+    assert max(abs(sample) for sample in samples) < 0.85
+    with wave.open(str(OUTPUT / (name + ".wav")), "wb") as out:
+        out.setparams((1, 2, RATE, 0, "NONE", "not compressed"))
+        out.writeframes(struct.pack(f"<{len(samples)}h", *(round(s * 32767) for s in samples)))
+
+
+if __name__ == "__main__":
+    OUTPUT.mkdir(parents=True, exist_ok=True)
+    render("rail", 0.13, [
+        (0, 470, 0.22, 0.016, STEEL), (0.036, 920, 0.17, 0.019, STEEL),
+    ])
+    render("catch", 0.18, [
+        (0, 680, 0.24, 0.035, BRASS), (0.032, 1060, 0.10, 0.03, STEEL),
+    ])
+    render("charge", 0.39, [
+        (0, 294, 0.25, 0.068, GLASS), (0.10, 495, 0.24, 0.064, GLASS),
+    ])
+    render("reveal", 0.46, [
+        (0, 1080, 0.19, 0.018, STEEL), (0.045, 390, 0.25, 0.095, BRASS),
+        (0.047, 655, 0.15, 0.087, GLASS),
+    ])
+    render("award", 0.76, [
+        (0, 326, 0.27, 0.12, BRASS), (0.095, 490, 0.24, 0.12, GLASS),
+        (0.19, 733, 0.21, 0.13, BRASS), (0.195, 978, 0.10, 0.12, GLASS),
+    ])
