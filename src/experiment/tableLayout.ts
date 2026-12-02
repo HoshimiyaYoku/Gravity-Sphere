@@ -59,7 +59,7 @@ export function pusherStroke(stageIndex: number) {
   const halfDepth = PUSHER_BOX.size[2] / 2;
   const parkedZ = rearZ - halfDepth - pusherClearance;
   const reachZ = (rearZ + frontZ) / 2 - halfDepth;
-  const restZ = stageIndex === 2 ? (parkedZ + reachZ) / 2 : parkedZ;
+  const restZ = (parkedZ + reachZ) / 2;
   return { restZ, reachZ, parkedZ };
 }
 
@@ -90,6 +90,12 @@ export function lowerDeckHeight(x: number, z: number): number {
   const edge = Math.min(1, Math.max(0, (Math.abs(x) - bevelStartX) / (halfWidth - bevelStartX)));
   const entrance = Math.min(1, Math.max(0, (z - table.sideOpening.rearZ) / 0.40));
   return table.lower.topY - table.sideOpening.edgeDrop * edge * entrance;
+}
+
+export function initialSurfaceY(stageIndex: number, x: number, z: number): number {
+  const leadingFace = pusherStroke(stageIndex).restZ + PUSHER_BOX.size[2] / 2;
+  if (z < leadingFace + EXPERIMENT_CONFIG.ball.radius) return pusherTopY(stageIndex);
+  return stageIndex === 2 ? lowerDeckHeight(x, z) : STAGES[stageIndex]!.topY;
 }
 
 export function createLowerDeckMeshData() {

@@ -44,8 +44,9 @@ describe('half-deck cuboid pushers', () => {
       STAGES.forEach((stage, index) => {
         const midpoint = (stage.frontZ + stage.rearZ) / 2;
         expect(furthestFaces[index]).toBeCloseTo(midpoint, 4);
-        if (index === 2) expect(retractedFaces[index]).toBeCloseTo((midpoint + stage.rearZ - 0.012) / 2, 4);
-        else expect(retractedFaces[index]).toBeLessThan(stage.rearZ);
+        const parkedFace = pusherStroke(index).parkedZ + halfDepth;
+        expect(parkedFace).toBeLessThan(stage.rearZ);
+        expect(retractedFaces[index]).toBeCloseTo((parkedFace + midpoint) / 2, 4);
       });
     } finally {
       world.free();
@@ -75,12 +76,9 @@ describe('half-deck cuboid pushers', () => {
       const { pushers } = createTableBodies(world, DEFAULT_TUNING.friction);
       const pusher = pushers[0]!;
       const top = pusherTopY(0);
-      const firstStep = Math.ceil(0.95 / world.timestep);
-      positionPusher(pusher, 0, firstStep * world.timestep);
-      world.step();
       const z = table.upper.rearZ + 0.43;
       const { body } = createPieceBody(world, { x: 0, y: top + ball.radius + 0.3, z }, 'sphere');
-      for (let step = firstStep + 1; step < table.cycleSeconds / (2 * world.timestep); step += 1) {
+      for (let step = 0; step < table.cycleSeconds / (2 * world.timestep); step += 1) {
         positionPusher(pusher, 0, step * world.timestep);
         world.step();
       }

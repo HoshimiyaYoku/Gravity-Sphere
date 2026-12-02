@@ -451,7 +451,7 @@ describe('push table physics', () => {
     try {
       sim.running = true;
       sim.startStressFeed('sphere');
-      stepFor(sim, 115);
+      for (let frame = 0; sim.queued && frame < 180 / dt; frame += 1) sim.step(dt);
       const { front, left, right } = sim.outlets;
       const exits = front + left + right;
       expect(sim.stressFed).toBe(ball.stressCount);

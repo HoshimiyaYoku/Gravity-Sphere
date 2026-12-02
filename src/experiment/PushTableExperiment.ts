@@ -69,18 +69,7 @@ function pieceGeometry(shape: PieceShape): THREE.BufferGeometry {
 
   const key = shape === 'qualification';
   const radius = PIECES[shape].clearance;
-  const geometry = new THREE.SphereGeometry(radius, key ? 18 : 10, key ? 12 : 8);
-  const positions = geometry.getAttribute('position');
-  const colors = new Float32Array(positions.count * 3);
-  for (let index = 0; index < positions.count; index += 1) {
-    const latitude = Math.abs(positions.getY(index)) / radius;
-    // The larger key ball carries two engraved bands, visible as it rolls.
-    const band = key ? Math.abs(latitude - 0.5) < 0.04 : latitude < 0.05;
-    const shade = band ? 0.36 : 1;
-    colors.fill(shade, index * 3, (index + 1) * 3);
-  }
-  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  return geometry;
+  return new THREE.SphereGeometry(radius, key ? 18 : 10, key ? 12 : 8);
 }
 
 export class PushTableExperiment {
@@ -163,8 +152,8 @@ export class PushTableExperiment {
     }
     this.scene.add(this.cabinet.group, this.cabinet.displayGroup, ember.group, star.group);
     this.scene.add(this.housing.group);
+    const material = new THREE.MeshStandardMaterial({ metalness: 0.32, roughness: 0.38 });
     for (const shape of [...PIECE_SHAPES, 'reward', 'qualification'] as const) {
-      const material = new THREE.MeshStandardMaterial({ vertexColors: PIECES[shape].vertices === null, metalness: 0.44, roughness: 0.25 });
       const instances = new THREE.InstancedMesh(pieceGeometry(shape), material, shape === 'qualification' ? 1 : ball.hardLimit);
       instances.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       instances.frustumCulled = false;

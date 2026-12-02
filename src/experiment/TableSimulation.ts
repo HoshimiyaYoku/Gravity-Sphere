@@ -6,7 +6,7 @@ import { SeededRandom } from '../core/SeededRandom';
 import { SettlementLedger } from '../core/SettlementLedger';
 import type { MiniGameBall } from '../draw/miniGameDraw';
 import { PIECES, PIECE_SHAPES, type PieceShape, type ShapeSelection } from './pieces';
-import { ballTowerLayout, CATCH_FLOOR_Y, CATCH_SETTLE_Y, cylinderTowerBalls, lowerDeckHeight, PUSHER_BOX, pusherStroke, STAGES, UPPER_FEED, UPPER_RAILS, upperRailGeometry, type FeedSide, type Outlet, type UpperFeed } from './tableLayout';
+import { ballTowerLayout, CATCH_FLOOR_Y, CATCH_SETTLE_Y, cylinderTowerBalls, initialSurfaceY, pusherStroke, STAGES, UPPER_FEED, UPPER_RAILS, upperRailGeometry, type FeedSide, type Outlet, type UpperFeed } from './tableLayout';
 import { applyRollingDrag, createBallTower, createPieceBody, createTableBodies, createUpperFeedRails, positionPusher } from './tablePhysics';
 
 const { ball, physics, table, seed } = EXPERIMENT_CONFIG;
@@ -181,14 +181,12 @@ export class TableSimulation {
     this.stressTotal = count;
     const spacing = 0.322;
     const columns = 12;
-    const slots = STAGES.flatMap((stage) => {
+    const slots = STAGES.flatMap((stage, stageIndex) => {
       const rows = Math.floor((stage.frontZ - stage.rearZ - 0.45) / spacing) + 1;
-      const lowerFace = pusherStroke(2).restZ + PUSHER_BOX.size[2] / 2;
       return Array.from({ length: columns * rows }, (_, index) => {
         const z = stage.frontZ - 0.22 - Math.floor(index / columns) * spacing;
-        const onSlab = stage === table.lower && z < lowerFace + ball.radius;
-        return { x: (index % columns - (columns - 1) / 2) * spacing, z,
-          y: stage.topY + 0.035 + (onSlab ? PUSHER_BOX.size[1] + 0.012 : 0) };
+        const x = (index % columns - (columns - 1) / 2) * spacing;
+        return { x, z, y: initialSurfaceY(stageIndex, x, z) + 0.035 };
       });
     });
     for (let index = 0; index < count; index += 1) {
@@ -269,8 +267,8 @@ export class TableSimulation {
   }
 
   private populate(shape: ShapeSelection, preloadGate: boolean): void {
-    for (const stage of STAGES) {
-      // Fit the starting rows in front of the parked slabs and leave a clear center lane on the lower deck.
+    for (const [stageIndex, stage] of STAGES.entries()) {
+      // Leave a clear center lane on the lower deck.
       const lower = stage === table.lower;
       const count = ball.initialCount / STAGES.length + (lower ? 6 : stage === table.middle ? -6 : 0);
       const columns = 11;
@@ -291,7 +289,7 @@ export class TableSimulation {
         // The first session has a visible blue target near the front.
         const gate = preloadGate && lower && slot === 0;
         if (gate) this.createPiece(0, stage.topY + 0.001, stage.frontZ - lipSetback, 'reward', { resting: true, miniGame: 'gate' });
-        else this.createPiece(x, (lower ? lowerDeckHeight(x, z) : stage.topY) + 0.001, z, shape, { resting: true });
+        else this.createPiece(x, initialSurfaceY(stageIndex, x, z) + 0.001, z, shape, { resting: true });
       }
     }
   }
