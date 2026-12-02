@@ -220,14 +220,18 @@ export class SingleHoleView {
 
   setWheelAngle(radians: number, locked = false): void { this.screen.setWheelAngle(radians, locked); }
 
+  setStarPockets(amounts: readonly number[], lastPocket?: number): void {
+    this.screen.setStarPockets(amounts, lastPocket);
+  }
+
   setDial(mode: Dial | 'idle'): void {
     this.screen.setDial(mode);
     this.sectors.visible = mode !== 'idle';
     this.sectors.children.forEach(group => { group.visible = group.name === mode; });
   }
 
-  setChallengeProgress(id: JpId, count: number, pocket?: number): void {
-    this.screen.setChallengeProgress(id, count, pocket);
+  setChallengeProgress(id: JpId, count: number, pocket?: number, gained?: number): void {
+    this.screen.setChallengeProgress(id, count, pocket, gained);
     this.sectors.visible = false;
   }
 

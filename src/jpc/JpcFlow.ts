@@ -1,7 +1,7 @@
-import { MAX_TOWER_LEVELS, type BallTowerReward } from '../config/ballTower';
+import { STAR_BALLS_PER_LEVEL, STAR_TOWER_RELEASE_BALLS, type BallTowerReward } from '../config/ballTower';
 import { FixedStepRunner } from '../core/FixedStepRunner';
 import { passesAtWheelAngle, type ChanceMode } from '../draw/GateChallenge';
-import { BLUE_LAYERS, EMBER_JACKPOT, EMBER_STAGE_AWARDS, JP_TYPES, RED_TARGETS, redAdvances, jpTypeAtWheelAngle, type JpType, type JpId } from '../draw/JpTypeDraw';
+import { StarTowerDraw, STAR_POCKET_INCREMENT, EMBER_JACKPOT, EMBER_STAGE_AWARDS, JP_TYPES, RED_TARGETS, redAdvances, jpTypeAtWheelAngle, type JpType, type JpId } from '../draw/JpTypeDraw';
 import { BALANCE_DRAW_OPTIONS, MINI_DRAW_OPTIONS, indexAtWheelAngle, miniDrawIndexAtWheelAngle, type MiniDrawOption } from '../draw/miniGameDraw';
 import { DRAW_LAYOUT, DRAW_RAIL, SingleHolePhysics } from '../draw/SingleHolePhysics';
 import type { SingleHoleView } from '../draw/SingleHoleView';
@@ -47,8 +47,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
   let lights = 0;
   let round = 1;
   let firstStageRetried = false;
-  let layers = 3;
-  let towerValue = 375;
+  let star = new StarTowerDraw();
   let nextBallIn = 0;
   let lastChallengeSecond = -1;
   let simulatedSeconds = 0;
@@ -226,7 +225,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
   }
 
   function challengeGoal(jp: JpType): string {
-    if (jp.id === 'star') return `${towerValue}/3000 · 加层续投，收塔孔×2`;
+    if (jp.id === 'star') return `命中孔下次 +${STAR_POCKET_INCREMENT} 球 · 3、9 号收塔`;
     const target = `第${round}/3段 · ${RED_TARGETS[round - 1]}过关`;
     if (round === 1) {
       const rescue = firstStageRetried ? '重燃中' : '可重燃一次';
@@ -238,8 +237,11 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
   function beginChallenge(jp: JpType): void {
     round = 1;
     firstStageRetried = false;
-    layers = 3;
-    towerValue = 375;
+    star = new StarTowerDraw();
+    if (jp.id === 'star') {
+      boards.star.setPocketAwards(star.pockets);
+      cabinet.setStarPockets(star.pockets);
+    }
     launchChallengeBall(jp);
   }
 
@@ -256,9 +258,9 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
       boards[jp.id].update(board);
       cabinet.setPresentation('drawing');
       cabinet.setDisplay(jp.label, challengeGoal(jp));
-      boards[jp.id].setLayers(layers);
-      cabinet.setChallengeProgress(jp.id, jp.id === 'star' ? layers : round - 1);
-      status.textContent = `${jp.machine} · ${challengeGoal(jp)}。`;
+      if (jp.id === 'star') boards.star.setLayers(star.balls / STAR_BALLS_PER_LEVEL);
+      cabinet.setChallengeProgress(jp.id, jp.id === 'star' ? star.balls : round - 1);
+      status.textContent = `${jp.machine} · ${challengeGoal(jp)}${jp.id === 'star' ? ` · 塔内 ${star.balls} 球` : ''}。`;
     } catch (error) {
       board?.dispose();
       board = undefined;
@@ -324,22 +326,21 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
         callbacks.onPrize(payout);
       }
     } else {
-      const gain = BLUE_LAYERS[slot]!;
-      towerValue += gain * 125;
-      if (towerValue >= 3000) {
-        callbacks.onJackpotTower({ kind: 'jackpot', shape: 'cylinder', levels: MAX_TOWER_LEVELS, payout: 3000 });
-        towerValue -= 3000;
-        callbacks.onReport('已排队发放 3000 球圆柱塔，继续抽选。', false);
+      const { gained, fullTowers } = star.land(slot);
+      for (let i = 0; i < fullTowers; i++) {
+        callbacks.onJackpotTower({ kind: 'jackpot', shape: 'cylinder', payout: STAR_TOWER_RELEASE_BALLS });
       }
-      layers = Math.min(MAX_TOWER_LEVELS, Math.ceil(towerValue / 125));
-      boards.star.setLayers(layers);
-      cabinet.setChallengeProgress(jp.id, layers, slot);
-      if (gain) {
+      if (fullTowers) callbacks.onReport(`${fullTowers} 座 ${STAR_TOWER_RELEASE_BALLS} 球高塔待升 · 余量 ${star.balls} 球，继续抽选。`, false);
+      boards.star.setLayers(star.balls / STAR_BALLS_PER_LEVEL);
+      cabinet.setChallengeProgress(jp.id, star.balls, slot, gained);
+      cabinet.setStarPockets(star.pockets, slot);
+      if (gained) {
+        boards.star.setPocketAwards(star.pockets);
         nextBallIn = 1;
-        message = `塔身升起 ${gain} 层 · ${towerValue}/3000 球 · 续投`;
+        message = `${slot + 1} 号孔 +${gained} 球 · 下次 +${star.pockets[slot]}`;
       } else {
-        if (towerValue) callbacks.onJackpotTower({ kind: 'jackpot', shape: 'cylinder', levels: layers, payout: towerValue });
-        message = towerValue ? `收塔 · 价值 ${towerValue} 球` : '收塔 · 本轮结束';
+        if (star.balls) callbacks.onJackpotTower({ kind: 'jackpot', shape: 'cylinder', payout: star.balls });
+        message = star.balls ? `收塔 · 价值 ${star.balls} 球` : '收塔 · 本轮已发放整塔';
       }
     }
     status.textContent = message;

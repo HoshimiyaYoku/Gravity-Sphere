@@ -1,7 +1,7 @@
 import { MAX_TOWER_LEVELS } from '../config/ballTower';
 import * as THREE from 'three';
 
-import { BLUE_LAYERS, type JpId } from '../draw/JpTypeDraw';
+import { STAR_POCKET_AWARDS, type JpId } from '../draw/JpTypeDraw';
 import { JACKPOT_WHEEL, STAR_TILT, pocketPitch, wheelPlateMesh, wheelWallsMesh, type JackpotWheelPhysics } from './JackpotWheelPhysics';
 
 function geometry(data: ReturnType<typeof wheelPlateMesh>): THREE.BufferGeometry {
@@ -17,8 +17,11 @@ export class JackpotWheelView {
   private readonly rotor = new THREE.Group();
   private readonly ball: THREE.Mesh;
   private readonly labels: THREE.CanvasTexture;
+  private readonly ink: CanvasRenderingContext2D;
   private readonly highlight: THREE.Mesh;
   private towerPreview?: THREE.InstancedMesh;
+  private pocketAwards: readonly number[] = [];
+  private previewLevels = -1;
   private revealSeconds = 0;
 
   constructor(variant: JpId) {
@@ -39,6 +42,7 @@ export class JackpotWheelView {
       const preview = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.48, 0.48, 0.082, 20), rim, MAX_TOWER_LEVELS);
       const matrix = new THREE.Matrix4();
       for (let i = 0; i < MAX_TOWER_LEVELS; i++) preview.setMatrixAt(i, matrix.makeTranslation(0, 0.08 + i * 0.105, 0));
+      preview.computeBoundingSphere();
       preview.count = 0;
       this.group.add(preview);
       this.towerPreview = preview;
@@ -55,7 +59,7 @@ export class JackpotWheelView {
 
     const dial = document.createElement('canvas');
     dial.width = dial.height = 512;
-    const ink = dial.getContext('2d')!;
+    const ink = this.ink = dial.getContext('2d')!;
     ink.translate(256, 256);
     ink.textAlign = 'center';
     ink.textBaseline = 'middle';
@@ -83,22 +87,10 @@ export class JackpotWheelView {
       ink.rotate(Math.PI / 32);
     }
     ink.restore();
-    for (const [index, layers] of BLUE_LAYERS.entries()) {
-      ink.save();
-      ink.rotate(pocketPitch * index);
-      const prize = variant === 'ember' ? String(index + 1) : layers ? '+' + layers : '收';
-      ink.fillStyle = variant === 'ember' ? '#92472e' : layers ? '#296879' : '#77513d';
-      ink.beginPath();
-      ink.arc(223, 0, 24, 0, 2 * Math.PI);
-      ink.fill();
-      ink.stroke();
-      ink.rotate(Math.PI / 2);
-      ink.fillStyle = '#fff3d8';
-      ink.fillText(String(prize), 0, -223);
-      ink.restore();
-    }
     this.labels = new THREE.CanvasTexture(dial);
     this.labels.colorSpace = THREE.SRGBColorSpace;
+    if (variant === 'star') this.setPocketAwards(STAR_POCKET_AWARDS);
+    else this.paintPockets();
     const labelPlate = new THREE.Mesh(new THREE.PlaneGeometry(4.90, 4.90),
       new THREE.MeshBasicMaterial({ map: this.labels, transparent: true, depthWrite: false }));
     labelPlate.rotation.x = -Math.PI / 2;
@@ -118,8 +110,45 @@ export class JackpotWheelView {
     this.group.add(this.ball);
   }
 
+  private paintPockets(awards?: readonly number[]): void {
+    const ink = this.ink;
+    for (let i = 0; i < JACKPOT_WHEEL.slots; i++) {
+      const amount = awards?.[i];
+      const label = amount === undefined ? String(i + 1) : amount > 0 ? '+' + amount : '收';
+      ink.save();
+      ink.rotate(pocketPitch * i + Math.PI / 2);
+      ink.fillStyle = amount === undefined ? '#92472e' : amount > 0 ? '#296879' : '#77513d';
+      ink.beginPath();
+      ink.ellipse(0, -223, awards ? 42 : 24, 24, 0, 0, Math.PI * 2);
+      ink.fill();
+      ink.stroke();
+      ink.fillStyle = '#fff3d8';
+      ink.fillText(label, 0, -223, awards ? 71 : 42);
+      ink.restore();
+    }
+    this.labels.needsUpdate = true;
+  }
+
+  setPocketAwards(amounts: readonly number[]): void {
+    if (!this.towerPreview || amounts.length !== JACKPOT_WHEEL.slots) return;
+    if (amounts.every((amount, i) => amount === this.pocketAwards[i])) return;
+    this.pocketAwards = [...amounts];
+    this.paintPockets(amounts);
+  }
+
   setLayers(layers: number): void {
-    if (this.towerPreview) this.towerPreview.count = layers;
+    const preview = this.towerPreview;
+    const height = THREE.MathUtils.clamp(layers, 0, MAX_TOWER_LEVELS);
+    if (!preview || height === this.previewLevels) return;
+    this.previewLevels = height;
+    preview.count = Math.ceil(height);
+    const matrix = new THREE.Matrix4();
+    for (let level = 0; level < preview.count; level++) {
+      const fill = Math.min(1, height - level);
+      const y = 0.08 + level * 0.105 - 0.041 * (1 - fill);
+      preview.setMatrixAt(level, matrix.makeScale(1, fill, 1).setPosition(0, y, 0));
+    }
+    preview.instanceMatrix.needsUpdate = true;
   }
 
   update(physics?: JackpotWheelPhysics): void {

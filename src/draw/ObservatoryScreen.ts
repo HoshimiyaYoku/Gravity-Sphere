@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 
 import { PANEL_HEIGHT as H, PANEL_WIDTH as W, sealAtlas, seals, starChart, type Seal } from '../art/observatory';
-import { MAX_TOWER_LEVELS, towerLevels, type BallTowerReward } from '../config/ballTower';
+import { STAR_TOWER_RELEASE_BALLS, towerLevels, type BallTowerReward } from '../config/ballTower';
 import type { TableSimulation } from '../experiment/TableSimulation';
 import type { ChanceMode } from './GateChallenge';
-import { BLUE_LAYERS, type JpId } from './JpTypeDraw';
+import { STAR_POCKET_AWARDS, type JpId } from './JpTypeDraw';
 import { MINI_DRAW_CHARGE, type MiniDrawOption } from './miniGameDraw';
 
 export const SCREEN_WIDTH = 4.18;
@@ -80,6 +80,9 @@ export class ObservatoryScreen {
   private jp: JpId = 'ember';
   private progress = 0;
   private pocket?: number;
+  private gained?: number;
+  private starPockets: readonly number[] = STAR_POCKET_AWARDS;
+  private lastStarPocket?: number;
   private title = '';
   private status = '';
   private charge = 0;
@@ -158,9 +161,15 @@ export class ObservatoryScreen {
     this.dirty = true;
   }
 
-  setChallengeProgress(id: JpId, count: number, pocket?: number) {
+  setChallengeProgress(id: JpId, count: number, pocket?: number, gained?: number) {
     this.page = 'challenge';
-    this.jp = id; this.progress = count; this.pocket = pocket;
+    this.jp = id; this.progress = count; this.pocket = pocket; this.gained = gained;
+    this.dirty = true;
+  }
+
+  setStarPockets(amounts: readonly number[], lastPocket?: number) {
+    this.starPockets = amounts;
+    this.lastStarPocket = lastPocket;
     this.dirty = true;
   }
 
@@ -259,7 +268,7 @@ export class ObservatoryScreen {
     }
     const pulse = still ? 0 : burst ? 0.11 * Math.exp(-age * 1.4) : 0.025 * Math.sin(t * 1.4);
     this.seal.scale.setScalar(1 + pulse);
-    this.motes.visible = !still && this.page !== 'dial';
+    this.motes.visible = !still && this.page !== 'dial' && this.ring.visible;
     if (!this.motes.visible) return;
     for (let i = 0; i < this.motes.count; i++) {
       const a = i * turn / this.motes.count + t * 0.24;
@@ -322,8 +331,10 @@ export class ObservatoryScreen {
     }
     if (this.paused && this.page !== 'idle') caption += ' · 暂停';
     if (this.tower && !this.credit) note = `${towerLevels(this.tower)} 层圆柱塔 · 面值 ${this.tower.payout} 球`;
-    this.seal.visible = this.page !== 'dial';
-    this.wheel.visible = !this.seal.visible;
+    const showStarPockets = challenge && this.jp === 'star';
+    this.seal.visible = this.page !== 'dial' && !showStarPockets;
+    this.ring.visible = !showStarPockets;
+    this.wheel.visible = this.page === 'dial';
     if (this.activeSeal !== glyph) {
       this.activeSeal = glyph;
       selectSeal(this.seal.geometry, glyph);
@@ -342,15 +353,19 @@ export class ObservatoryScreen {
     fitLines(ctx, status, 43, 217, 546, 44);
     if (challenge) {
       ctx.fillStyle = accent; ctx.font = `bold 26px ${sans}`;
-      const steps = this.jp === 'ember' ? 3 : MAX_TOWER_LEVELS;
-      for (let i = 0; i < steps; i++) {
-        ctx.fillStyle = i < this.progress ? accent : '#43525e';
-        ctx.fillRect(43 + i * 22, 275, 18, 5);
+      if (this.jp === 'star') {
+        this.paintStarPockets(ctx);
+        ctx.fillStyle = '#43525e'; ctx.fillRect(43, 275, 318, 5);
+        ctx.fillStyle = accent; ctx.fillRect(43, 275, 318 * this.progress / STAR_TOWER_RELEASE_BALLS, 5);
+      } else {
+        for (let i = 0; i < 3; i++) {
+          ctx.fillStyle = i < this.progress ? accent : '#43525e';
+          ctx.fillRect(43 + i * 22, 275, 18, 5);
+        }
       }
       ctx.fillStyle = accent;
-      const stage = this.jp === 'ember' ? `已通过 ${this.progress} 段` : `塔高 ${this.progress} 层`;
-      const award = this.pocket === undefined ? '' : this.jp === 'star'
-        ? (BLUE_LAYERS[this.pocket] ? ` · +${BLUE_LAYERS[this.pocket]} 层` : ' · 收塔') : '';
+      const stage = this.jp === 'ember' ? `已通过 ${this.progress} 段` : `塔内 ${this.progress}/${STAR_TOWER_RELEASE_BALLS} 球`;
+      const award = this.gained === undefined ? '' : this.gained ? ` · +${this.gained} 球` : ' · 收塔';
       ctx.fillText(this.pocket === undefined ? stage : `${stage}　落入 ${this.pocket + 1} 号孔${award}`, 43, 312, 545);
     }
     if (note) {
@@ -371,6 +386,24 @@ export class ObservatoryScreen {
     if (split < entries.length) ctx.fillText(entries.slice(split).join(' · '), 152, 541, 822);
     this.textMap.needsUpdate = true;
     this.animateGlass();
+  }
+
+  private paintStarPockets(ctx: CanvasRenderingContext2D) {
+    ctx.fillStyle = '#152732';
+    ctx.fillRect(609, 62, 360, 266);
+    ctx.font = `bold 23px ${sans}`;
+    ctx.fillStyle = '#e8d29d';
+    ctx.fillText('各孔下次奖励', 625, 91);
+    for (const [i, amount] of this.starPockets.entries()) {
+      const x = 625 + Math.floor(i / 6) * 173;
+      const y = 123 + (i % 6) * 36;
+      const hit = i === this.lastStarPocket;
+      if (hit) { ctx.fillStyle = '#36575a'; ctx.fillRect(x - 5, y - 24, 161, 32); }
+      ctx.fillStyle = hit ? '#ffe29c' : '#bacdcc';
+      ctx.fillText(`${i + 1}号`, x, y);
+      ctx.fillStyle = amount ? '#b3ead8' : '#f0bc90';
+      ctx.fillText(amount ? `+${amount}` : '收塔', x + 59, y, 98);
+    }
   }
 
   private meter(x: number, w: number, label: string, value: number, max: number, color: string, continuous = false) {

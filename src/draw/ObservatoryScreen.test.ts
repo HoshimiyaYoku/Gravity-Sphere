@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { afterEach, expect, it, vi } from 'vitest';
 
 import { ObservatoryScreen } from './ObservatoryScreen';
+import { StarTowerDraw } from './JpTypeDraw';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -44,11 +45,11 @@ it('shows the captured sector in reduced motion and animates without uploading t
 it('keeps the actual JP pocket visible when a tower settles and clears the temporary receipt', () => {
   const { screen, labels } = instrument();
   screen.setDisplay('星轨 JP', '收塔 · 价值 500 球');
-  screen.setChallengeProgress('star', 4, 2);
+  screen.setChallengeProgress('star', 500, 2, 0);
   screen.showJpResult();
   screen.setTowerCredit(150, 450, true);
   screen.renderIfDirty();
-  expect(labels).toContain('塔高 4 层　落入 3 号孔 · 收塔');
+  expect(labels).toContain('塔内 500/3000 球　落入 3 号孔 · 收塔');
   expect(labels).toContain('入账 +150 球　余额 450');
   expect(labels).not.toContain('球塔入账');
   labels.length = 0;
@@ -61,4 +62,16 @@ it('keeps the actual JP pocket visible when a tower settles and clears the tempo
   screen.renderIfDirty();
   expect(labels).toContain('遗迹星仪');
   expect(labels).not.toContain('入账 +150 球　余额 450');
+});
+
+it('shows the paid amount separately from the upgraded pocket on the star readout', () => {
+  const { screen, labels } = instrument();
+  const draw = new StarTowerDraw();
+  const { gained } = draw.land(0);
+  screen.setStarPockets(draw.pockets, 0);
+  screen.setChallengeProgress('star', draw.balls, 0, gained);
+  screen.renderIfDirty();
+  expect(labels).toContain('塔内 395/3000 球　落入 1 号孔 · +20 球');
+  expect(labels).toContain('+70');
+  expect(labels.filter(label => label === '收塔')).toHaveLength(2);
 });

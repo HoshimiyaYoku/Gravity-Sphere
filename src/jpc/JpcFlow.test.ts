@@ -2,6 +2,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 
 import { DRAW_LAYOUT, SingleHolePhysics } from '../draw/SingleHolePhysics';
+import { towerLevels } from '../config/ballTower';
 import type { SingleHoleView } from '../draw/SingleHoleView';
 import type { JackpotWheelView } from './JackpotWheelView';
 import { createJpcFlow } from './JpcFlow';
@@ -41,7 +42,7 @@ function runDraw(mode: 'gate' | 'jp' | 'balance' | 'star' | 'ember', seed: numbe
   const wheelAngles: number[] = [];
   let crossingAngle: number | undefined;
   const display = {
-    setChallengeProgress() {},
+    setChallengeProgress() {}, setStarPockets() {},
     setDial(name: string) { dials.push(name); }, setDisplay() {},
     setWheelAngle(angle: number) { wheelAngles.push(angle); },
     setPresentation() {},
@@ -51,7 +52,7 @@ function runDraw(mode: 'gate' | 'jp' | 'balance' | 'star' | 'ember', seed: numbe
     },
   } as unknown as SingleHoleView;
   const landings = vi.fn<(pocket: number, angle: number) => void>();
-  const board = { update() {}, settle: landings, setLayers() {} } as unknown as JackpotWheelView;
+  const board = { update() {}, settle: landings, setLayers() {}, setPocketAwards() {} } as unknown as JackpotWheelView;
   const callbacks = { onGateResult: vi.fn(), onPrize: vi.fn(), onJackpotTower: vi.fn(), onReport: vi.fn(), onTypeLocked: vi.fn(), onMiniResult: vi.fn() };
   const flow = createJpcFlow(panel, display, { ember: board, star: board }, callbacks);
   for (const _ of gateTargets) {
@@ -95,9 +96,8 @@ it('settles a blue physical stacking challenge into one matching cylinder', () =
   expect(callbacks.onJackpotTower).toHaveBeenCalledTimes(1);
   const tower = callbacks.onJackpotTower.mock.calls[0]![0];
   expect(tower.shape).toBe('cylinder');
-  expect(tower.levels).toBeGreaterThanOrEqual(3);
-  expect(tower.levels).toBeLessThanOrEqual(12);
-  expect(tower.payout).toBe(500);
+  expect(tower.payout).toBe(395);
+  expect(towerLevels(tower)).toBe(4);
   expect(callbacks.onPrize).not.toHaveBeenCalled();
 });
 
@@ -133,7 +133,8 @@ it('keeps the third-stage consolation at 300', () => {
 
 it('releases a 3000-value tower and keeps drawing until a stop pocket', () => {
   const { callbacks } = runDraw('star', 0, 0, true, [...Array<number>(22).fill(0), 2]);
-  expect(callbacks.onJackpotTower.mock.calls.map(([tower]) => tower.payout)).toEqual([3000, 125]);
+  expect(callbacks.onJackpotTower.mock.calls.map(([tower]) => tower.payout)).toEqual([3000, 3000, 3000, 3000, 365]);
+  expect(towerLevels(callbacks.onJackpotTower.mock.calls[0]![0])).toBe(24);
 });
 
 it('keeps ignition progress across individual draws and a miss', () => {

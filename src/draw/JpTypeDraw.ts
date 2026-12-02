@@ -1,4 +1,5 @@
 import { indexAtWheelAngle } from './miniGameDraw';
+import { STAR_TOWER_RELEASE_BALLS } from '../config/ballTower';
 
 export const JP_TYPES = [
   { id: 'ember', label: '余烬 JP', machine: '余烬轮盘' },
@@ -8,7 +9,23 @@ export const JP_TYPES = [
 export type JpType = (typeof JP_TYPES)[number];
 export type JpId = JpType['id'];
 
-export const BLUE_LAYERS = [1, 2, 0, 1, 3, 2, 1, 2, 0, 1, 3, 1] as const;
+export const STAR_POCKET_AWARDS = [20, 30, 0, 20, 50, 30, 20, 30, 0, 20, 50, 20] as const;
+export const STAR_POCKET_INCREMENT = 50;
+
+export class StarTowerDraw {
+  balls = 375;
+  readonly pockets: number[] = [...STAR_POCKET_AWARDS];
+
+  land(slot: number) {
+    const gained = this.pockets[slot]!;
+    if (gained === 0) return { gained, fullTowers: 0 };
+    this.pockets[slot] = gained + STAR_POCKET_INCREMENT;
+    this.balls += gained;
+    const fullTowers = Math.floor(this.balls / STAR_TOWER_RELEASE_BALLS);
+    this.balls %= STAR_TOWER_RELEASE_BALLS;
+    return { gained, fullTowers };
+  }
+}
 export const RED_TARGETS = ['单数', '双数', '3 的倍数'] as const;
 export const EMBER_STAGE_AWARDS = [200, 200, 300] as const;
 export const EMBER_JACKPOT = 1200;
