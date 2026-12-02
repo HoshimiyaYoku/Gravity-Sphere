@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 import { CHANCE_DIALS, type ChanceMode } from './GateChallenge';
 import { JP_TYPES, type JpId } from './JpTypeDraw';
-import { MINI_DRAW_CHARGE, MINI_DRAW_OPTIONS } from './miniGameDraw';
+import { BALANCE_DRAW_OPTIONS, MINI_DRAW_CHARGE, MINI_DRAW_OPTIONS } from './miniGameDraw';
 import { createBowlMeshData, createDrawGuideMeshData, DRAW_FEED_RAIL, DRAW_LAYOUT, DRAW_RAIL, drawFeedRailPose, drawRailPose, type SingleHolePhysics } from './SingleHolePhysics';
 
 const screenWidth = 4.18;
@@ -102,9 +102,9 @@ export class SingleHoleView {
   readonly displayGroup = new THREE.Group();
   private readonly feedRails = new THREE.Group();
   private readonly ball: THREE.Mesh<THREE.SphereGeometry, THREE.MeshStandardMaterial>;
+  private readonly balanceDial = dialTexture(BALANCE_DRAW_OPTIONS);
   private readonly miniDial = dialTexture(MINI_DRAW_OPTIONS);
   private readonly gateDial = dialTexture(CHANCE_DIALS.gate);
-  private readonly admissionDial = dialTexture(CHANCE_DIALS.admission);
   private readonly jpDial = dialTexture(JP_TYPES.map(({ label }, index) => ({ label, color: index === 0 ? 0xd69351 : 0x66b6c8 })));
   private readonly wheel: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   private readonly pointer: THREE.Mesh;
@@ -193,7 +193,7 @@ export class SingleHoleView {
         (i < 2 ? 1 : -1) * (screenHeight / 2 + 0.065), -0.001));
     }
     this.displayGroup.add(backing, bezel, screws);
-    const dials = { mini: MINI_DRAW_OPTIONS, ...CHANCE_DIALS, jp: [{ color: 0xd69351 }, { color: 0x66b6c8 }] };
+    const dials = { balance: BALANCE_DRAW_OPTIONS, mini: MINI_DRAW_OPTIONS, ...CHANCE_DIALS, jp: [{ color: 0xd69351 }, { color: 0x66b6c8 }] };
     for (const [mode, options] of Object.entries(dials)) {
       const marks = new THREE.Group();
       marks.name = mode;
@@ -255,10 +255,10 @@ export class SingleHoleView {
     this.wheel.rotation.z = radians;
   }
 
-  setDial(mode: 'idle' | 'mini' | 'jp' | ChanceMode): void {
+  setDial(mode: 'idle' | 'mini' | 'balance' | 'jp' | ChanceMode): void {
     this.challengeProgress = undefined;
     this.wheel.visible = this.pointer.visible = this.presentation !== 'prize';
-    this.wheel.material.map = { mini: this.miniDial, idle: this.miniDial, jp: this.jpDial, admission: this.admissionDial, gate: this.gateDial }[mode];
+    this.wheel.material.map = { balance: this.balanceDial, mini: this.miniDial, idle: this.miniDial, jp: this.jpDial, gate: this.gateDial }[mode];
     this.sectors.visible = mode !== 'idle';
     this.sectors.children.forEach(group => { group.visible = group.name === mode; });
   }
@@ -444,9 +444,9 @@ export class SingleHoleView {
 
   dispose(): void {
     this.displayTexture.dispose();
+    this.balanceDial.dispose();
     this.miniDial.dispose();
     this.gateDial.dispose();
-    this.admissionDial.dispose();
     this.jpDial.dispose();
   }
 }

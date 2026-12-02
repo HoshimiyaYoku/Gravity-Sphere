@@ -298,7 +298,7 @@ describe('push table physics', () => {
     }
   }, 20_000);
 
-  it('keeps a ball-grazed cylinder upright, then scatters 63 larger rewards when pushed over the front', () => {
+  it('keeps a ball-grazed cylinder upright, then scatters 63 standard-size gold balls when pushed over the front', () => {
     const exits: ExperimentEvent[] = [];
     const sim = new TableSimulation(DEFAULT_TUNING, 'sphere', true, event => {
       if (event.type === 'tower-settled') exits.push(event);
@@ -321,7 +321,7 @@ describe('push table physics', () => {
       expect(exits).toEqual([expect.objectContaining({ type: 'tower-settled', cause: 'front' })]);
       const gold = [...sim.pieces.values()].filter(piece => piece.gold);
       expect(gold).toHaveLength(63);
-      expect(gold.every(piece => Math.abs(piece.collider.radius() - PIECES.reward.clearance) < 0.00001)).toBe(true);
+      expect(gold.every(piece => Math.abs(piece.collider.radius() - ball.radius) < 0.00001)).toBe(true);
       expect(sim.peakActive).toBeLessThanOrEqual(ball.hardLimit);
       stepFor(sim, 1);
       expect(sim.towerCredits).toBe(1500);

@@ -23,7 +23,7 @@ function speedFixture(seed: number, target: number): number {
   return Math.floor(phase / turn * 0x100000000);
 }
 
-function runDraw(mode: 'gate' | 'admission' | 'star' | 'ember', seed: number, target: number, reducedMotion = true, boardSeeds: number[] = []) {
+function runDraw(mode: 'gate' | 'jp' | 'balance' | 'star' | 'ember', seed: number, target: number, reducedMotion = true, boardSeeds: number[] = []) {
   const phase = speedFixture(seed, target);
   vi.stubGlobal('window', globalThis);
   vi.stubGlobal('matchMedia', () => ({ matches: reducedMotion }));
@@ -55,7 +55,7 @@ function runDraw(mode: 'gate' | 'admission' | 'star' | 'ember', seed: number, ta
   const flow = createJpcFlow(panel, display, { ember: board, star: board }, callbacks);
   if (mode === 'star' || mode === 'ember') flow.previewChallenge(mode);
   else flow.open(mode);
-  for (let frame = 0; frame < 60 * 200 && !flow.idle; frame += 1) flow.tick(1 / 60);
+  for (let frame = 0; frame < 60 * 600 && !flow.idle; frame += 1) flow.tick(1 / 60);
   expect(flow.idle).toBe(true);
   return { dials, callbacks, wheelAngles, crossingAngle };
 }
@@ -66,23 +66,16 @@ it.each([[0, true], [Math.PI / 3, false]] as const)('resolves the automatic gate
   expect(callbacks.onTypeLocked).not.toHaveBeenCalled();
 });
 
-it('only starts the type draw and final board after a physical promotion', () => {
-  const miss = runDraw('admission', 1, Math.PI / 2);
-  expect(miss.dials).toEqual(['admission']);
-  expect(miss.callbacks.onPrize.mock.calls).toEqual([[12]]);
-  expect(miss.callbacks.onTypeLocked).not.toHaveBeenCalled();
-  const win = runDraw('admission', 1, 0);
-  expect(win.dials).toEqual(['admission', 'jp']);
+it('starts the physical type draw directly', () => {
+  const win = runDraw('jp', 1, 0);
+  expect(win.dials).toEqual(['jp']);
   expect(win.callbacks.onTypeLocked).toHaveBeenCalledTimes(1);
   expect(win.callbacks.onPrize).toHaveBeenCalledTimes(1);
-  expect([100, 200, 300, 1200]).toContain(win.callbacks.onPrize.mock.calls[0]![0]);
-  expect(win.callbacks.onJackpotTower).not.toHaveBeenCalled();
 });
-
 
 it('spins at a steady speed and freezes on the displayed angle independently of the ball bearing', () => {
   const target = Math.PI / 3;
-  const { wheelAngles, crossingAngle } = runDraw('admission', 1, target, false);
+  const { wheelAngles, crossingAngle } = runDraw('balance', 1, target, false);
   expect(wheelAngles.length).toBeGreaterThan(100);
   expect(crossingAngle).toBeDefined();
   for (let i = 2; i < wheelAngles.length; i++) {
@@ -95,13 +88,13 @@ it('spins at a steady speed and freezes on the displayed angle independently of 
 
 
 it('settles a blue physical stacking challenge into one matching cylinder', () => {
-  const { callbacks } = runDraw('star', 1, 0);
+  const { callbacks } = runDraw('star', 1, 0, true, [0, 2]);
   expect(callbacks.onJackpotTower).toHaveBeenCalledTimes(1);
   const tower = callbacks.onJackpotTower.mock.calls[0]![0];
   expect(tower.shape).toBe('cylinder');
   expect(tower.levels).toBeGreaterThanOrEqual(3);
   expect(tower.levels).toBeLessThanOrEqual(12);
-  expect(tower.payout).toBe(125 * tower.levels);
+  expect(tower.payout).toBe(500);
   expect(callbacks.onPrize).not.toHaveBeenCalled();
 });
 
@@ -109,4 +102,9 @@ it('pays a single wave after winning all three physical ember rounds', () => {
   const { callbacks } = runDraw('ember', 0, 0, true, [0, 1, 1]);
   expect(callbacks.onPrize.mock.calls).toEqual([[1200]]);
   expect(callbacks.onJackpotTower).not.toHaveBeenCalled();
+});
+
+it('releases a 3000-value tower and keeps drawing until a stop pocket', () => {
+  const { callbacks } = runDraw('star', 0, 0, true, [...Array<number>(22).fill(0), 2]);
+  expect(callbacks.onJackpotTower.mock.calls.map(([tower]) => tower.payout)).toEqual([3000, 125]);
 });

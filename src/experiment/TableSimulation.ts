@@ -377,20 +377,16 @@ export class TableSimulation {
     if (!tower || this.towerPhase !== 'on-table' || this.activeTowerReward?.shape !== 'cylinder') return;
     const { x, y, z, w } = tower.rotation();
     const position = tower.translation();
-    const tilted = 1 - 2 * (x * x + z * z) <= Math.cos(52 * Math.PI / 180);
+    const tilted = 1 - 2 * (x * x + z * z) <= Math.cos(38 * Math.PI / 180);
     if (!tilted && !(this.cylinderFrontReached && position.y <= table.lower.topY + 0.24)) return;
     const velocity = tower.linvel();
     const angular = tower.angvel();
     const packing = cylinderTowerBalls(towerLevels(this.activeTowerReward));
-    this.settleTower(this.cylinderFrontReached ? 'front' : 'tipped');
+    this.settleTower(this.cylinderFrontReached || position.z > table.lower.frontZ ? 'front' : 'tipped');
 
-    // Space the larger release balls apart before rotating the packing with the cage.
-    const rewardRadius = PIECES.reward.clearance;
-    const spread = rewardRadius / ball.radius;
-    const offsets = packing.map(([packedX, packedY, packedZ]) => {
-      const bx = packedX * spread;
-      const by = packedY * spread;
-      const bz = packedZ * spread;
+    // Rotate the packing with the cage.
+    const rewardRadius = ball.radius;
+    const offsets = packing.map(([bx, by, bz]) => {
       const tx = 2 * (y * bz - z * by);
       const ty = 2 * (z * bx - x * bz);
       const tz = 2 * (x * by - y * bx);
@@ -400,7 +396,7 @@ export class TableSimulation {
         z: bz + w * tz + x * ty - y * tx,
       };
     });
-    // Keep the whole expanded packing inside the cabinet when the tower tips near a wall.
+    // Keep the whole packing inside the cabinet when the tower tips near a wall.
     const lateralLimit = table.width / 2 - rewardRadius - 0.015;
     const minOffsetX = Math.min(...offsets.map(offset => offset.x));
     const maxOffsetX = Math.max(...offsets.map(offset => offset.x));
@@ -408,7 +404,7 @@ export class TableSimulation {
     for (const { x: offsetX, y: offsetY, z: offsetZ } of offsets) {
       const floorY = position.z + offsetZ < table.lower.frontZ ? table.lower.topY : CATCH_SETTLE_Y;
       this.createPiece(centerX + offsetX, Math.max(floorY + 0.018, position.y + offsetY - rewardRadius),
-        position.z + offsetZ, 'reward', { gold: true, velocity: {
+        position.z + offsetZ, 'sphere', { gold: true, velocity: {
           x: velocity.x + angular.y * offsetZ - angular.z * offsetY,
           y: velocity.y + angular.z * offsetX - angular.x * offsetZ,
           z: velocity.z + angular.x * offsetY - angular.y * offsetX,

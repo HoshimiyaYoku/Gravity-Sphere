@@ -72,6 +72,7 @@ async function boot(): Promise<void> {
   let qualificationReport = '';
   let gateStock = 0;
   let balanceStock = 0;
+  let ordinaryTowerValue = 0;
   let earnedQualifications = 0;
 
   const appendLog = (message: string, warning = false): void => {
@@ -178,8 +179,7 @@ async function boot(): Promise<void> {
       : qualificationReport || '测试入口。金色资格球从正面推出后开启 JPC。';
     const pending: string[] = [];
     const add = (name: string, count: number) => { if (count) pending.push(`${name} ×${count}`); };
-    add('JPC 晋级', pendingJpc);
-    if (jpc.pendingType) pending.push('JP 类型抽选');
+    add('JP 类型待抽', pendingJpc);
     add('资格球待发', earnedQualifications);
     add('遗迹复燃', gateStock);
     add('转盘球待推出', wheelBallsOutstanding);
@@ -197,7 +197,8 @@ async function boot(): Promise<void> {
     if (towerStates[snapshot.towerPhase]) pending.push(towerStates[snapshot.towerPhase]);
     add('奖励待投', snapshot.rewardQueued);
     add('手投待发', queued);
-    add('配重待开发', balanceStock);
+    if (balanceStock) pending.push(`配重 ${balanceStock}/3`);
+    if (ordinaryTowerValue) pending.push(`普通塔 ${ordinaryTowerValue}/150`);
     const summary = pending.join(' · ');
     experiment.cabinet.setPending(summary);
     const pendingText = '待处理　' + (summary || '暂无');
@@ -232,13 +233,16 @@ async function boot(): Promise<void> {
         if (pendingJpc) {
           pendingJpc -= 1;
           qualificationReport = '资格球已从正面落下。';
-          jpc.open('admission');
+          jpc.open('jp');
         } else if (earnedQualifications > 0 && experiment.requestQualification()) {
           earnedQualifications -= 1;
           qualificationReport = '核心复燃成功，已赢得金色资格球。';
         } else if (gateStock) {
           gateStock -= 1;
           jpc.open('gate');
+        } else if (balanceStock >= 3 && miniCooldown === 0) {
+          balanceStock -= 3;
+          jpc.open('balance');
         } else if (pendingWheels > 0 && miniCooldown === 0) {
           pendingWheels -= 1;
           jpc.open('mini');
@@ -260,7 +264,13 @@ async function boot(): Promise<void> {
       switch (result.kind) {
         case 'mini': experiment.awardMiniGameBall(result.ball); break;
         case 'balls': experiment.awardBalls(result.amount); break;
-        case 'tower': experiment.requestTower(); break;
+        case 'tower':
+          ordinaryTowerValue += result.amount;
+          while (ordinaryTowerValue >= 150) {
+            ordinaryTowerValue -= 150;
+            experiment.requestTower();
+          }
+          break;
       }
       appendLog(`实体小游戏轮盘 · ${result.label}`);
     },
@@ -285,6 +295,7 @@ async function boot(): Promise<void> {
     pendingJpc = 0;
     gateStock = 0;
     balanceStock = 0;
+    ordinaryTowerValue = 0;
     account.queued = 0;
     updateAccount();
     earnedQualifications = 0;

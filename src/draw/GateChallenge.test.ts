@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { CHANCE_DIALS, passesAtWheelAngle } from './GateChallenge';
 import { earnsCharge } from './miniGameDraw';
 
-it.each(['gate', 'admission'] as const)('settles %s from the sector under the stopped pointer', mode => {
+it.each(['gate'] as const)('settles %s from the sector under the stopped pointer', mode => {
   const sectors = CHANCE_DIALS[mode];
   for (const [index, option] of sectors.entries()) {
     for (const offset of [-0.49, 0, 0.49]) {
