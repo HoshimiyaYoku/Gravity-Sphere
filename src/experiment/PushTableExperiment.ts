@@ -3,9 +3,11 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
 
+import { createObservatoryCabinet, SCREEN_MOUNT } from '../art/ObservatoryCabinet';
 import { DEFAULT_TUNING, EXPERIMENT_CONFIG } from '../config/experiment';
 import { FixedStepRunner } from '../core/FixedStepRunner';
 import { MINI_GAME_BALLS, type MiniGameBall } from '../draw/miniGameDraw';
+import { SCREEN_HEIGHT, SCREEN_WIDTH } from '../draw/ObservatoryScreen';
 import { SingleHoleView } from '../draw/SingleHoleView';
 import { JackpotWheelView } from '../jpc/JackpotWheelView';
 import { PIECES, PIECE_SHAPES, type PieceShape, type ShapeSelection } from './pieces';
@@ -50,7 +52,7 @@ interface ExperimentCallbacks {
 
 const { ball, physics } = EXPERIMENT_CONFIG;
 const debugLineLimit = 240;
-const cabinetFov = 45;
+const cabinetFov = 40;
 const ordinaryColor = new THREE.Color(0xd4dccc);
 const qualificationColor = new THREE.Color(0xffcd45);
 const miniGameColors = { wheel: new THREE.Color(MINI_GAME_BALLS.wheel.color), gate: new THREE.Color(MINI_GAME_BALLS.gate.color), balance: new THREE.Color(MINI_GAME_BALLS.balance.color) };
@@ -100,13 +102,15 @@ export class PushTableExperiment {
   private column!: THREE.InstancedMesh;
   private shownLevels = 0;
   private readonly cylinderTowerView = new THREE.Group();
-  private readonly pusherMaterial = new THREE.MeshStandardMaterial({ color: 0xc39a61, metalness: 0.56, roughness: 0.32 });
+  private readonly pusherMaterial = new THREE.MeshStandardMaterial({ color: 0xb99060, metalness: 0.56, roughness: 0.32 });
+  private readonly housing = createObservatoryCabinet();
   private readonly floorMap = this.createFloorMap();
   private simulation: TableSimulation;
   private shape: ShapeSelection = 'sphere';
   private paused = false;
   private showDebug = false;
   private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  private screenFocus = false;
   private introSeconds = 0;
   private lastFrame = 0;
   private lastSnapshot = 0;
@@ -122,9 +126,9 @@ export class PushTableExperiment {
     this.pixelRatio = Math.min(window.devicePixelRatio, window.innerWidth <= 760 ? 1 : 1.25);
     this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.camera.position.set(6.7, 14.5, 14.4);
+    this.camera.position.set(4, 10, 24);
     this.controls = new OrbitControls(this.camera, canvas);
-    this.controls.target.set(0.1, 0.60, -1.25);
+    this.controls.target.set(0, 1.92, -1.3);
     this.controls.rotateSpeed = 0.78;
     this.controls.zoomSpeed = 0.82;
     this.controls.enableDamping = !this.reducedMotion.matches;
@@ -132,13 +136,13 @@ export class PushTableExperiment {
     this.controls.maxDistance = 29;
     this.controls.maxPolarAngle = Math.PI * 0.48;
 
-    this.scene.background = new THREE.Color(0x101c20);
-    this.scene.fog = new THREE.FogExp2(0x101c20, 0.032);
-    const key = new THREE.DirectionalLight(0xffe2ba, 3.35);
-    key.position.set(-4, 8, 5);
-    this.scene.add(new THREE.HemisphereLight(0xd6ede8, 0x4c3931, 1.65), key);
-    const accent = new THREE.DirectionalLight(0x8dd6e8, 1.65);
-    accent.position.set(4, 3, -5);
+    this.scene.background = new THREE.Color(0x111e2b);
+    this.scene.fog = new THREE.FogExp2(0x111e2b, 0.022);
+    const key = new THREE.DirectionalLight(0xffe0ad, 3.05);
+    key.position.set(-5, 9, 6);
+    this.scene.add(new THREE.HemisphereLight(0xc5dfee, 0x564239, 1.58), key);
+    const accent = new THREE.DirectionalLight(0x80c4ff, 2.35);
+    accent.position.set(5, 5, -7);
     this.scene.add(accent);
 
     this.simulation = new TableSimulation(DEFAULT_TUNING, this.shape, true, callbacks.onEvent, true, callbacks.onPlayerLaunch);
@@ -148,8 +152,9 @@ export class PushTableExperiment {
     this.cabinet.group.scale.setScalar(0.52);
     this.cabinet.group.position.set(-4.08, 1.50, -4.55);
     this.cabinet.group.rotation.y = -Math.PI / 3;
-    this.cabinet.displayGroup.scale.setScalar(1.94);
-    this.cabinet.displayGroup.position.set(0, 4.20, -6.35);
+    this.cabinet.displayGroup.scale.setScalar(SCREEN_MOUNT.scale);
+    this.cabinet.displayGroup.position.set(0, SCREEN_MOUNT.y, SCREEN_MOUNT.z);
+    this.cabinet.displayGroup.rotation.x = SCREEN_MOUNT.rake;
     const { ember, star } = this.jackpotBoards;
     ember.group.position.set(3.94, 0.77, 0.08);
     star.group.position.set(4.06, 1.70, -3.51);
@@ -157,8 +162,7 @@ export class PushTableExperiment {
       view.group.scale.setScalar(0.61);
     }
     this.scene.add(this.cabinet.group, this.cabinet.displayGroup, ember.group, star.group);
-    this.scene.add(this.boxMesh({ size: [2.95, 0.28, 4.6], center: [3.71, -0.47, -1.76] }, this.pusherMaterial));
-    this.scene.add(this.boxMesh({ size: [2.76, 1.38, 0.93], center: [4.16, 0.35, -3.51] }, this.pusherMaterial));
+    this.scene.add(this.housing.group);
     for (const shape of [...PIECE_SHAPES, 'reward', 'qualification'] as const) {
       const material = new THREE.MeshStandardMaterial({ vertexColors: PIECES[shape].vertices === null, metalness: 0.44, roughness: 0.25 });
       const instances = new THREE.InstancedMesh(pieceGeometry(shape), material, shape === 'qualification' ? 1 : ball.hardLimit);
@@ -181,6 +185,31 @@ export class PushTableExperiment {
     this.lastFrame = performance.now();
     this.renderer.setAnimationLoop((time) => this.animate(time));
     this.emitSnapshot();
+  }
+
+  setScreenFocus(enabled: boolean): void {
+    if (enabled === this.screenFocus) return;
+    this.screenFocus = enabled;
+    if (enabled) {
+      this.controls.enabled = false;
+      this.introSeconds = 0.85;
+      this.camera.zoom = 1;
+      this.camera.updateProjectionMatrix();
+      this.controls.saveState();
+      this.frameScreen();
+    } else {
+      this.controls.enabled = true;
+      this.controls.reset();
+    }
+  }
+
+  private frameScreen(): void {
+    const halfHeight = Math.max(SCREEN_HEIGHT, SCREEN_WIDTH / this.camera.aspect) * SCREEN_MOUNT.scale * 0.56;
+    const distance = halfHeight / Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+    this.controls.target.copy(this.cabinet.displayGroup.position);
+    this.camera.position.set(0, -Math.sin(SCREEN_MOUNT.rake), Math.cos(SCREEN_MOUNT.rake))
+      .multiplyScalar(distance).add(this.controls.target);
+    this.camera.lookAt(this.controls.target);
   }
 
   togglePause(): void {
@@ -270,6 +299,7 @@ export class PushTableExperiment {
     });
     materials.forEach((material) => material.dispose());
     this.floorMap.dispose();
+    this.housing.disposeTextures();
     this.renderer.dispose();
   }
 
@@ -295,12 +325,12 @@ export class PushTableExperiment {
     const ctx = canvas.getContext('2d')!;
     ctx.translate(256, 256);
     const pool = ctx.createRadialGradient(0, 0, 0, 0, 0, 248);
-    pool.addColorStop(0, '#34484a');
-    pool.addColorStop(0.60, '#26373a');
-    pool.addColorStop(1, '#101c20');
+    pool.addColorStop(0, '#435560');
+    pool.addColorStop(0.60, '#253944');
+    pool.addColorStop(1, '#111e2b');
     ctx.fillStyle = pool;
     ctx.fillRect(-256, -256, 512, 512);
-    ctx.strokeStyle = '#48554e';
+    ctx.strokeStyle = '#596260';
     ctx.lineWidth = 1;
     for (const radius of [132, 136, 176]) {
       ctx.beginPath();
@@ -326,7 +356,7 @@ export class PushTableExperiment {
   }
 
   private createTable(): void {
-    const colors = { upper: 0x497972, middle: 0x3d6964, lower: 0x345c59, rail: 0x364448, chute: 0x273f41, rewardGuide: 0xb18855 };
+    const colors = { upper: 0x496e76, middle: 0x365961, lower: 0x314e57, rail: 0x283b4b, chute: 0x203642, rewardGuide: 0xd5a55d };
     const materials = Object.fromEntries(Object.entries(colors).map(([name, color]) => [name,
       new THREE.MeshStandardMaterial({ color, metalness: 0.4, roughness: 0.51 })]));
     for (const { box, material } of TABLE_BOXES) this.scene.add(this.boxMesh(box, materials[material]!));
@@ -470,7 +500,8 @@ export class PushTableExperiment {
     }
     this.controls.enableDamping = !this.reducedMotion.matches;
     this.controls.dampingFactor = 1 - Math.exp(-8 * cameraSeconds);
-    this.controls.update();
+    if (!this.screenFocus) this.controls.update();
+    this.cabinet.screen.renderIfDirty();
     this.renderer.render(this.scene, this.camera);
     if (time - this.lastSnapshot >= 250) {
       this.lastSnapshot = time;
@@ -557,6 +588,7 @@ export class PushTableExperiment {
     const widthFov = 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(cabinetFov / 2)) / this.camera.aspect) * 180 / Math.PI;
     this.camera.fov = Math.min(95, Math.max(cabinetFov, widthFov));
     this.camera.updateProjectionMatrix();
+    if (this.screenFocus) this.frameScreen();
   }
 
   private emitSnapshot(): void {
