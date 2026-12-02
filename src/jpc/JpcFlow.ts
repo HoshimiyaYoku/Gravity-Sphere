@@ -1,7 +1,7 @@
 import { MAX_TOWER_LEVELS, type BallTowerReward } from '../config/ballTower';
 import { FixedStepRunner } from '../core/FixedStepRunner';
 import { passesAtWheelAngle, type ChanceMode } from '../draw/GateChallenge';
-import { BLUE_LAYERS, JP_TYPES, RED_TARGETS, redAdvances, jpTypeAtWheelAngle, type JpType, type JpId } from '../draw/JpTypeDraw';
+import { BLUE_LAYERS, EMBER_JACKPOT, EMBER_STAGE_AWARDS, JP_TYPES, RED_TARGETS, redAdvances, jpTypeAtWheelAngle, type JpType, type JpId } from '../draw/JpTypeDraw';
 import { BALANCE_DRAW_OPTIONS, MINI_DRAW_OPTIONS, indexAtWheelAngle, miniDrawIndexAtWheelAngle, type MiniDrawOption } from '../draw/miniGameDraw';
 import { DRAW_LAYOUT, DRAW_RAIL, SingleHolePhysics } from '../draw/SingleHolePhysics';
 import type { SingleHoleView } from '../draw/SingleHoleView';
@@ -46,7 +46,8 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
   let activeJp: JpType | undefined;
   let lights = 0;
   let round = 1;
-  let layers = 3
+  let firstStageRetried = false;
+  let layers = 3;
   let towerValue = 375;
   let nextBallIn = 0;
   let lastChallengeSecond = -1;
@@ -62,7 +63,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
   }
 
   function drawTitle(): string {
-    return { mini: '小游戏轮盘', balance: '配重轮盘', gate: `遗迹复燃 · ${lights}/3`, jp: 'JP 类型抽选' }[mode];
+    return { mini: '星图轮盘', balance: '配重星盘', gate: `遗迹复燃 · ${lights}/3`, jp: '遗迹航向' }[mode];
   }
 
   function disposePhysics(): void {
@@ -84,7 +85,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     retry.hidden = true;
     status.textContent = '';
     cabinet.setPresentation('idle');
-    cabinet.setDisplay('小游戏轮盘', '等待正面落球');
+    cabinet.setDisplay('星图轮盘', '等待转盘球从正面落下');
     cabinet.setDial('idle');
     cabinet.setWheelAngle(0);
     updateControls();
@@ -101,7 +102,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     cabinet.setWheelAngle(0);
     cabinet.setPresentation('drawing');
     cabinet.setDial(mode);
-    status.textContent = '上轨发球 · 抽选球沿钢轨进入环形轨道。';
+    status.textContent = '星仪发球 · 沿双轨驶入环道。';
     cabinet.setDisplay(drawTitle(), '上轨发球');
     try {
       const seeds = crypto.getRandomValues(new Uint32Array(2));
@@ -126,14 +127,14 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     if (mini) {
       cabinet.setPresentation('idle');
       cabinet.setDisplay(drawTitle(), mini.label);
-      const detail = { mini: '从上方投放口入台', balls: '普通球分批回台', tower: '加入普通球塔累计' }[mini.kind];
+      const detail = { mini: '沿上轨送入推台', balls: '补给球分批沿上轨入台', tower: '塔基已增加储量' }[mini.kind];
       status.textContent = `抽到 ${mini.label} · ${detail}。`;
       holdResult();
       callbacks.onMiniResult(mini);
     } else if (passed !== undefined) {
       if (passed) lights++;
       const completed = lights === 3;
-      const label = completed ? '核心启动 · 金色资格球' : passed ? '点火成功 · 进度保留' : '回收 6 球 · 进度保留';
+      const label = completed ? '核心复燃 · 发出金色资格球' : passed ? '火种点亮 · 火光已留存' : '炉温回落 · 补给 6 球，火光保留';
       cabinet.setDisplay(`遗迹复燃 · ${lights}/3 已点亮`, label);
       cabinet.setPresentation('idle');
       status.textContent = label;
@@ -142,9 +143,6 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
       holdResult();
     } else if (jp) {
       callbacks.onTypeLocked(jp.label);
-      round = 1;
-      layers = 3;
-      towerValue = 375;
       beginChallenge(jp);
     }
     updateControls();
@@ -228,10 +226,24 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
   }
 
   function challengeGoal(jp: JpType): string {
-    return jp.id === 'ember' ? `第${round}/3段 · ${RED_TARGETS[round - 1]}` : `${towerValue}/3000 · 入加层孔续投`;
+    if (jp.id === 'star') return `${towerValue}/3000 · 加层续投，收塔孔×2`;
+    const target = `第${round}/3段 · ${RED_TARGETS[round - 1]}过关`;
+    if (round === 1) {
+      const rescue = firstStageRetried ? '重燃中' : '可重燃一次';
+      return `${target} · ${rescue} · 保底 ${EMBER_STAGE_AWARDS[0]} 球`;
+    }
+    return `${target} · 未中补给 ${EMBER_STAGE_AWARDS[round - 1]} 球`;
   }
 
   function beginChallenge(jp: JpType): void {
+    round = 1;
+    firstStageRetried = false;
+    layers = 3;
+    towerValue = 375;
+    launchChallengeBall(jp);
+  }
+
+  function launchChallengeBall(jp: JpType): void {
     phase = 'challenge';
     activeJp = jp;
     lastChallengeSecond = -1;
@@ -262,7 +274,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     if (!activeJp) return;
     if (nextBallIn > 0) {
       nextBallIn = Math.max(0, nextBallIn - Math.min(seconds, 0.1));
-      if (nextBallIn === 0) beginChallenge(activeJp);
+      if (nextBallIn === 0) launchChallengeBall(activeJp);
       return;
     }
     if (!board) return;
@@ -300,11 +312,15 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
       cabinet.setChallengeProgress(jp.id, pass ? round : round - 1, slot);
       if (pass && round < 3) {
         round++;
-        message = `${slot + 1} 号通过 · ${challengeGoal(jp)}`;
+        message = `${slot + 1} 号炉印点亮 · ${challengeGoal(jp)}`;
+        nextBallIn = 1;
+      } else if (!pass && round === 1 && !firstStageRetried) {
+        firstStageRetried = true;
+        message = `${slot + 1} 号未点亮 · 余火重燃，首段再投一球`;
         nextBallIn = 1;
       } else {
-        const payout = pass ? 1200 : round * 100;
-        message = `${slot + 1} 号 · ${pass ? '余烬 JP' : '阶段奖'} · 上轨发放 ${payout} 球`;
+        const payout = pass ? EMBER_JACKPOT : EMBER_STAGE_AWARDS[round - 1]!;
+        message = `${slot + 1} 号 · ${pass ? '余烬 JP' : '余烬补给'} · 上轨发放 ${payout} 球`;
         callbacks.onPrize(payout);
       }
     } else {
@@ -320,7 +336,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
       cabinet.setChallengeProgress(jp.id, layers, slot);
       if (gain) {
         nextBallIn = 1;
-        message = `增加 ${gain * 125} · 当前 ${towerValue}/3000 · 续投`;
+        message = `塔身升起 ${gain} 层 · ${towerValue}/3000 球 · 续投`;
       } else {
         if (towerValue) callbacks.onJackpotTower({ kind: 'jackpot', shape: 'cylinder', levels: layers, payout: towerValue });
         message = towerValue ? `收塔 · 价值 ${towerValue} 球` : '收塔 · 本轮结束';
@@ -338,7 +354,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
 
   retry.addEventListener('click', () => {
     if (retry.hidden) return;
-    if (mode === 'jp' && activeJp) beginChallenge(activeJp);
+    if (mode === 'jp' && activeJp) launchChallengeBall(activeJp);
     else start();
   });
   close.addEventListener('click', reset);
@@ -348,9 +364,6 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
       if (phase !== 'idle') return;
       reset();
       mode = 'jp';
-      round = 1;
-      layers = 3;
-      towerValue = 375;
       beginChallenge(JP_TYPES.find(jp => jp.id === id)!);
     },
     get ignitionProgress() { return lights; },

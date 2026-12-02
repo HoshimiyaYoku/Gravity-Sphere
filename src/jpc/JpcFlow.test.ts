@@ -50,7 +50,8 @@ function runDraw(mode: 'gate' | 'jp' | 'balance' | 'star' | 'ember', seed: numbe
       if (point) crossingAngle = Math.atan2(point.z, point.x);
     },
   } as unknown as SingleHoleView;
-  const board = { update() {}, settle() {}, setLayers() {} } as unknown as JackpotWheelView;
+  const landings = vi.fn<(pocket: number, angle: number) => void>();
+  const board = { update() {}, settle: landings, setLayers() {} } as unknown as JackpotWheelView;
   const callbacks = { onGateResult: vi.fn(), onPrize: vi.fn(), onJackpotTower: vi.fn(), onReport: vi.fn(), onTypeLocked: vi.fn(), onMiniResult: vi.fn() };
   const flow = createJpcFlow(panel, display, { ember: board, star: board }, callbacks);
   for (const _ of gateTargets) {
@@ -59,7 +60,7 @@ function runDraw(mode: 'gate' | 'jp' | 'balance' | 'star' | 'ember', seed: numbe
     for (let frame = 0; frame < 60 * 600 && !flow.idle; frame += 1) flow.tick(1 / 60);
     expect(flow.idle).toBe(true);
   }
-  return { dials, callbacks, wheelAngles, crossingAngle };
+  return { dials, callbacks, wheelAngles, crossingAngle, landings };
 }
 
 it.each([[0, true], [Math.PI / 3, false]] as const)('resolves the automatic gate from screen angle %f with the same ball trajectory', (angle, passed) => {
@@ -104,6 +105,30 @@ it('pays a single wave after winning all three physical ember rounds', () => {
   const { callbacks } = runDraw('ember', 0, 0, true, [0, 1, 1]);
   expect(callbacks.onPrize.mock.calls).toEqual([[1200]]);
   expect(callbacks.onJackpotTower).not.toHaveBeenCalled();
+});
+
+it('relaunches after each new ember challenge’s first miss and pays 200 once on a second miss', () => {
+  const { callbacks, landings } = runDraw('ember', 1, 0, true, [1, 1, 1, 1], [0, 0]);
+  expect(landings).toHaveBeenCalledTimes(4);
+  expect(callbacks.onPrize.mock.calls).toEqual([[200], [200]]);
+});
+
+it('can win all three ember stages after a rescued physical launch', () => {
+  const { callbacks, landings } = runDraw('ember', 1, 0, true, [1, 0, 1, 1]);
+  expect(landings).toHaveBeenCalledTimes(4);
+  expect(callbacks.onPrize.mock.calls).toEqual([[1200]]);
+});
+
+it('pays 200 at the second stage without an extra retry', () => {
+  const { callbacks, landings } = runDraw('ember', 0, 0, true, [0, 0]);
+  expect(landings).toHaveBeenCalledTimes(2);
+  expect(callbacks.onPrize.mock.calls).toEqual([[200]]);
+});
+
+it('keeps the third-stage consolation at 300', () => {
+  const { callbacks, landings } = runDraw('ember', 0, 0, true, [0, 1, 0]);
+  expect(landings).toHaveBeenCalledTimes(3);
+  expect(callbacks.onPrize.mock.calls).toEqual([[300]]);
 });
 
 it('releases a 3000-value tower and keeps drawing until a stop pocket', () => {

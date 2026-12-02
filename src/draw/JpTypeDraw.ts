@@ -8,8 +8,10 @@ export const JP_TYPES = [
 export type JpType = (typeof JP_TYPES)[number];
 export type JpId = JpType['id'];
 
-export const BLUE_LAYERS = [1, 2, 0, 1, 3, 2, 1, 0, 2, 1, 3, 0] as const;
+export const BLUE_LAYERS = [1, 2, 0, 1, 3, 2, 1, 2, 0, 1, 3, 1] as const;
 export const RED_TARGETS = ['单数', '双数', '3 的倍数'] as const;
+export const EMBER_STAGE_AWARDS = [200, 200, 300] as const;
+export const EMBER_JACKPOT = 1200;
 
 export function redAdvances(round: number, slot: number): boolean {
   const number = slot + 1;
