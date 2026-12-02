@@ -1,0 +1,393 @@
+import * as THREE from 'three';
+
+import { PANEL_HEIGHT as H, PANEL_WIDTH as W, sealAtlas, seals, starChart, type Seal } from '../art/observatory';
+import { MAX_TOWER_LEVELS, towerLevels, type BallTowerReward } from '../config/ballTower';
+import type { TableSimulation } from '../experiment/TableSimulation';
+import type { ChanceMode } from './GateChallenge';
+import { BLUE_LAYERS, type JpId } from './JpTypeDraw';
+import { MINI_DRAW_CHARGE, type MiniDrawOption } from './miniGameDraw';
+
+export const SCREEN_WIDTH = 4.18;
+export const SCREEN_HEIGHT = SCREEN_WIDTH * H / W;
+const pixel = SCREEN_WIDTH / W;
+const glyphX = (787 - W / 2) * pixel;
+const glyphY = (H / 2 - 198) * pixel;
+const turn = 2 * Math.PI;
+
+export type Dial = 'mini' | 'balance' | 'jp' | ChanceMode;
+type Page = 'idle' | 'dial' | 'result' | 'challenge' | 'jp-result' | 'fault';
+type TowerPhase = TableSimulation['towerPhase'];
+type Qualification = TableSimulation['qualification'];
+const phaseNames: Record<TowerPhase, string> = {
+  idle: '', retracting: '推块回缩', lifting: '球塔升起', returning: '推块复位', 'on-table': '推出或挤倒球塔',
+};
+const dialNames: Record<Dial, string> = { mini: '小游戏轮盘', balance: '配重轮盘', gate: '遗迹复燃', jp: 'JPC 定类' };
+const sans = 'system-ui, sans-serif';
+const serif = '"Songti SC", "Noto Serif CJK SC", serif';
+
+function canvasMap(canvas: HTMLCanvasElement): THREE.CanvasTexture {
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
+function ink(map: THREE.Texture, transparent = false): THREE.MeshBasicMaterial {
+  return new THREE.MeshBasicMaterial({ map, transparent, depthWrite: !transparent, toneMapped: false, fog: false });
+}
+
+function selectSeal(geometry: THREE.PlaneGeometry, seal: Seal) {
+  const index = seals.indexOf(seal);
+  const u = index % 4 / 4;
+  const v = 1 - Math.floor(index / 4) / 2;
+  const uv = geometry.getAttribute('uv');
+  uv.setXY(0, u, v); uv.setXY(1, u + 0.25, v);
+  uv.setXY(2, u, v - 0.5); uv.setXY(3, u + 0.25, v - 0.5);
+  uv.needsUpdate = true;
+}
+
+function fitLines(ctx: CanvasRenderingContext2D, value: string, x: number, y: number, width: number, leading: number) {
+  let line = '';
+  for (const ch of value) {
+    if (line && ctx.measureText(line + ch).width > width) {
+      ctx.fillText(line.trim(), x, y);
+      line = '';
+      y += leading;
+    }
+    line += ch;
+  }
+  ctx.fillText(line.trim(), x, y);
+}
+
+/** A passive instrument. The only clocks here control painted light and result holds. */
+export class ObservatoryScreen {
+  readonly group = new THREE.Group();
+  private readonly back = starChart();
+  private readonly canvas = document.createElement('canvas');
+  private readonly ctx: CanvasRenderingContext2D;
+  private readonly textMap: THREE.CanvasTexture;
+  private readonly atlas = canvasMap(sealAtlas());
+  private readonly wheel: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  private readonly pointer: THREE.Mesh;
+  private readonly ring: THREE.Mesh<THREE.PlaneGeometry>;
+  private readonly seal: THREE.Mesh<THREE.PlaneGeometry>;
+  private readonly motes: THREE.InstancedMesh;
+  private readonly pose = new THREE.Matrix4();
+  private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  private page: Page = 'idle';
+  private dial: Dial = 'mini';
+  private locked = false;
+  private resultSeal: Seal = 'core';
+  private jp: JpId = 'ember';
+  private progress = 0;
+  private pocket?: number;
+  private title = '';
+  private status = '';
+  private charge = 0;
+  private cooldown = 0;
+  private ignition = 0;
+  private balance = 0;
+  private towerValue = 0;
+  private towerPhase: TowerPhase = 'idle';
+  private tower?: BallTowerReward;
+  private qualification: Qualification = 'idle';
+  private stress = false;
+  private paused = false;
+  private pending = '';
+  private energy = '';
+  private credit = '';
+  private tipped = false;
+  private creditTime = 0;
+  private hold = 0;
+  private time = 0;
+  private dirty = true;
+  private activeSeal: Seal = 'core';
+
+  constructor(private readonly dials: Record<Dial, THREE.CanvasTexture>) {
+    this.canvas.width = W;
+    this.canvas.height = H;
+    this.ctx = this.canvas.getContext('2d')!;
+    this.textMap = canvasMap(this.canvas);
+    this.textMap.generateMipmaps = false;
+    this.textMap.minFilter = THREE.LinearFilter;
+    const glass = new THREE.Mesh(new THREE.PlaneGeometry(SCREEN_WIDTH, SCREEN_HEIGHT), ink(this.textMap));
+    const engraving = ink(this.atlas, true);
+    this.ring = new THREE.Mesh(new THREE.PlaneGeometry(330 * pixel, 330 * pixel), engraving);
+    selectSeal(this.ring.geometry, 'orbit');
+    this.ring.position.set(glyphX, glyphY, 0.011);
+    this.seal = new THREE.Mesh(new THREE.PlaneGeometry(318 * pixel, 318 * pixel), engraving);
+    selectSeal(this.seal.geometry, 'core');
+    this.seal.position.set(glyphX, glyphY, 0.017);
+    this.wheel = new THREE.Mesh(new THREE.PlaneGeometry(261 * pixel, 261 * pixel), ink(dials.mini, true));
+    this.wheel.position.set(glyphX, glyphY, 0.02);
+    this.pointer = new THREE.Mesh(new THREE.CircleGeometry(11 * pixel, 3, -Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0xfff0be, fog: false, toneMapped: false }));
+    this.pointer.name = '停盘指针';
+    this.wheel.name = '单孔轮盘';
+    this.pointer.position.set(glyphX, glyphY + 129 * pixel, 0.028);
+    this.motes = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 4),
+      new THREE.MeshBasicMaterial({ color: 0xffdf99, fog: false, toneMapped: false }), 8);
+    this.motes.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.motes.frustumCulled = false;
+    this.group.add(glass, this.ring, this.seal, this.wheel, this.pointer, this.motes);
+    this.renderIfDirty();
+  }
+
+  setWheelAngle(radians: number, locked: boolean) {
+    this.wheel.rotation.z = radians;
+    this.locked = locked;
+  }
+
+  setDial(mode: Dial | 'idle') {
+    this.hold = 0;
+    this.page = mode === 'idle' ? 'idle' : 'dial';
+    this.locked = false;
+    if (mode !== 'idle') {
+      this.dial = mode;
+      this.wheel.material.map = this.dials[mode];
+    }
+    this.dirty = true;
+  }
+
+  setDisplay(title: string, status: string, fault = false) {
+    if (fault) {
+      this.page = 'fault';
+      this.hold = 0;
+    } else if (title === this.title && status === this.status) return;
+    this.title = title; this.status = status;
+    this.dirty = true;
+  }
+
+  setChallengeProgress(id: JpId, count: number, pocket?: number) {
+    this.page = 'challenge';
+    this.jp = id; this.progress = count; this.pocket = pocket;
+    this.dirty = true;
+  }
+
+  showJpResult() {
+    this.page = 'jp-result';
+    this.hold = 5;
+    this.dirty = true;
+  }
+
+  showIgnition(passed: boolean, complete: boolean) {
+    this.showResult(complete ? 'core' : passed ? 'flame' : 'cool');
+  }
+
+  showMiniResult(result: MiniDrawOption) {
+    this.showResult(result.kind === 'tower' ? 'tower' : this.dial === 'balance' ? 'balance' : 'core');
+  }
+
+  private showResult(seal: Seal) {
+    this.resultSeal = seal;
+    this.page = 'result';
+    this.hold = 5;
+    this.dirty = true;
+  }
+
+  setCharge(value: number, cooldown: number) {
+    if (value === this.charge && cooldown === this.cooldown) return;
+    this.charge = value; this.cooldown = cooldown;
+    this.dirty = true;
+  }
+
+  setMeters(ignition: number, balance: number, towerValue: number) {
+    if (ignition === this.ignition && balance === this.balance && towerValue === this.towerValue) return;
+    this.ignition = ignition; this.balance = balance; this.towerValue = towerValue;
+    this.dirty = true;
+  }
+
+  setMachine(phase: TowerPhase, reward: BallTowerReward | undefined, qualification: Qualification, stress: boolean, paused: boolean) {
+    if (phase === this.towerPhase && reward === this.tower && qualification === this.qualification &&
+      stress === this.stress && paused === this.paused) return;
+    this.towerPhase = phase; this.tower = reward; this.qualification = qualification;
+    this.stress = stress; this.paused = paused;
+    this.dirty = true;
+  }
+
+  setPending(value: string) {
+    if (this.pending === value) return;
+    this.pending = value;
+    this.dirty = true;
+  }
+
+  setEnergyResult(value: string) {
+    if (this.energy === value) return;
+    this.energy = value;
+    this.dirty = true;
+  }
+
+  setTowerCredit(amount: number, balance: number, tipped: boolean) {
+    this.credit = `入账 +${amount} 球　余额 ${balance}`;
+    this.tipped = tipped;
+    this.creditTime = 6;
+    this.dirty = true;
+  }
+
+  clearCredit() {
+    this.credit = '';
+    this.creditTime = 0;
+    this.dirty = true;
+  }
+
+  tick(seconds: number) {
+    const dt = Math.min(seconds, 0.1);
+    if (this.hold > 0) {
+      this.hold = Math.max(0, this.hold - dt);
+      if (this.hold === 0) { this.page = 'idle'; this.dirty = true; }
+    }
+    if (this.creditTime > 0) {
+      this.creditTime = Math.max(0, this.creditTime - dt);
+      if (this.creditTime === 0) this.clearCredit();
+    }
+    if (!this.reducedMotion.matches) this.time += dt;
+    this.animateGlass();
+  }
+
+  private animateGlass() {
+    const still = this.reducedMotion.matches;
+    const t = still ? 0 : this.time;
+    const settling = this.page === 'idle' && this.creditTime > 0;
+    const age = settling ? 6 - this.creditTime : 5 - this.hold;
+    const burst = settling || this.page === 'result' || this.page === 'jp-result';
+    this.pointer.visible = this.page === 'dial' && (!still || this.locked);
+    this.ring.rotation.z = t * (this.page === 'challenge' ? -0.12 : 0.09);
+    this.seal.rotation.z = !still && settling && this.tipped ? -Math.min(1, age * 1.8) * 0.65 : 0;
+    this.seal.position.y = glyphY;
+    if (!still && this.page === 'idle' && this.towerPhase === 'lifting') {
+      this.seal.position.y -= 12 * pixel * (1 + Math.cos(t * 2));
+    }
+    const pulse = still ? 0 : burst ? 0.11 * Math.exp(-age * 1.4) : 0.025 * Math.sin(t * 1.4);
+    this.seal.scale.setScalar(1 + pulse);
+    this.motes.visible = !still && this.page !== 'dial';
+    if (!this.motes.visible) return;
+    for (let i = 0; i < this.motes.count; i++) {
+      const a = i * turn / this.motes.count + t * 0.24;
+      const r = burst ? 76 + 65 * ((age * 0.7 + i / 8) % 1) : 88 + 16 * Math.sin(i * 2.3);
+      let x = r * Math.cos(a);
+      let y = r * Math.sin(a);
+      if (settling) {
+        // Gold spills out from the lower edge of the tipping stamp.
+        const fall = (age * 0.75 + i / 8) % 1;
+        x = (i - 3.5) * (5 + fall * 24);
+        y = -12 + 48 * fall - 134 * fall * fall;
+      } else if (this.page === 'result' && this.dial === 'gate') {
+        // Lit embers rise through the alidade. Cooling sends the flecks down.
+        const drift = (age * 0.54 + i / 8) % 1;
+        x = (i - 3.5) * 13 + 8 * Math.sin(a + drift * 4);
+        y = (this.resultSeal === 'cool' ? -1 : 1) * (drift * 142 - 60);
+      }
+      const size = pixel * ((settling ? 3.4 : 1.8) + 1.2 * Math.sin(i * 1.2 + t));
+      this.pose.makeScale(size, size, 1).setPosition(glyphX + pixel * x, glyphY + pixel * y, 0.022);
+      this.motes.setMatrixAt(i, this.pose);
+    }
+    this.motes.instanceMatrix.needsUpdate = true;
+  }
+
+  renderIfDirty() {
+    if (!this.dirty) return;
+    this.dirty = false;
+    const ctx = this.ctx;
+    ctx.drawImage(this.back, 0, 0);
+    const challenge = this.page === 'challenge' || this.page === 'jp-result';
+    let title = this.title;
+    let status = this.status;
+    let caption = dialNames[this.dial];
+    let glyph: Seal = this.resultSeal;
+    let note = this.credit || this.energy;
+    if (this.page === 'idle') {
+      caption = this.paused ? '机台暂停' : '主推台';
+      title = '遗迹星仪'; status = '将蓝色火种球推出正面'; glyph = 'core';
+      if (this.credit) {
+        title = '球塔入账'; status = this.tipped ? '塔体倾倒 · 金球散出' : '球塔从正面落下'; glyph = 'tower';
+      } else if (this.tower) {
+        title = this.tower.kind === 'jackpot' ? '星轨球塔' : '普通球塔';
+        status = phaseNames[this.towerPhase]; glyph = 'tower';
+      } else if (this.qualification !== 'idle') {
+        title = 'JPC 资格球'; status = this.qualification === 'queued' ? '上轨待发' : '推出正面开启挑战';
+      } else if (this.stress) {
+        title = '同屏压测'; status = '推台运行监测';
+      }
+    } else if (challenge) {
+      caption = this.page === 'jp-result' ? '实体落孔 · 本轮结果' : '开放奖孔 · 实体挑战';
+      glyph = this.jp;
+    } else if (this.page === 'fault') {
+      caption = '机台维护'; glyph = 'cool';
+    } else if (this.page === 'dial') {
+      caption = this.dial === 'jp' ? 'JPC · 单孔定类' : '单孔停盘';
+    } else {
+      caption += ' · 揭晓';
+    }
+    if (this.paused && this.page !== 'idle') caption += ' · 暂停';
+    if (this.tower && !this.credit) note = `${towerLevels(this.tower)} 层圆柱塔 · 面值 ${this.tower.payout} 球`;
+    this.seal.visible = this.page !== 'dial';
+    this.wheel.visible = !this.seal.visible;
+    if (this.activeSeal !== glyph) {
+      this.activeSeal = glyph;
+      selectSeal(this.seal.geometry, glyph);
+    }
+    const gold = '#ffdf99';
+    const accent = glyph === 'flame' || glyph === 'ember' || glyph === 'tower' ? '#ffb477' : '#91dbc9';
+    ctx.fillStyle = accent;
+    ctx.fillRect(42, 43, 22, 4);
+    ctx.font = `bold 24px ${sans}`;
+    ctx.fillText(caption, 77, 54);
+    ctx.fillStyle = '#fff0ce';
+    ctx.font = `bold 68px ${serif}`;
+    ctx.fillText(title, 39, 150, 558);
+    ctx.font = `500 36px ${sans}`;
+    ctx.fillStyle = '#f6e8ce';
+    fitLines(ctx, status, 43, 217, 546, 44);
+    if (challenge) {
+      ctx.fillStyle = accent; ctx.font = `bold 26px ${sans}`;
+      const steps = this.jp === 'ember' ? 3 : MAX_TOWER_LEVELS;
+      for (let i = 0; i < steps; i++) {
+        ctx.fillStyle = i < this.progress ? accent : '#43525e';
+        ctx.fillRect(43 + i * 22, 275, 18, 5);
+      }
+      ctx.fillStyle = accent;
+      const stage = this.jp === 'ember' ? `已通过 ${this.progress} 段` : `塔高 ${this.progress} 层`;
+      const award = this.pocket === undefined ? '' : this.jp === 'star'
+        ? (BLUE_LAYERS[this.pocket] ? ` · +${BLUE_LAYERS[this.pocket]} 层` : ' · 收塔') : '';
+      ctx.fillText(this.pocket === undefined ? stage : `${stage}　落入 ${this.pocket + 1} 号孔${award}`, 43, 312, 545);
+    }
+    if (note) {
+      ctx.fillStyle = this.credit ? gold : '#c5d7d6'; ctx.font = `24px ${sans}`;
+      ctx.fillText(note, 43, 357, 930);
+    }
+    this.meter(42, 207, '蓄能', this.charge, MINI_DRAW_CHARGE, '#91dbc9');
+    this.meter(282, 173, '点火', this.ignition, 3, '#ffba77');
+    this.meter(489, 173, '配重', this.balance, 3, '#e2ad8b');
+    this.meter(701, 277, '普通塔值', this.towerValue, 150, '#f0cf8c', true);
+    ctx.font = `bold 23px ${sans}`;
+    ctx.fillStyle = accent;
+    ctx.fillText(this.cooldown ? `间隔 ${this.cooldown}s` : '待处理', 42, 508);
+    ctx.font = `24px ${sans}`; ctx.fillStyle = '#deeaeb';
+    const entries = this.pending ? this.pending.split(' · ') : ['暂无'];
+    const split = entries.length > 4 ? Math.ceil(entries.length / 2) : entries.length;
+    ctx.fillText(entries.slice(0, split).join(' · '), 152, 508, 822);
+    if (split < entries.length) ctx.fillText(entries.slice(split).join(' · '), 152, 541, 822);
+    this.textMap.needsUpdate = true;
+    this.animateGlass();
+  }
+
+  private meter(x: number, w: number, label: string, value: number, max: number, color: string, continuous = false) {
+    const ctx = this.ctx;
+    ctx.font = `bold 26px ${sans}`; ctx.fillStyle = '#f3e8ce';
+    ctx.fillText(label, x, 423);
+    ctx.textAlign = 'right'; ctx.fillStyle = color;
+    ctx.fillText(`${value}/${max}`, x + w, 423);
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#344752'; ctx.fillRect(x, 439, w, 9);
+    ctx.fillStyle = color; ctx.fillRect(x, 439, w * Math.min(value / max, 1), 9);
+    if (!continuous) {
+      ctx.fillStyle = '#0d1c29';
+      for (let i = 1; i < max; i++) ctx.fillRect(x + i * w / max - 2, 439, 4, 9);
+    }
+  }
+
+  dispose() {
+    this.textMap.dispose();
+    this.atlas.dispose();
+    for (const dial of Object.values(this.dials)) dial.dispose();
+  }
+}

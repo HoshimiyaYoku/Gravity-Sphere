@@ -92,7 +92,7 @@ async function boot(): Promise<void> {
       const payout = event.reward.payout;
       account.record('towerAwards', payout);
       updateAccount();
-      experiment.cabinet.setTowerCredit(payout, account.balance);
+      experiment.cabinet.screen.setTowerCredit(payout, account.balance, event.cause === 'tipped');
       appendLog(`${time}  ${label}${event.cause === 'tipped' ? '倾倒散球' : '正面落下'} · ${payout} 球已入账`);
       return;
     }
@@ -192,16 +192,17 @@ async function boot(): Promise<void> {
     const towerText = reward ? `${detail} · ${reward.payout} 球${towerHint}` : '';
     if (towerStatus.textContent !== towerText) towerStatus.textContent = towerText;
     towerStatus.hidden = !towerText;
-    experiment.cabinet.setTowerStatus(reward ? `${detail} · ${reward.payout} 球` : '');
+    experiment.cabinet.screen.setMachine(snapshot.towerPhase, reward, snapshot.qualification, stressMode, snapshot.paused);
     const towerStates = { idle: '', retracting: '推块全缩', lifting: '球塔上升', returning: '推块复位', 'on-table': '' };
     if (towerStates[snapshot.towerPhase]) pending.push(towerStates[snapshot.towerPhase]);
     add('奖励待投', snapshot.rewardQueued);
     add('手投待发', queued);
+    experiment.cabinet.screen.setMeters(jpc.ignitionProgress, balanceStock, ordinaryTowerValue);
+    experiment.cabinet.screen.setPending(pending.join(' · '));
     if (jpc.ignitionProgress) pending.push(`点火 ${jpc.ignitionProgress}/3`);
     if (balanceStock) pending.push(`配重 ${balanceStock}/3`);
     if (ordinaryTowerValue) pending.push(`普通塔 ${ordinaryTowerValue}/150`);
     const summary = pending.join(' · ');
-    experiment.cabinet.setPending(summary);
     const pendingText = '待处理　' + (summary || '暂无');
     if (pendingStatus.textContent !== pendingText) pendingStatus.textContent = pendingText;
     const lineNote = snapshot.debugLimited ? ' · 超过 240 件时隐藏调试线' : '';
@@ -252,8 +253,16 @@ async function boot(): Promise<void> {
       showCharge(Math.min(miniCharge, MINI_DRAW_CHARGE), Math.ceil(miniCooldown));
     },
   });
+  const screenFocus = element<HTMLButtonElement>('screen-focus');
+  screenFocus.addEventListener('click', () => {
+    const closeUp = screenFocus.getAttribute('aria-pressed') !== 'true';
+    experiment.setScreenFocus(closeUp);
+    screenFocus.setAttribute('aria-pressed', String(closeUp));
+    screenFocus.textContent = closeUp ? '返回全景' : '主屏近景';
+  });
   const jpc = createJpcFlow(element('jpc-controls'), experiment.cabinet, experiment.jackpotBoards, {
     onGateResult: (passed, completed) => {
+      experiment.cabinet.screen.showIgnition(passed, completed);
       if (completed) earnedQualifications += 1;
       if (!passed) experiment.awardBalls(6);
       appendLog(completed ? '遗迹复燃 · 获得实体金色资格球'
@@ -262,6 +271,7 @@ async function boot(): Promise<void> {
     },
     onTypeLocked: (label) => appendLog(`JPC 实体球穿孔 · 类型锁定 ${label}`),
     onMiniResult: (result) => {
+      experiment.cabinet.screen.showMiniResult(result);
       miniCooldown = MINI_DRAW_INTERVAL;
       switch (result.kind) {
         case 'mini': experiment.awardMiniGameBall(result.ball); break;
@@ -286,11 +296,12 @@ async function boot(): Promise<void> {
 
   function reportEnergyDraw(message: string): void {
     energyResult.textContent = message;
-    experiment.cabinet.setEnergyResult(message);
+    experiment.cabinet.screen.setEnergyResult(message);
     if (message) appendLog(message);
   }
 
   function clearPending(): void {
+    experiment.cabinet.screen.clearCredit();
     jpc.clearIgnitionProgress();
     wheelBallsOutstanding = 0;
     pendingWheels = 0;
@@ -315,7 +326,7 @@ async function boot(): Promise<void> {
       shownCooldown = cooldown;
       chargeHint.textContent = cooldown ? `轮盘休息 ${cooldown} 秒，正面普通球继续概率蓄能。` : chargeInstructions;
     }
-    experiment.cabinet.setCharge(value, cooldown);
+    experiment.cabinet.screen.setCharge(value, cooldown);
   }
 
   const bindTuning = <K extends keyof typeof DEFAULT_TUNING>(id: string, key: K, suffix = ''): void => {

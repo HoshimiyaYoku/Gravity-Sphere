@@ -99,7 +99,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     revealElapsed = 0;
     retry.hidden = true;
     cabinet.setWheelAngle(0);
-    cabinet.setPresentation('drawing', !reducedMotion.matches);
+    cabinet.setPresentation('drawing');
     cabinet.setDial(mode);
     status.textContent = '上轨发球 · 抽选球沿钢轨进入环形轨道。';
     cabinet.setDisplay(drawTitle(), '上轨发球');
@@ -113,6 +113,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
       console.error(error);
       phase = 'error';
       status.textContent = '单孔装置启动失败，可以重试。';
+      cabinet.setDisplay(drawTitle(), status.textContent, true);
       retry.hidden = false;
     }
     updateControls();
@@ -162,7 +163,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
       const jp = jpTypeAtWheelAngle(angle);
       result = { jp };
     }
-    cabinet.setWheelAngle(angle);
+    cabinet.setWheelAngle(angle, true);
     phase = 'revealing';
     status.textContent = '轮盘已停止 · 看球沿双钢轨落下。';
     cabinet.setDisplay(drawTitle(), '双轨接球');
@@ -219,6 +220,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     if (phase === 'rolling' && retry.hidden && simulatedSeconds >= RETRY_AFTER_SECONDS) {
       retry.hidden = false;
       status.textContent = '球尚未穿孔，可以继续等待或复位。';
+      cabinet.setDisplay(drawTitle(), '等待穿孔 · 可复位抽选球');
     }
     if (phase === 'revealing') {
       if (draw.ballPosition.z >= DRAW_RAIL.endZ || revealElapsed >= MAX_RAIL_SECONDS) finishReveal();
@@ -240,7 +242,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     try {
       board = new JackpotWheelPhysics(crypto.getRandomValues(new Uint32Array(1))[0]!, jp.id);
       boards[jp.id].update(board);
-      cabinet.setPresentation('drawing', !reducedMotion.matches);
+      cabinet.setPresentation('drawing');
       cabinet.setDisplay(jp.label, challengeGoal(jp));
       boards[jp.id].setLayers(layers);
       cabinet.setChallengeProgress(jp.id, jp.id === 'star' ? layers : round - 1);
@@ -251,6 +253,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
       console.error(error);
       phase = 'error';
       status.textContent = 'JP 抽选装置启动失败，可以复位。';
+      cabinet.setDisplay(jp.label, status.textContent, true);
       retry.hidden = false;
     }
   }
@@ -278,11 +281,12 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     if (elapsed === lastChallengeSecond) return;
     lastChallengeSecond = elapsed;
     const detail = physics.braking ? '机械制动' : '轮盘运行';
-    cabinet.setDisplay(jp.label, challengeGoal(jp));
+    cabinet.setDisplay(jp.label, `${challengeGoal(jp)} · ${detail}`);
     if (physics.braking && elapsed <= Math.ceil(physics.brakeStart)) status.textContent = challengeGoal(jp) + " · " + detail;
     if (physics.seconds >= physics.brakeEnd + 18) {
       retry.hidden = false;
       status.textContent = '球尚未入孔。可以继续等待，或复位这一轮。';
+      cabinet.setDisplay(jp.label, '等待实体落孔 · 可复位本轮');
     }
   }
 
@@ -293,7 +297,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     let message: string;
     if (jp.id === 'ember') {
       const pass = redAdvances(round, slot);
-      cabinet.setChallengeProgress(jp.id, pass ? round : round - 1);
+      cabinet.setChallengeProgress(jp.id, pass ? round : round - 1, slot);
       if (pass && round < 3) {
         round++;
         message = `${slot + 1} 号通过 · ${challengeGoal(jp)}`;
@@ -313,7 +317,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
       }
       layers = Math.min(MAX_TOWER_LEVELS, Math.ceil(towerValue / 125));
       boards.star.setLayers(layers);
-      cabinet.setChallengeProgress(jp.id, layers);
+      cabinet.setChallengeProgress(jp.id, layers, slot);
       if (gain) {
         nextBallIn = 1;
         message = `增加 ${gain * 125} · 当前 ${towerValue}/3000 · 续投`;
@@ -326,7 +330,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     cabinet.setDisplay(jp.label, message);
     if (!nextBallIn) {
       holdResult();
-      cabinet.setPresentation('prize', !reducedMotion.matches);
+      cabinet.setPresentation('prize');
       callbacks.onReport(message, true);
     }
     updateControls();
