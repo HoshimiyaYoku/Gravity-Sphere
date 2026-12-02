@@ -21,7 +21,7 @@ type Qualification = TableSimulation['qualification'];
 const phaseNames: Record<TowerPhase, string> = {
   idle: '', retracting: '推块回缩', lifting: '球塔升起', returning: '推块复位', 'on-table': '推出或挤倒球塔',
 };
-const dialNames: Record<Dial, string> = { mini: '小游戏轮盘', balance: '配重轮盘', gate: '遗迹复燃', jp: 'JPC 定类' };
+const dialNames: Record<Dial, string> = { mini: '星图轮盘', balance: '配重星盘', gate: '遗迹复燃', jp: '遗迹航向' };
 const sans = 'system-ui, sans-serif';
 const serif = '"Songti SC", "Noto Serif CJK SC", serif';
 
@@ -86,6 +86,7 @@ export class ObservatoryScreen {
   private cooldown = 0;
   private ignition = 0;
   private balance = 0;
+  private wheelBalls = 0;
   private towerValue = 0;
   private towerPhase: TowerPhase = 'idle';
   private tower?: BallTowerReward;
@@ -190,9 +191,9 @@ export class ObservatoryScreen {
     this.dirty = true;
   }
 
-  setMeters(ignition: number, balance: number, towerValue: number) {
-    if (ignition === this.ignition && balance === this.balance && towerValue === this.towerValue) return;
-    this.ignition = ignition; this.balance = balance; this.towerValue = towerValue;
+  setMeters(ignition: number, balance: number, towerValue: number, wheelBalls: number) {
+    if (ignition === this.ignition && balance === this.balance && towerValue === this.towerValue && wheelBalls === this.wheelBalls) return;
+    this.ignition = ignition; this.balance = balance; this.towerValue = towerValue; this.wheelBalls = wheelBalls;
     this.dirty = true;
   }
 
@@ -296,7 +297,7 @@ export class ObservatoryScreen {
     let note = this.credit || this.energy;
     if (this.page === 'idle') {
       caption = this.paused ? '机台暂停' : '主推台';
-      title = '遗迹星仪'; status = '将蓝色火种球推出正面'; glyph = 'core';
+      title = '遗迹星仪'; status = '把蓝色火种球推落正面，尝试点亮炉芯'; glyph = 'core';
       if (this.credit) {
         title = '球塔入账'; status = this.tipped ? '塔体倾倒 · 金球散出' : '球塔从正面落下'; glyph = 'tower';
       } else if (this.tower) {
@@ -306,14 +307,16 @@ export class ObservatoryScreen {
         title = 'JPC 资格球'; status = this.qualification === 'queued' ? '上轨待发' : '推出正面开启挑战';
       } else if (this.stress) {
         title = '同屏压测'; status = '推台运行监测';
+      } else if (this.wheelBalls > 0) {
+        title = '星图轮盘'; status = '紫球从上轨入台，推落正面即可开盘';
       }
     } else if (challenge) {
-      caption = this.page === 'jp-result' ? '实体落孔 · 本轮结果' : '开放奖孔 · 实体挑战';
+      caption = this.page === 'jp-result' ? '星仪记录 · 落孔结果' : '遗迹星仪 · JP 挑战';
       glyph = this.jp;
     } else if (this.page === 'fault') {
       caption = '机台维护'; glyph = 'cool';
     } else if (this.page === 'dial') {
-      caption = this.dial === 'jp' ? 'JPC · 单孔定类' : '单孔停盘';
+      caption = this.dial === 'jp' ? '遗迹航向 · 入孔确定 JP' : '星仪观测 · 入孔停盘';
     } else {
       caption += ' · 揭晓';
     }

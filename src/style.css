@@ -91,6 +91,7 @@ button, select, input { font: inherit; }
 }
 .view-switch:hover, .view-switch[aria-pressed="true"] { background: #30454b; }
 .view-switch:focus-visible { outline-color: #eed197; }
+.sound-switch { left: 12px; right: auto; }
 .metrics {
   grid-area: meters;
   display: grid;
@@ -170,6 +171,8 @@ select { min-width: 0; padding: 6px; color: var(--ink); background: #f6f3e8; bor
 .charge-slots span { height: 9px; border: 1px solid #acb3a0; background: #d0d5c5; }
 .charge-slots .filled { background: #43816e; border-color: #376b59; box-shadow: inset 0 2px #99d4b3; }
 .jpc-entry { margin-top: 12px; }
+.supply-guide { margin-top: 8px; font-size: 12px; }
+.supply-guide summary { width: fit-content; cursor: pointer; color: #346452; }
 .jpc-entry .button { width: 100%; }
 .jpc-actions { margin-top: 7px; }
 .jpc-actions:not(:has(button:not([hidden]))) { display: none; }

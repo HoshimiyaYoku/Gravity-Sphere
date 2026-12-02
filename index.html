@@ -5,22 +5,23 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta
       name="description"
-      content="GRAVITY SPHERE 最小物理实验：用可复现的球体与往复推台验证网页 3D 物理。"
+      content="启动遗迹星仪，将火种球推入正面接球槽，点亮炉芯并挑战余烬与星轨 JP。"
     />
-    <title>GRAVITY SPHERE · Physics Lab</title>
+    <title>GRAVITY SPHERE · 遗迹星仪</title>
   </head>
   <body>
     <main id="app">
       <header class="brand">
         <div class="brand__mark" aria-hidden="true"></div>
         <div>
-          <p class="eyebrow">古代机械 · 物理实验室</p>
+          <p class="eyebrow">遗迹修复站 · 星仪大厅</p>
           <h1>GRAVITY <span>SPHERE</span></h1>
         </div>
       </header>
 
       <div class="stage">
-        <canvas id="scene" aria-label="GRAVITY SPHERE 3D 物理实验场景"></canvas>
+        <canvas id="scene" aria-label="遗迹星仪推台、观测屏与实体抽选轮盘"></canvas>
+        <button id="cabinet-sound" class="view-switch sound-switch" type="button" aria-label="机台音效" aria-pressed="true">音效 开</button>
         <button id="screen-focus" class="view-switch" type="button" aria-controls="scene" aria-pressed="false">主屏近景</button>
       </div>
       <div class="metrics" role="group" aria-label="实时机台读数">
@@ -42,15 +43,15 @@
         </div>
       </div>
 
-      <section class="lab-panel" aria-label="实验控制台">
+      <section class="lab-panel" aria-label="星仪操纵台">
         <div class="lab-panel__heading">
-          <h2>三级推台实验</h2>
+          <h2>星仪操纵台</h2>
           <span id="run-state" class="state">推块待机</span>
         </div>
 
         <div class="controls drive-controls">
           <button id="toggle-drive" class="button button--primary" type="button">启动推块</button>
-          <button id="toggle-pause" class="button" type="button">暂停实验</button>
+          <button id="toggle-pause" class="button" type="button">暂停机台</button>
           <button id="reset" class="button" type="button">同种子重置</button>
         </div>
 
@@ -96,10 +97,16 @@
         <p id="tower-status" class="debug-note" hidden></p>
         <p id="pending-status" class="pending-status" role="status">待处理　暂无</p>
         <section id="jpc-controls" class="jpc-entry" aria-label="机台抽选">
-          <label class="charge-meter" for="mini-charge">机内抽选蓄能 <span id="mini-charge-count" aria-hidden="true">0 / 8</span></label>
+          <label class="charge-meter" for="mini-charge">炉芯蓄能 <span id="mini-charge-count" aria-hidden="true">0 / 8</span></label>
           <progress id="mini-charge" class="charge-meter__semantic" max="8" value="0"></progress>
           <div id="mini-charge-slots" class="charge-slots" aria-hidden="true"></div>
-          <p id="mini-charge-hint" class="debug-note">正面普通球按概率蓄能。</p>
+          <p id="mini-charge-hint" class="debug-note"></p>
+          <details class="supply-guide">
+            <summary>查看炉芯补给表</summary>
+            <p class="debug-note">每次满格有 60% 发紫色转盘球，25% 发 3 球，10% 发 6 球，5% 发 10 球。救援补给生效时，10 球改为 3%，另有 2% 发 50 球。</p>
+            <p id="supply-relief" class="debug-note"></p>
+            <p class="debug-note">紫球推落正面才启动星图轮盘。十二格中，四格给 20 球，三格给 30 球，一格给 50 球。其余四格是火种球两格、配重球一格、塔值 +50 一格。</p>
+          </details>
           <p id="energy-result" class="debug-note" role="status"></p>
           <p id="jpc-status" class="debug-note" role="status"></p>
           <div class="controls jpc-actions">
@@ -146,10 +153,10 @@
           <p id="debug-stats" class="debug-note"></p>
         </details>
 
-        <div class="log" aria-label="最近物理事件">
-          <p class="log__title">最近物理事件</p>
+        <div class="log" aria-label="星仪日志">
+          <p class="log__title">星仪日志</p>
           <ol id="event-log">
-            <li>等待实体球进入出口传感区…</li>
+            <li>等待第一颗球落入接球槽…</li>
           </ol>
         </div>
       </section>
@@ -161,7 +168,7 @@
 
       <div id="loading" class="loading" role="status">
         <div class="loading__core" aria-hidden="true"></div>
-        <p>正在启动物理核心…</p>
+        <p>正在唤醒遗迹星仪…</p>
       </div>
     </main>
     <script type="module" src="/src/main.ts"></script>

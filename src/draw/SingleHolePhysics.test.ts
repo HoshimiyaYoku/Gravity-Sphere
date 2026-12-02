@@ -132,6 +132,14 @@ describe('single-hole Rapier draw', () => {
   });
 });
 
-it('uses the configured energy draw probability boundaries', () => {
-  expect([0, 0.599, 0.6, 0.899, 0.9, 0.999].map(energyDraw)).toEqual(['wheel', 'wheel', 3, 3, 6, 6]);
+it('draws from the supply tiers and upgrades only the relief band at a net loss of 50', () => {
+  const rolls = [0, 0.599, 0.6, 0.849, 0.85, 0.949, 0.95, 0.979, 0.98, 0.999];
+  expect(rolls.map(roll => energyDraw(roll, -49))).toEqual(['wheel', 'wheel', 3, 3, 6, 6, 10, 10, 10, 10]);
+  expect(rolls.map(roll => energyDraw(roll, -50))).toEqual(['wheel', 'wheel', 3, 3, 6, 6, 10, 10, 50, 50]);
+});
+
+it('keeps eight ball prizes across three tiers on the purple twelve-sector dial', () => {
+  const prizes = MINI_DRAW_OPTIONS.filter(option => option.kind === 'balls').map(option => option.amount);
+  expect(prizes.sort((a, b) => a - b)).toEqual([20, 20, 20, 20, 30, 30, 30, 50]);
+  expect(MINI_DRAW_OPTIONS).toHaveLength(12);
 });
