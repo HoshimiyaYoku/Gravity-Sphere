@@ -45,7 +45,7 @@ export function createBallTower(world: RAPIER.World, layout: TableBox): RAPIER.R
   const collider = RAPIER.ColliderDesc.cylinder(height / 2, width / 2)
       .setMassProperties(0.28, { x: 0, y: -Math.min(0.44, height * 0.22), z: 0 }, { x: 0.14, y: 0.057, z: 0.14 }, { x: 0, y: 0, z: 0, w: 1 });
   body.setAngularDamping(0.95);
-  world.createCollider(collider.setFriction(0.27).setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min).setRestitution(0)
+  world.createCollider(collider.setFriction(0.24).setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min).setRestitution(0)
     .setCollisionGroups(collisionGroups(regularPieces)), body);
   return body;
 }

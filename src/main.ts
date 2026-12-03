@@ -96,6 +96,7 @@ async function boot(): Promise<void> {
   let qualificationReport = '';
   let gateStock = 0;
   let balanceStock = 0;
+  let collectedGoldThisFrame = 0;
   let ordinaryTowerValue = 0;
   let earnedQualifications = 0;
 
@@ -111,18 +112,20 @@ async function boot(): Promise<void> {
   const appendEvent = (event: ExperimentEvent): void => {
     if (stressMode) return;
     const time = `${event.simulationSeconds.toFixed(2)}s`;
-    if (event.type === 'tower-settled') {
+    if (event.type === 'tower-scattered') {
       void audio.play('award');
       const label = event.reward.kind === 'jackpot' ? 'JP 球塔' : '球塔';
-      const payout = event.reward.payout;
-      account.record('towerAwards', payout);
-      updateAccount();
-      experiment.cabinet.screen.setTowerCredit(payout, account.balance, event.cause === 'tipped');
-      appendLog(`${time}  ${label}${event.cause === 'tipped' ? '倾倒散球' : '正面落下'} · ${payout} 球已入账`);
+      appendLog(`${time}  ${label}散开 · 金球从正面落下后逐颗入账`);
       return;
     }
     if (event.type === 'settled') {
       if (event.outlet === 'front') void audio.play('catch');
+      if (event.towerValue !== undefined) {
+        if (event.outlet === 'front' && event.towerValue > 0) {
+          collectedGoldThisFrame += event.towerValue;
+        }
+        return;
+      }
       if (event.outlet === 'front' && !event.qualified && !event.miniGame) {
         account.record('returned', 1);
         updateAccount();
@@ -257,6 +260,12 @@ async function boot(): Promise<void> {
       updateAccount();
     },
     onFrame: (seconds) => {
+      if (collectedGoldThisFrame > 0) {
+        account.record('towerAwards', collectedGoldThisFrame);
+        updateAccount();
+        experiment.cabinet.screen.setTowerCredit(collectedGoldThisFrame, account.balance);
+        collectedGoldThisFrame = 0;
+      }
       miniCooldown = Math.max(0, miniCooldown - Math.min(seconds, 0.1));
       jpc.tick(seconds);
       while (!stressMode && miniCharge >= MINI_DRAW_CHARGE) {

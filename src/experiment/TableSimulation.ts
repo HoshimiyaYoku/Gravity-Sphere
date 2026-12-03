@@ -13,8 +13,8 @@ const { ball, physics, table, seed } = EXPERIMENT_CONFIG;
 type Tuning = typeof DEFAULT_TUNING;
 
 export type ExperimentEvent =
-  | { type: 'tower-settled'; reward: BallTowerReward; cause: 'front' | 'tipped'; position: RAPIER.Vector; simulationSeconds: number }
-  | { type: 'settled'; id: string; outlet: Outlet; qualified: boolean; miniGame?: MiniGameBall; total: number; simulationSeconds: number }
+  | { type: 'tower-scattered'; reward: BallTowerReward; cause: 'front' | 'tipped'; position: RAPIER.Vector; simulationSeconds: number }
+  | { type: 'settled'; id: string; outlet: Outlet; towerValue?: number; qualified: boolean; miniGame?: MiniGameBall; total: number; simulationSeconds: number }
   | { type: 'recovered'; id: string; qualified: boolean; miniGame?: MiniGameBall; simulationSeconds: number };
 
 interface LivePiece {
@@ -23,6 +23,7 @@ interface LivePiece {
   shape: PieceShape;
   qualified: boolean;
   gold?: boolean;
+  towerValue?: number;
   miniGame?: MiniGameBall;
   body: RAPIER.RigidBody;
   collider: RAPIER.Collider;
@@ -305,7 +306,7 @@ export class TableSimulation {
   }
 
   private createPiece(x: number, y: number, z: number, selection: ShapeSelection | 'reward' | 'qualification', options: {
-    resting?: boolean; gold?: boolean; miniGame?: MiniGameBall; velocity?: RAPIER.Vector;
+    resting?: boolean; towerValue?: number; miniGame?: MiniGameBall; velocity?: RAPIER.Vector;
   } = {}): LivePiece {
     const number = this.totalSpawned + 1;
     const shape = selection === 'mixed' ? PIECE_SHAPES[(number - 1) % PIECE_SHAPES.length]! : selection;
@@ -317,7 +318,7 @@ export class TableSimulation {
     if (this.onBallImpact && !PIECES[shape].vertices) collider.setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS);
     if (options.velocity) body.setLinvel(options.velocity, true);
     const id = `ball-${String(number).padStart(4, '0')}`;
-    const piece = { id, number, shape, qualified, gold: options.gold, miniGame: options.miniGame, body, collider };
+    const piece = { id, number, shape, qualified, gold: options.towerValue !== undefined, towerValue: options.towerValue, miniGame: options.miniGame, body, collider };
     this.pieces.set(collider.handle, piece);
     if (options.resting) body.sleep();
     this.totalSpawned = number;
@@ -446,7 +447,11 @@ export class TableSimulation {
     const velocity = tower.linvel();
     const angular = tower.angvel();
     const packing = cylinderTowerBalls(towerLevels(this.activeTowerReward));
-    this.settleTower(this.cylinderFrontReached || position.z > table.lower.frontZ ? 'front' : 'tipped');
+    const payout = this.activeTowerReward.payout;
+    const cause = this.cylinderFrontReached || position.z > table.lower.frontZ ? 'front' : 'tipped';
+    const reward = this.activeTowerReward;
+    this.removeTower();
+    this.onEvent?.({ type: 'tower-scattered', reward, cause, position, simulationSeconds: this.seconds });
 
     // Rotate the packing with the cage.
     const rewardRadius = ball.radius;
@@ -465,23 +470,17 @@ export class TableSimulation {
     const minOffsetX = Math.min(...offsets.map(offset => offset.x));
     const maxOffsetX = Math.max(...offsets.map(offset => offset.x));
     const centerX = Math.max(-lateralLimit - minOffsetX, Math.min(lateralLimit - maxOffsetX, position.x));
-    for (const { x: offsetX, y: offsetY, z: offsetZ } of offsets) {
+    for (const [index, { x: offsetX, y: offsetY, z: offsetZ }] of offsets.entries()) {
+      // Differences of cumulative shares distribute the remainder without losing tower value.
+      const towerValue = Math.floor((index + 1) * payout / offsets.length) - Math.floor(index * payout / offsets.length);
       const floorY = position.z + offsetZ < table.lower.frontZ ? table.lower.topY : CATCH_SETTLE_Y;
       this.createPiece(centerX + offsetX, Math.max(floorY + 0.018, position.y + offsetY - rewardRadius),
-        position.z + offsetZ, 'sphere', { gold: true, velocity: {
+        position.z + offsetZ, 'sphere', { towerValue, velocity: {
           x: velocity.x + angular.y * offsetZ - angular.z * offsetY,
           y: velocity.y + angular.z * offsetX - angular.x * offsetZ,
           z: velocity.z + angular.x * offsetY - angular.y * offsetX,
         } });
     }
-  }
-
-  private settleTower(cause: 'front' | 'tipped'): void {
-    const reward = this.activeTowerReward!;
-    const position = this.tower!.translation();
-    this.removeTower();
-    this.towerCredits += reward.payout;
-    this.onEvent?.({ type: 'tower-settled', reward, cause, position, simulationSeconds: this.seconds });
   }
 
   private collectExits(): void {
@@ -515,20 +514,18 @@ export class TableSimulation {
       if (piece && !this.pendingExits.has(handle)) this.pendingExits.set(handle, outlet);
     });
 
-    if (towerReachedFront) {
-      if (this.activeTowerReward?.shape === 'cylinder') this.cylinderFrontReached = true;
-      else this.settleTower('front');
-    }
+    if (towerReachedFront) this.cylinderFrontReached = true;
     for (const [handle, outlet] of this.pendingExits) {
       const piece = this.pieces.get(handle)!;
       if (piece.body.translation().y > CATCH_SETTLE_Y || !this.ledger.settle(piece.id)) continue;
       this.remove(handle, piece);
       const total = ++this.outlets[outlet];
-      if (piece.shape !== 'reward' && !piece.qualified) {
+      if (piece.towerValue !== undefined && outlet === 'front') this.towerCredits += piece.towerValue;
+      if (!piece.gold && piece.shape !== 'reward' && !piece.qualified) {
         if (outlet === 'front') this.ordinaryFront += 1;
         else this.ordinarySide += 1;
       }
-      this.onEvent?.({ type: 'settled', id: piece.id, outlet, qualified: piece.qualified, miniGame: piece.miniGame, total, simulationSeconds: this.seconds });
+      this.onEvent?.({ type: 'settled', id: piece.id, outlet, towerValue: piece.towerValue, qualified: piece.qualified, miniGame: piece.miniGame, total, simulationSeconds: this.seconds });
     }
   }
 

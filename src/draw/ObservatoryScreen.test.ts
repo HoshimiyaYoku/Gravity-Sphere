@@ -47,7 +47,7 @@ it('keeps the actual JP pocket visible when a tower settles and clears the tempo
   screen.setDisplay('星轨 JP', '收塔 · 价值 500 球');
   screen.setChallengeProgress('star', 500, 2, 0);
   screen.showJpResult();
-  screen.setTowerCredit(150, 450, true);
+  screen.setTowerCredit(150, 450);
   screen.renderIfDirty();
   expect(labels).toContain('塔内 500/3000 球　落入 3 号孔 · 收塔');
   expect(labels).toContain('入账 +150 球　余额 450');
@@ -56,7 +56,7 @@ it('keeps the actual JP pocket visible when a tower settles and clears the tempo
   for (let i = 0; i < 51; i++) screen.tick(0.1);
   screen.renderIfDirty();
   expect(labels).toContain('球塔入账');
-  expect(labels).toContain('塔体倾倒 · 金球散出');
+  expect(labels).toContain('金球从正面落下');
   labels.length = 0;
   screen.clearCredit();
   screen.renderIfDirty();

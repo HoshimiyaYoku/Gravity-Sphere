@@ -99,7 +99,6 @@ export class ObservatoryScreen {
   private pending = '';
   private energy = '';
   private credit = '';
-  private tipped = false;
   private creditTime = 0;
   private hold = 0;
   private time = 0;
@@ -226,9 +225,8 @@ export class ObservatoryScreen {
     this.dirty = true;
   }
 
-  setTowerCredit(amount: number, balance: number, tipped: boolean) {
+  setTowerCredit(amount: number, balance: number) {
     this.credit = `入账 +${amount} 球　余额 ${balance}`;
-    this.tipped = tipped;
     this.creditTime = 6;
     this.dirty = true;
   }
@@ -261,7 +259,6 @@ export class ObservatoryScreen {
     const burst = settling || this.page === 'result' || this.page === 'jp-result';
     this.pointer.visible = this.page === 'dial' && (!still || this.locked);
     this.ring.rotation.z = t * (this.page === 'challenge' ? -0.12 : 0.09);
-    this.seal.rotation.z = !still && settling && this.tipped ? -Math.min(1, age * 1.8) * 0.65 : 0;
     this.seal.position.y = glyphY;
     if (!still && this.page === 'idle' && this.towerPhase === 'lifting') {
       this.seal.position.y -= 12 * pixel * (1 + Math.cos(t * 2));
@@ -308,7 +305,7 @@ export class ObservatoryScreen {
       caption = this.paused ? '机台暂停' : '主推台';
       title = '遗迹星仪'; status = '把蓝色火种球推落正面，尝试点亮炉芯'; glyph = 'core';
       if (this.credit) {
-        title = '球塔入账'; status = this.tipped ? '塔体倾倒 · 金球散出' : '球塔从正面落下'; glyph = 'tower';
+        title = '球塔入账'; status = '金球从正面落下'; glyph = 'tower';
       } else if (this.tower) {
         title = this.tower.kind === 'jackpot' ? '星轨球塔' : '普通球塔';
         status = phaseNames[this.towerPhase]; glyph = 'tower';
