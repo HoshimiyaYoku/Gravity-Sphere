@@ -30,6 +30,8 @@ interface LivePiece {
 
 const feedRoutes = ['playerLeft', 'playerRight', 'reward'] as const;
 type FeedRoute = typeof feedRoutes[number] | 'stress';
+type PlayerBatch = { count: number; shape: ShapeSelection };
+
 interface FeedOrder {
   route: FeedRoute;
   remaining: number;
@@ -71,6 +73,10 @@ export class TableSimulation {
   private readonly feedReadyAt: Record<FeedRoute, number> = { playerLeft: 0, playerRight: 0, reward: 0, stress: 0 };
   private readonly lastRailBall: Partial<Record<UpperFeed, LivePiece>> = {};
   private nextFeedRoute = 0;
+  private reserveAutoBatch?: () => PlayerBatch | undefined;
+  private autoOrder?: FeedOrder;
+  private nextAutoSide: FeedSide = 'left';
+  private nextAutoAt = 0;
   private nextRewardRail: UpperFeed = 'playerLeft';
   private driveSeconds = 0;
   private readonly pendingExits = new Map<number, Outlet>();
@@ -123,8 +129,42 @@ export class TableSimulation {
     }
   }
 
-  enqueue(count: number, shape: ShapeSelection, side: FeedSide = 'left'): void {
-    this.feedOrders.push({ route: side === 'left' ? 'playerLeft' : 'playerRight', remaining: count, shape });
+  enqueue(count: number, shape: ShapeSelection, side: FeedSide = 'left'): FeedOrder {
+    const order: FeedOrder = { route: side === 'left' ? 'playerLeft' : 'playerRight', remaining: count, shape };
+    this.feedOrders.push(order);
+    return order;
+  }
+
+  get autoFeeding(): boolean { return this.reserveAutoBatch !== undefined; }
+
+  startAutoFeed(reserve: () => PlayerBatch | undefined): void {
+    if (this.stressTotal || this.autoFeeding) return;
+    this.reserveAutoBatch = reserve;
+    this.nextAutoAt = this.seconds;
+    this.nextAutoSide = 'left';
+    this.running = true;
+  }
+
+  stopAutoFeed(): number {
+    this.reserveAutoBatch = undefined;
+    const order = this.autoOrder;
+    this.autoOrder = undefined;
+    if (!order || !order.remaining) return 0;
+    this.feedOrders.splice(this.feedOrders.indexOf(order), 1);
+    return order.remaining;
+  }
+
+  private scheduleAutoFeed(): void {
+    if (!this.reserveAutoBatch || !this.running || this.seconds < this.nextAutoAt || this.autoOrder?.remaining) return;
+    if (this.feedOrders.some(order => order.route === 'playerLeft' || order.route === 'playerRight')) return;
+    const batch = this.reserveAutoBatch();
+    if (!batch) {
+      this.stopAutoFeed();
+      return;
+    }
+    this.autoOrder = this.enqueue(batch.count, batch.shape, this.nextAutoSide);
+    this.nextAutoSide = this.nextAutoSide === 'left' ? 'right' : 'left';
+    this.nextAutoAt = this.seconds + ball.autoFeedInterval;
   }
 
   requestTower(reward: BallTowerReward = REGULAR_BALL_TOWER): void {
@@ -224,6 +264,7 @@ export class TableSimulation {
 
   step(dt: number): void {
     this.seconds += dt;
+    if (this.reserveAutoBatch) this.scheduleAutoFeed();
     const first = this.nextFeedRoute;
     for (let offset = 0; offset < feedRoutes.length; offset += 1) {
       const index = (first + offset) % feedRoutes.length;

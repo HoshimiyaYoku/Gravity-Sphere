@@ -32,6 +32,7 @@ async function boot(): Promise<void> {
   const stats = element('debug-stats');
   const drive = element<HTMLButtonElement>('toggle-drive');
   const pause = element<HTMLButtonElement>('toggle-pause');
+  const autoButton = element<HTMLButtonElement>('auto-feed');
   const feedCount = element<HTMLSelectElement>('feed-count');
   const eventLog = element('event-log');
   const qualify = element<HTMLButtonElement>('qualify');
@@ -178,9 +179,17 @@ async function boot(): Promise<void> {
       : account.queued ? `可用 ${account.available} 球 · 待发 ${account.queued} 球` : '每发出 1 球扣 1 球';
     if (accountHint.textContent !== hint) accountHint.textContent = hint;
     spawnButtons.left.disabled = spawnButtons.right.disabled = stressMode || insufficient;
+    autoButton.disabled = stressMode || (!experiment.autoFeeding && insufficient);
   }
 
   const updatePanel = (snapshot: ExperimentSnapshot): void => {
+    const autoActive = experiment.autoFeeding;
+    if ((autoButton.getAttribute('aria-pressed') === 'true') !== autoActive) {
+      autoButton.setAttribute('aria-pressed', String(autoActive));
+      autoButton.textContent = autoActive ? '停止自动投球' : '自动投球 · 左右交替';
+      autoButton.title = autoActive ? '取消尚未发射的自动球' : '启动推块，按所选数量从左右轨交替投球';
+      updateAccount();
+    }
     const sideCount = snapshot.left + snapshot.right;
     const ordinaryExits = snapshot.ordinaryFront + snapshot.ordinarySide;
     fps.textContent = snapshot.fps > 0 ? snapshot.fps.toFixed(0) : '–';
@@ -226,7 +235,7 @@ async function boot(): Promise<void> {
     const towerStates = { idle: '', retracting: '推块全缩', lifting: '球塔上升', returning: '推块复位', 'on-table': '' };
     if (towerStates[snapshot.towerPhase]) pending.push(towerStates[snapshot.towerPhase]);
     add('奖励待投', snapshot.rewardQueued);
-    add('手投待发', queued);
+    add('玩家投球待发', queued);
     experiment.cabinet.screen.setMeters(jpc.ignitionProgress, balanceStock, ordinaryTowerValue, wheelBallsOutstanding);
     experiment.cabinet.screen.setPending(pending.join(' · '));
     if (jpc.ignitionProgress) pending.push(`点火 ${jpc.ignitionProgress}/3`);
@@ -400,7 +409,20 @@ async function boot(): Promise<void> {
     element('test-' + id).addEventListener('click', () => { if (!stressMode) jpc.previewChallenge(id); });
   }
   element('tower-star').addEventListener('click', () => experiment.requestTower({ kind: 'jackpot', shape: 'cylinder', payout: STAR_TOWER_RELEASE_BALLS }));
-  drive.addEventListener('click', () => experiment.toggleDrive());
+  function stopAutoFeed(): void {
+    if (!experiment.autoFeeding) return;
+    account.queued -= experiment.stopAutoFeed();
+    updateAccount();
+  }
+
+  autoButton.addEventListener('click', () => {
+    if (experiment.autoFeeding) stopAutoFeed();
+    else if (!stressMode) experiment.startAutoFeed(reservePlayerBatch);
+  });
+  drive.addEventListener('click', () => {
+    stopAutoFeed();
+    experiment.toggleDrive();
+  });
   pause.addEventListener('click', () => experiment.togglePause());
   topUp.addEventListener('click', () => {
     account.record('topUps', BALL_TOP_UP);
@@ -408,12 +430,17 @@ async function boot(): Promise<void> {
     appendLog(`免费补球 · +${BALL_TOP_UP} 球`);
   });
   feedCount.addEventListener('change', updateAccount);
+  function reservePlayerBatch(): number {
+    const count = Number(feedCount.value);
+    if (stressMode || !account.reserve(count)) return 0;
+    updateAccount();
+    return count;
+  }
+
   for (const side of ['left', 'right'] as const) {
     spawnButtons[side].addEventListener('click', () => {
-      const count = Number(feedCount.value);
-      if (stressMode || !account.reserve(count)) return;
-      updateAccount();
-      experiment.spawnBatch(side, count);
+      const count = reservePlayerBatch();
+      if (count) experiment.spawnBatch(side, count);
     });
   }
   updateAccount();
@@ -450,8 +477,12 @@ async function boot(): Promise<void> {
     });
   }
   qualify.addEventListener('click', () => { qualificationReport = ''; experiment.requestQualification(); });
+  const onVisibilityChange = () => { if (document.hidden) stopAutoFeed(); };
+  document.addEventListener('visibilitychange', onVisibilityChange);
   window.addEventListener('pagehide', (event) => {
+    stopAutoFeed();
     if (event.persisted) return;
+    document.removeEventListener('visibilitychange', onVisibilityChange);
     document.removeEventListener('click', unlockAudio, true);
     audio.dispose();
     jpc.reset();

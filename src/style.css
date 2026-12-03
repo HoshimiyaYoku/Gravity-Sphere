@@ -176,6 +176,8 @@ button, select, input { font: inherit; }
 .feed-settings .select-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
 select { min-width: 0; padding: 6px; color: var(--ink); background: #f6f3e8; border: 1px solid #a8ac9c; border-radius: 2px; }
 .feed-controls .button { background: #dae4d8; border-color: #9bab99; }
+#auto-feed { grid-column: 1 / -1; --engraving: url('./art/icons/play.svg'); }
+#auto-feed[aria-pressed="true"] { --engraving: url('./art/icons/pause.svg'); background: #31574e; color: #fff0c8; }
 .ball-account { margin-top: 18px; padding: 12px; background: #213a36; color: #e5eade; border-top: 2px solid #bb9b60; }
 .account-heading { flex-wrap: wrap; }
 .account-heading strong { color: #ffe1a4; font-size: 18px; }

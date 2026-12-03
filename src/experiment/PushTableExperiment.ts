@@ -241,6 +241,22 @@ export class PushTableExperiment {
 
   reset(): void { this.rebuild(); }
 
+  get autoFeeding(): boolean { return this.simulation.autoFeeding; }
+
+  startAutoFeed(reserve: () => number): void {
+    this.simulation.startAutoFeed(() => {
+      const count = reserve();
+      return count ? { count, shape: this.shape } : undefined;
+    });
+    this.emitSnapshot();
+  }
+
+  stopAutoFeed(): number {
+    const cancelled = this.simulation.stopAutoFeed();
+    this.emitSnapshot();
+    return cancelled;
+  }
+
   spawnBatch(side: FeedSide, count: number): void {
     this.simulation.enqueue(Math.min(ball.spawnBatchSize, Math.max(1, Math.trunc(count))), this.shape, side);
     this.emitSnapshot();
