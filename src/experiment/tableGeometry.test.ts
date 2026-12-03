@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 
 import { DEFAULT_TUNING, EXPERIMENT_CONFIG } from '../config/experiment';
 import { PIECES } from './pieces';
-import { LOWER_STAGE, PUSHER_BOX, STAGES, TABLE_BOXES, pusherStroke, pusherTopY } from './tableLayout';
+import { LOWER_STAGE, PUSHER_BOX, STAGES, TABLE_BOXES, pusherStroke, pusherTopY, upperRailGeometry } from './tableLayout';
 import { createPieceBody, createTableBodies, positionPusher } from './tablePhysics';
 
 const { ball, physics, table } = EXPERIMENT_CONFIG;
@@ -76,7 +76,8 @@ describe('half-deck cuboid pushers', () => {
       const { pushers } = createTableBodies(world, DEFAULT_TUNING.friction);
       const pusher = pushers[0]!;
       const top = pusherTopY(0);
-      const z = table.upper.rearZ + 0.43;
+      const rail = upperRailGeometry('playerLeft');
+      const z = rail.start[2] + rail.run * Math.cos(rail.yaw);
       const { body } = createPieceBody(world, { x: 0, y: top + ball.radius + 0.3, z }, 'sphere');
       for (let step = 0; step < table.cycleSeconds / (2 * world.timestep); step += 1) {
         positionPusher(pusher, 0, step * world.timestep);

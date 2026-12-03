@@ -11,7 +11,7 @@ import { SCREEN_HEIGHT, SCREEN_WIDTH } from '../draw/ObservatoryScreen';
 import { SingleHoleView } from '../draw/SingleHoleView';
 import { JackpotWheelView } from '../jpc/JackpotWheelView';
 import { PIECES, PIECE_SHAPES, type PieceShape, type ShapeSelection } from './pieces';
-import { backingRearZ, CATCH_FLOOR_Y, cylinderTowerBalls, ballTowerLayout, FRONT_CATCH_TRAY, PUSHER_BOX, STAGES, TABLE_BOXES, UPPER_FEED, UPPER_RAILS, createLowerDeckMeshData, upperRailGeometry, type FeedSide, type TableBox, type UpperFeed } from './tableLayout';
+import { backingRearZ, CATCH_FLOOR_Y, cylinderTowerBalls, ballTowerLayout, FRONT_CATCH_TRAY, PUSHER_BOX, SIDE_GUARDS, STAGES, TABLE_BOXES, TRAY_GLASS, UPPER_FEED, UPPER_RAILS, createLowerDeckMeshData, upperRailGeometry, type FeedSide, type TableBox, type UpperFeed } from './tableLayout';
 import { TableSimulation, type ExperimentEvent } from './TableSimulation';
 
 export type { ExperimentEvent } from './TableSimulation';
@@ -387,6 +387,49 @@ export class PushTableExperiment {
         const z = stage.rearZ + 0.24;
         trim.push({ size: [0.09, stage.topY + 1.19, 0.13],
           center: [side * (table.width / 2 + 0.16), (stage.topY - 1.05) / 2, z] });
+      }
+    }
+    // One transparent surface per side keeps the two windows independently sortable.
+    const glass = new THREE.MeshBasicMaterial({
+      color: 0x98d5db, transparent: true, opacity: 0.095, depthWrite: false, side: THREE.DoubleSide,
+    });
+    glass.forceSinglePass = true;
+    // The outer face of the collection bay is beyond the entire open payout edge.
+    const frontGlass = glass.clone();
+    frontGlass.opacity = 0.035;
+    const frontPane = new THREE.Mesh(new THREE.PlaneGeometry(TRAY_GLASS.size[0], TRAY_GLASS.size[1]), frontGlass);
+    frontPane.position.set(0, TRAY_GLASS.center[1], trayFrontZ);
+    this.scene.add(frontPane);
+    const polishedEdge = new THREE.LineBasicMaterial({ color: 0xb4d9d7, transparent: true, opacity: 0.32, depthWrite: false });
+    for (const panels of SIDE_GUARDS) {
+      const positions: number[] = [];
+      const indices: number[] = [];
+      for (const { size: [width, height, depth], center: [x, y, z] } of panels) {
+        const innerX = x - Math.sign(x) * width / 2;
+        const base = positions.length / 3;
+        for (const dz of [-depth / 2, depth / 2]) {
+          positions.push(innerX, y - height / 2, z + dz, innerX, y + height / 2, z + dz);
+        }
+        indices.push(base, base + 1, base + 2, base + 2, base + 1, base + 3);
+      }
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geometry.setIndex(indices);
+      this.scene.add(new THREE.Mesh(geometry, glass));
+      const first = panels[0]!;
+      const x = first.center[0];
+      const top = first.center[1] + first.size[1] / 2;
+      const start = first.center[2] - first.size[2] / 2;
+      const rim = new THREE.BufferGeometry();
+      rim.setAttribute('position', new THREE.Float32BufferAttribute([
+        x, top, start, x, top, trayFrontZ, x, top, trayFrontZ, x, CATCH_FLOOR_Y, trayFrontZ,
+      ], 3));
+      this.scene.add(new THREE.LineSegments(rim, polishedEdge));
+      trim.push({ size: [0.13, 0.06, 0.22], center: [x, top, start + 0.11] });
+      // Small glazing clips fasten the panes to the sill without a front corner post.
+      for (const z of [table.upper.rearZ, table.lower.rearZ + 0.55, table.sideOpening.rearZ - 0.3]) {
+        const stage = z < table.lower.rearZ ? table.upper : table.lower;
+        trim.push({ size: [0.19, 0.22, 0.15], center: [x, stage.topY + 1.04, z] });
       }
     }
     for (const { box, material } of TABLE_BOXES) {

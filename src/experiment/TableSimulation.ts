@@ -394,7 +394,8 @@ export class TableSimulation {
     const { x, y, z, w } = tower.rotation();
     const position = tower.translation();
     const tilted = 1 - 2 * (x * x + z * z) <= Math.cos(38 * Math.PI / 180);
-    if (!tilted && !(this.cylinderFrontReached && position.y <= table.lower.topY + 0.24)) return;
+    // The front sensor sits below the deck. A tall tower can reach it while its center is still high.
+    if (!tilted && !this.cylinderFrontReached) return;
     const velocity = tower.linvel();
     const angular = tower.angvel();
     const packing = cylinderTowerBalls(towerLevels(this.activeTowerReward));

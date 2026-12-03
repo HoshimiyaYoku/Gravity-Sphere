@@ -1,4 +1,4 @@
-import { towerLevels, type BallTowerReward } from '../config/ballTower';
+import { MAX_TOWER_LEVELS, towerLevels, type BallTowerReward } from '../config/ballTower';
 import { EXPERIMENT_CONFIG } from '../config/experiment';
 
 export type Triple = readonly [number, number, number];
@@ -47,7 +47,7 @@ export function upperRailGeometry(rail: UpperFeed) {
   const direction = rail === 'playerLeft' ? 1 : -1;
   const run = 2.53;
   const drop = 0.94;
-  const start: Triple = [-direction * (run + 0.78), table.upper.topY + 2, table.upper.rearZ + 1.53];
+  const start: Triple = [-direction * (run + 0.78), table.upper.topY + 2, table.upper.rearZ + 0.72];
   return { start, yaw: direction * (Math.PI / 2 - 0.08), speed: 2.36,
     length: Math.hypot(drop, run), tilt: Math.atan2(run, -drop), run, drop };
 }
@@ -139,21 +139,44 @@ export const REWARD_GUIDES = [-1, 1].map((side): TableBox => {
 
 export const FRONT_CATCH_TRAY = boxAcrossZ(table.width + 0.35, CATCH_FLOOR_Y - 0.12, CATCH_FLOOR_Y, table.lower.frontZ, table.lower.frontZ + 2.15);
 
+// Side glazing follows the existing sill heights. The only upper window is at the shared feed.
+export const GUARD_TOP_Y = table.lower.topY + MAX_TOWER_LEVELS * spherePitch + 0.60;
+const inlet = upperRailGeometry('playerLeft');
+const inletZ = inlet.start[2] + (Math.abs(inlet.start[0]) - halfWidth) / Math.tan(inlet.yaw);
+const windowHalfWidth = 0.55;
+const slotLintelY = table.lower.topY + 1.42;
+const trayFrontZ = FRONT_CATCH_TRAY.center[2] + FRONT_CATCH_TRAY.size[2] / 2;
+export const TRAY_GLASS = boxAcrossZ(table.width + railThickness * 2, CATCH_FLOOR_Y,
+  GUARD_TOP_Y, trayFrontZ, trayFrontZ + railThickness);
+
+export const SIDE_GUARDS = [-1, 1].map(side => {
+  const x = side * (halfWidth + railThickness / 2);
+  const pane = (bottom: number, rear: number, front: number) => boxAcrossZ(railThickness, bottom, GUARD_TOP_Y, rear, front, x);
+  return [
+    pane(sideRails[0][2], backingRearZ(0), inletZ - windowHalfWidth),
+    pane(inlet.start[1] + 0.62, inletZ - windowHalfWidth, inletZ + windowHalfWidth),
+    pane(sideRails[0][2], inletZ + windowHalfWidth, table.upper.frontZ),
+    pane(sideRails[1][2], table.upper.frontZ, table.sideOpening.rearZ),
+    pane(slotLintelY, table.sideOpening.rearZ, table.lower.frontZ),
+    pane(CATCH_FLOOR_Y, table.lower.frontZ, trayFrontZ),
+  ];
+});
+
 export const TABLE_BOXES: ReadonlyArray<{ box: TableBox; material: TableMaterial }> = [
   { box: boxAcrossZ(table.width, table.upper.topY - table.upper.thickness, table.upper.topY,
     backingRearZ(0), table.upper.frontZ), material: 'upper' },
   { box: boxAcrossZ(table.width + railThickness * 2, -0.22, table.upper.topY + railHeight,
     backingRearZ(0) - railThickness, backingRearZ(0)), material: 'rail' },
-  // Close the upper retreat pocket while leaving the slab and its feed area free to travel.
+  // The fixed cover strips balls from the retreating slab before they can lodge in the rear corners.
   { box: boxAcrossZ(table.width, pusherTopY(0) + 0.025, table.upper.topY + railHeight,
-    backingRearZ(0), table.upper.rearZ), material: 'rail' },
+    backingRearZ(0), table.upper.rearZ + 0.62), material: 'rail' },
   ...[-1, 1].flatMap((side) => sideRails.map(([rear, front, top]) => ({
     box: boxAcrossZ(railThickness, -0.22, top, rear, front, side * (halfWidth + railThickness / 2)),
     material: 'rail' as const,
   }))),
   ...[-1, 1].map((side) => ({
     box: boxAcrossZ(railThickness, table.lower.topY + table.sideOpening.maxHeight,
-      table.lower.topY + 1.42, table.sideOpening.rearZ, table.sideOpening.frontZ,
+      slotLintelY, table.sideOpening.rearZ, table.sideOpening.frontZ,
       side * (halfWidth + railThickness / 2)),
     material: 'rail' as const,
   })),

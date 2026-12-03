@@ -3,7 +3,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { DEFAULT_TUNING, EXPERIMENT_CONFIG } from '../config/experiment';
 import { smoothPingPong } from '../core/motion';
 import { PIECES, type PieceShape } from './pieces';
-import { OUTLETS, PUSHER_BOX, STAGES, TABLE_BOXES, UPPER_FEED, createLowerDeckMeshData, pusherStroke, pusherTopY, upperRailGeometry, type Outlet, type TableBox, type UpperFeed } from './tableLayout';
+import { OUTLETS, PUSHER_BOX, SIDE_GUARDS, STAGES, TABLE_BOXES, TRAY_GLASS, UPPER_FEED, createLowerDeckMeshData, pusherStroke, pusherTopY, upperRailGeometry, type Outlet, type TableBox, type UpperFeed } from './tableLayout';
 
 const { table } = EXPERIMENT_CONFIG;
 const regularPieces = 0x0001;
@@ -74,6 +74,10 @@ export function createTableBodies(world: RAPIER.World, friction: number) {
     outletByHandle.set(sensor.handle, outlet);
   }
 
+  for (const panels of SIDE_GUARDS) {
+    for (const panel of panels) surfaces.push(world.createCollider(boxCollider(panel).setFriction(friction)));
+  }
+  surfaces.push(world.createCollider(boxCollider(TRAY_GLASS).setFriction(friction)));
   return { surfaces, pushers, outletByHandle };
 }
 
