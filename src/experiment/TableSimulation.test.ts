@@ -370,7 +370,13 @@ describe('push table physics', () => {
         const reach = Math.abs(axisX) * height / 2 + Math.sqrt(Math.max(0, 1 - axisX ** 2)) * diameter / 2;
         furthestEdge = Math.max(furthestEdge, Math.abs(tower.translation().x) + reach);
         sim.world.contactPairsWith(tower.collider(0), collider => {
-          if (Math.abs(collider.translation().x) > 2.4 && collider.translation().y > 3) touchedGlass = true;
+          if (collider.shapeType() !== RAPIER.ShapeType.ConvexPolyhedron) return;
+          sim.world.contactPair(tower.collider(0), collider, manifold => {
+            for (let i = 0; i < manifold.numSolverContacts(); i++) {
+              const point = manifold.solverContactPoint(i);
+              if (point && Math.abs(point.x) >= EXPERIMENT_CONFIG.table.width / 2 - 0.02 && point.y > 3) touchedGlass = true;
+            }
+          });
         });
       }
       expect(touchedGlass).toBe(true);
@@ -402,6 +408,35 @@ describe('push table physics', () => {
       expect(furthest).toBeLessThan(EXPERIMENT_CONFIG.table.width / 2);
       expect(sim.recovered).toBe(0);
       expect(sim.towerCredits).toBe(3000);
+    } finally { sim.dispose(); }
+  });
+
+  it.each([12, 24])('sheds a leaning %i-level tower into the V-shaped catch when its weight passes the lip', levels => {
+    const events: ExperimentEvent[] = [];
+    const sim = new TableSimulation(DEFAULT_TUNING, 'sphere', false, e => { if (e.type === 'tower-settled') events.push(e); });
+    try {
+      const reward = { kind: 'jackpot', shape: 'cylinder', payout: levels * 125 } as const;
+      sim.requestTower(reward);
+      stepFor(sim, 5);
+      const tower = sim.tower!;
+      const [diameter, height] = ballTowerLayout(reward).size;
+      const angle = 4 * Math.PI / 180;
+      const lip = EXPERIMENT_CONFIG.table.lower.frontZ;
+      tower.setRotation({ x: Math.sin(angle / 2), y: 0, z: 0, w: Math.cos(angle / 2) }, true);
+      // The foot initially straddles the deck, with the top still clear of the glass.
+      tower.setTranslation({ x: 0, y: height / 2 * Math.cos(angle) + diameter / 2 * Math.sin(angle) + 0.002,
+        z: lip - 0.1 + height / 2 * Math.sin(angle) }, true);
+      tower.setLinvel({ x: 0, y: 0, z: 0.3 }, true);
+      sim.step(dt);
+      expect(sim.tower).toBeDefined();
+      for (let step = 0; step < 3 / dt && sim.tower; step++) sim.step(dt);
+      expect(events).toEqual([expect.objectContaining({ cause: 'front', reward })]);
+      expect(sim.pieces.size).toBe(9 * levels);
+      stepFor(sim, 3);
+      expect(sim.outlets.front).toBeGreaterThan(0);
+      expect(sim.recovered).toBe(0);
+      expect(sim.towerCredits).toBe(reward.payout);
+      expect(events).toHaveLength(1);
     } finally { sim.dispose(); }
   });
 

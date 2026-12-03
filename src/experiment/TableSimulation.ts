@@ -6,7 +6,7 @@ import { SeededRandom } from '../core/SeededRandom';
 import { SettlementLedger } from '../core/SettlementLedger';
 import type { MiniGameBall } from '../draw/miniGameDraw';
 import { PIECES, PIECE_SHAPES, type PieceShape, type ShapeSelection } from './pieces';
-import { ballTowerLayout, CATCH_FLOOR_Y, CATCH_SETTLE_Y, cylinderTowerBalls, initialSurfaceY, LOWER_STAGE, pusherStroke, PUSHER_BOX, STAGES, UPPER_FEED, UPPER_RAILS, upperRailGeometry, type FeedSide, type Outlet, type UpperFeed } from './tableLayout';
+import { ballTowerLayout, CATCH_FLOOR_Y, CATCH_SETTLE_Y, cylinderTowerBalls, initialSurfaceY, LOWER_STAGE, pusherStroke, PUSHER_BOX, STAGES, TRAY_FRONT_Z, UPPER_FEED, UPPER_RAILS, upperRailGeometry, type FeedSide, type Outlet, type UpperFeed } from './tableLayout';
 import { applyRollingDrag, createBallTower, createPieceBody, createTableBodies, createUpperFeedRails, positionPusher } from './tablePhysics';
 
 const { ball, physics, table, seed } = EXPERIMENT_CONFIG;
@@ -291,7 +291,7 @@ export class TableSimulation {
       for (const [handle, piece] of this.pieces) {
         if (piece.body.isSleeping()) continue;
         const position = piece.body.translation();
-        if (position.y >= CATCH_FLOOR_Y - 0.4 && Math.abs(position.x) <= 6 && position.z >= table.upper.rearZ - 3.5 && position.z <= table.lower.frontZ + 3) continue;
+        if (position.y >= CATCH_FLOOR_Y - 0.4 && Math.abs(position.x) <= 6 && position.z >= table.upper.rearZ - 3.5 && position.z <= TRAY_FRONT_Z + 0.85) continue;
         this.remove(handle, piece);
         this.recovered += 1;
         this.onEvent?.({ type: 'recovered', id: piece.id, qualified: piece.qualified, miniGame: piece.miniGame, simulationSeconds: this.seconds });
@@ -436,7 +436,13 @@ export class TableSimulation {
     const position = tower.translation();
     const tilted = 1 - 2 * (x * x + z * z) <= Math.cos(38 * Math.PI / 180);
     // The front sensor sits below the deck. A tall tower can reach it while its center is still high.
-    if (!tilted && !this.cylinderFrontReached) return;
+    if (!tilted && !this.cylinderFrontReached) {
+      // Let the unsupported packing shear once the top ring overhangs its own footprint.
+      const forwardLean = 2 * (w * x + y * z);
+      const cage = tower.collider(0);
+      if (forwardLean <= 0 || tower.worldCom().z <= table.lower.frontZ ||
+        2 * cage.halfHeight() * forwardLean < cage.radius()) return;
+    }
     const velocity = tower.linvel();
     const angular = tower.angvel();
     const packing = cylinderTowerBalls(towerLevels(this.activeTowerReward));

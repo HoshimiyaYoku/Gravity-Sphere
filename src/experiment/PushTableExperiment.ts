@@ -11,7 +11,7 @@ import { SCREEN_HEIGHT, SCREEN_WIDTH } from '../draw/ObservatoryScreen';
 import { SingleHoleView } from '../draw/SingleHoleView';
 import { JackpotWheelView } from '../jpc/JackpotWheelView';
 import { PIECES, PIECE_SHAPES, type PieceShape, type ShapeSelection } from './pieces';
-import { backingRearZ, CATCH_FLOOR_Y, cylinderTowerBalls, ballTowerLayout, FRONT_CATCH_TRAY, PUSHER_BOX, SIDE_GUARDS, STAGES, TABLE_BOXES, TRAY_GLASS, UPPER_FEED, UPPER_RAILS, createLowerDeckMeshData, upperRailGeometry, type FeedSide, type TableBox, type UpperFeed } from './tableLayout';
+import { backingRearZ, CATCH_FLOOR_Y, cylinderTowerBalls, ballTowerLayout, TRAY_FRONT_Z, PUSHER_BOX, SIDE_WINGS, STAGES, TABLE_BOXES, TRAY_WINGS, UPPER_FEED, UPPER_RAILS, createLowerDeckMeshData, upperRailGeometry, type FeedSide, type TableBox, type UpperFeed } from './tableLayout';
 import { TableSimulation, type ExperimentEvent } from './TableSimulation';
 
 export type { ExperimentEvent } from './TableSimulation';
@@ -53,7 +53,6 @@ interface ExperimentCallbacks {
 const { ball, physics } = EXPERIMENT_CONFIG;
 const debugLineLimit = 240;
 const cabinetFov = 40;
-const trayFrontZ = FRONT_CATCH_TRAY.center[2] + FRONT_CATCH_TRAY.size[2] / 2;
 const ordinaryColor = new THREE.Color(0xd4dccc);
 const qualificationColor = new THREE.Color(0xffcd45);
 const miniGameColors = { wheel: new THREE.Color(MINI_GAME_BALLS.wheel.color), gate: new THREE.Color(MINI_GAME_BALLS.gate.color), balance: new THREE.Color(MINI_GAME_BALLS.balance.color) };
@@ -119,9 +118,9 @@ export class PushTableExperiment {
     this.pixelRatio = Math.min(window.devicePixelRatio, window.innerWidth <= 760 ? 1 : 1.25);
     this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.camera.position.set(4, 10, trayFrontZ + 16.65);
+    this.camera.position.set(4, 10, TRAY_FRONT_Z + 16.65);
     this.controls = new OrbitControls(this.camera, canvas);
-    this.controls.target.set(0, 1.92, THREE.MathUtils.lerp(SCREEN_MOUNT.z, trayFrontZ, 0.425));
+    this.controls.target.set(0, 1.92, THREE.MathUtils.lerp(SCREEN_MOUNT.z, TRAY_FRONT_Z, 0.425));
     this.controls.rotateSpeed = 0.78;
     this.controls.zoomSpeed = 0.82;
     this.controls.enableDamping = !this.reducedMotion.matches;
@@ -386,8 +385,8 @@ export class PushTableExperiment {
     // Flush brass caps and a recessed front apron share one draw call.
     const { table } = EXPERIMENT_CONFIG;
     const rear = backingRearZ(0) - 0.5;
-    const baseDepth = trayFrontZ - rear;
-    const baseCenter = (trayFrontZ + rear) / 2;
+    const baseDepth = TRAY_FRONT_Z - rear;
+    const baseCenter = (TRAY_FRONT_Z + rear) / 2;
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(36, 36),
       new THREE.MeshBasicMaterial({ map: this.floorMap, toneMapped: false }));
     floor.rotation.x = -Math.PI / 2;
@@ -405,43 +404,24 @@ export class PushTableExperiment {
           center: [side * (table.width / 2 + 0.16), (stage.topY - 1.05) / 2, z] });
       }
     }
-    // One transparent surface per side keeps the two windows independently sortable.
+    // Three separately sortable windows share their exact profiles with the colliders.
     const glass = new THREE.MeshBasicMaterial({
-      color: 0x98d5db, transparent: true, opacity: 0.095, depthWrite: false, side: THREE.DoubleSide,
+      color: 0xb9e0dc, transparent: true, opacity: 0.04, depthWrite: false, side: THREE.DoubleSide,
     });
     glass.forceSinglePass = true;
-    // The outer face of the collection bay is beyond the entire open payout edge.
-    const frontGlass = glass.clone();
-    frontGlass.opacity = 0.035;
-    const frontPane = new THREE.Mesh(new THREE.PlaneGeometry(TRAY_GLASS.size[0], TRAY_GLASS.size[1]), frontGlass);
-    frontPane.position.set(0, TRAY_GLASS.center[1], trayFrontZ);
-    this.scene.add(frontPane);
-    const polishedEdge = new THREE.LineBasicMaterial({ color: 0xb4d9d7, transparent: true, opacity: 0.32, depthWrite: false });
-    for (const panels of SIDE_GUARDS) {
-      const positions: number[] = [];
-      const indices: number[] = [];
-      for (const { size: [width, height, depth], center: [x, y, z] } of panels) {
-        const innerX = x - Math.sign(x) * width / 2;
-        const base = positions.length / 3;
-        for (const dz of [-depth / 2, depth / 2]) {
-          positions.push(innerX, y - height / 2, z + dz, innerX, y + height / 2, z + dz);
-        }
-        indices.push(base, base + 1, base + 2, base + 2, base + 1, base + 3);
-      }
+    for (const panes of [...SIDE_WINGS, TRAY_WINGS]) {
+      const vertices = panes.flatMap(({ face }) => face.flat());
+      const indices = panes.flatMap((_, i) => {
+        const base = 4 * i;
+        return [base, base + 1, base + 2, base, base + 2, base + 3];
+      });
       const geometry = new THREE.BufferGeometry();
-      geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
       geometry.setIndex(indices);
       this.scene.add(new THREE.Mesh(geometry, glass));
-      const first = panels[0]!;
-      const x = first.center[0];
-      const top = first.center[1] + first.size[1] / 2;
-      const start = first.center[2] - first.size[2] / 2;
-      const rim = new THREE.BufferGeometry();
-      rim.setAttribute('position', new THREE.Float32BufferAttribute([
-        x, top, start, x, top, trayFrontZ, x, top, trayFrontZ, x, CATCH_FLOOR_Y, trayFrontZ,
-      ], 3));
-      this.scene.add(new THREE.LineSegments(rim, polishedEdge));
-      trim.push({ size: [0.13, 0.06, 0.22], center: [x, top, start + 0.11] });
+    }
+    for (const side of [-1, 1]) {
+      const x = side * (table.width / 2 + 0.08);
       // Small glazing clips fasten the panes to the sill without a front corner post.
       for (const z of [table.upper.rearZ, table.lower.rearZ + 0.55, table.sideOpening.rearZ - 0.3]) {
         const stage = z < table.lower.rearZ ? table.upper : table.lower;
@@ -455,7 +435,7 @@ export class PushTableExperiment {
     for (const stage of STAGES) {
       trim.push({ size: [table.width, 0.034, 0.016], center: [0, stage.topY - 0.11, stage.frontZ] });
     }
-    const front = trayFrontZ - 0.07;
+    const front = TRAY_FRONT_Z - 0.07;
     this.scene.add(this.boxMesh({ size: [table.width + 0.12, 0.36, 0.16], center: [0, CATCH_FLOOR_Y + 0.05, front] }, materials.rail!));
     for (let i = -5; i <= 5; i += 1) {
       trim.push({ size: [0.23, 0.024, 0.018], center: [i * 0.39, CATCH_FLOOR_Y + 0.08, front + 0.086] });

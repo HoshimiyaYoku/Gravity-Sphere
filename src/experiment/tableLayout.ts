@@ -137,28 +137,46 @@ export const REWARD_GUIDES = [-1, 1].map((side): TableBox => {
   };
 });
 
-export const FRONT_CATCH_TRAY = boxAcrossZ(table.width + 0.35, CATCH_FLOOR_Y - 0.12, CATCH_FLOOR_Y, table.lower.frontZ, table.lower.frontZ + 2.15);
+export const TRAY_FRONT_Z = table.lower.frontZ + 3.0;
+export const FRONT_CATCH_TRAY = boxAcrossZ(table.width + 0.35, CATCH_FLOOR_Y - 0.12, CATCH_FLOOR_Y, table.lower.frontZ, TRAY_FRONT_Z);
 
-// Side glazing follows the existing sill heights. The only upper window is at the shared feed.
-export const GUARD_TOP_Y = table.lower.topY + MAX_TOWER_LEVELS * spherePitch + 0.60;
+// Each trapezoid describes the visible inner face and its outward extrusion.
+export interface GuardPane {
+  face: [Triple, Triple, Triple, Triple];
+  outward: Triple;
+}
+
+const wingHeight = table.lower.topY + MAX_TOWER_LEVELS * spherePitch + 0.60;
 const inlet = upperRailGeometry('playerLeft');
 const inletZ = inlet.start[2] + (Math.abs(inlet.start[0]) - halfWidth) / Math.tan(inlet.yaw);
 const windowHalfWidth = 0.55;
 const slotLintelY = table.lower.topY + 1.42;
-const trayFrontZ = FRONT_CATCH_TRAY.center[2] + FRONT_CATCH_TRAY.size[2] / 2;
-export const TRAY_GLASS = boxAcrossZ(table.width + railThickness * 2, CATCH_FLOOR_Y,
-  GUARD_TOP_Y, trayFrontZ, trayFrontZ + railThickness);
 
-export const SIDE_GUARDS = [-1, 1].map(side => {
-  const x = side * (halfWidth + railThickness / 2);
-  const pane = (bottom: number, rear: number, front: number) => boxAcrossZ(railThickness, bottom, GUARD_TOP_Y, rear, front, x);
+const shoulderY = 3.65;
+const notchY = 1.2;
+const outerX = halfWidth + railThickness;
+
+export const TRAY_WINGS: GuardPane[] = [-1, 1].map(side => ({
+  face: [[0, CATCH_FLOOR_Y, TRAY_FRONT_Z], [0, notchY, TRAY_FRONT_Z],
+    [side * outerX, shoulderY, TRAY_FRONT_Z], [side * outerX, CATCH_FLOOR_Y, TRAY_FRONT_Z]],
+  outward: [0, 0, railThickness],
+}));
+
+export const SIDE_WINGS = [-1, 1].map(side => {
+  const x = side * halfWidth;
+  const pane = (rear: number, front: number, bottom: number, rearTop: number, frontTop: number): GuardPane => ({
+    face: [[x, bottom, rear], [x, rearTop, rear], [x, frontTop, front], [x, bottom, front]],
+    outward: [side * railThickness, 0, 0],
+  });
+  const inletTop = inlet.start[1] + 0.77;
   return [
-    pane(sideRails[0][2], backingRearZ(0), inletZ - windowHalfWidth),
-    pane(inlet.start[1] + 0.62, inletZ - windowHalfWidth, inletZ + windowHalfWidth),
-    pane(sideRails[0][2], inletZ + windowHalfWidth, table.upper.frontZ),
-    pane(sideRails[1][2], table.upper.frontZ, table.sideOpening.rearZ),
-    pane(slotLintelY, table.sideOpening.rearZ, table.lower.frontZ),
-    pane(CATCH_FLOOR_Y, table.lower.frontZ, trayFrontZ),
+    pane(backingRearZ(0), inletZ - windowHalfWidth, sideRails[0][2], 2.10, inletTop),
+    pane(inletZ - windowHalfWidth, inletZ + windowHalfWidth, inlet.start[1] + 0.62, inletTop, inletTop),
+    pane(inletZ + windowHalfWidth, table.upper.frontZ, sideRails[0][2], inletTop, 5.4),
+    pane(table.upper.frontZ, table.lower.rearZ + 0.75, sideRails[1][2], 5.4, wingHeight),
+    pane(table.lower.rearZ + 0.75, table.sideOpening.rearZ, sideRails[1][2], wingHeight, wingHeight),
+    pane(table.sideOpening.rearZ, table.lower.frontZ, slotLintelY, wingHeight, wingHeight),
+    pane(table.lower.frontZ, TRAY_FRONT_Z, CATCH_FLOOR_Y, wingHeight, shoulderY),
   ];
 });
 
@@ -192,7 +210,7 @@ export const TABLE_BOXES: ReadonlyArray<{ box: TableBox; material: TableMaterial
 const sideSensorWidth = 1.25;
 const sideSensorX = halfWidth + EXPERIMENT_CONFIG.ball.radius + 0.01 + sideSensorWidth / 2;
 export const OUTLETS: ReadonlyArray<{ outlet: Outlet; box: TableBox }> = [
-  { outlet: 'front', box: boxAcrossZ(table.width + 0.32, CATCH_FLOOR_Y, -0.54, table.lower.frontZ, table.lower.frontZ + 2.2) },
+  { outlet: 'front', box: boxAcrossZ(table.width + 0.32, CATCH_FLOOR_Y, -0.54, table.lower.frontZ, TRAY_FRONT_Z + 0.05) },
   ...([-1, 1] as const).map((side): { outlet: Outlet; box: TableBox } => ({
     outlet: side < 0 ? 'left' : 'right',
     box: boxAcrossZ(sideSensorWidth, CATCH_FLOOR_Y, -0.16, table.sideOpening.rearZ - 0.13, table.sideOpening.frontZ + 0.13, side * sideSensorX),

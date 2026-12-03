@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { EXPERIMENT_CONFIG } from '../config/experiment';
-import { backingRearZ, CATCH_FLOOR_Y, FRONT_CATCH_TRAY, UPPER_RAILS, upperRailGeometry } from '../experiment/tableLayout';
+import { backingRearZ, CATCH_FLOOR_Y, FRONT_CATCH_TRAY, TRAY_WINGS, UPPER_RAILS, upperRailGeometry } from '../experiment/tableLayout';
 import { castBrass, observatoryPlate } from './observatory';
 
 // World-space mount shared by the glass and the casting that supports it.
@@ -125,6 +125,13 @@ export function createObservatoryCabinet() {
     drum(brass, x, top - 0.14, zz, 1.02, 0.75, 0.26, 12);
   }
   // Flush inlay in the receiving basin, visible between actual falling balls.
+  // A hairline brass bevel picks out the low V at the collection bay.
+  for (const { face } of TRAY_WINGS) {
+    const [x0, y0, z] = face[1];
+    const [x1, y1] = face[2];
+    box(brass, (x0 + x1) / 2, (y0 + y1) / 2 - 0.023, z + 0.02,
+      Math.hypot(x1 - x0, y1 - y0), 0.042, 0.038, Math.atan2(y1 - y0, x1 - x0));
+  }
   const trayCenter = FRONT_CATCH_TRAY.center[2];
   const trayDepth = FRONT_CATCH_TRAY.size[2];
   const trayFront = trayCenter + trayDepth / 2;

@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 
 import { DEFAULT_TUNING, EXPERIMENT_CONFIG } from '../config/experiment';
 import { PIECES } from './pieces';
-import { LOWER_STAGE, PUSHER_BOX, STAGES, TABLE_BOXES, pusherStroke, pusherTopY, upperRailGeometry } from './tableLayout';
+import { LOWER_STAGE, PUSHER_BOX, STAGES, TABLE_BOXES, TRAY_FRONT_Z, pusherStroke, pusherTopY, upperRailGeometry } from './tableLayout';
 import { createPieceBody, createTableBodies, positionPusher } from './tablePhysics';
 
 const { ball, physics, table } = EXPERIMENT_CONFIG;
@@ -88,6 +88,25 @@ describe('half-deck cuboid pushers', () => {
     } finally {
       world.free();
     }
+  });
+
+  it('has a physical V opening above the collection bay and a full-height wing next to the tower', () => {
+    const world = new RAPIER.World(physics.gravity);
+    try {
+      createTableBodies(world, DEFAULT_TUNING.friction);
+      world.step();
+      const front = (x: number, y: number) => world.castRay(
+        new RAPIER.Ray({ x, y, z: TRAY_FRONT_Z - 0.3 }, { x: 0, y: 0, z: 1 }), 0.5, true);
+      expect(front(0, 2.4)).toBeNull();
+      expect(front(0, 0.6)).not.toBeNull();
+      for (const side of [-1, 1]) {
+        expect(front(side * 2.1, 2.4)).not.toBeNull();
+        const wing = (z: number) => world.castRay(
+          new RAPIER.Ray({ x: side * 2.15, y: 6.8, z }, { x: side, y: 0, z: 0 }), 0.5, true);
+        expect(wing(3.5)).not.toBeNull();
+        expect(wing(table.upper.rearZ)).toBeNull();
+      }
+    } finally { world.free(); }
   });
 
   it('leaves the last deck open across the center and both ends of the front edge', () => {
