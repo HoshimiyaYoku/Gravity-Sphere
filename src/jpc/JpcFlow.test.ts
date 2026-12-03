@@ -66,7 +66,7 @@ function runDraw(mode: 'gate' | 'jp' | 'balance' | 'star' | 'ember', seed: numbe
 
 it.each([[0, true], [Math.PI / 3, false]] as const)('resolves the automatic gate from screen angle %f with the same ball trajectory', (angle, passed) => {
   const { callbacks } = runDraw('gate', 1, angle);
-  expect(callbacks.onGateResult.mock.calls).toEqual([[passed, false]]);
+  expect(callbacks.onGateResult.mock.calls).toEqual([[passed, false, passed ? 0 : 50]]);
   expect(callbacks.onTypeLocked).not.toHaveBeenCalled();
 });
 
@@ -140,5 +140,5 @@ it('releases a 3000-value tower and keeps drawing until a stop pocket', () => {
 it('keeps ignition progress across individual draws and a miss', () => {
   const { callbacks, dials } = runDraw('gate', 1, 0, true, [], [0, Math.PI / 3, 0, 0, 0]);
   expect(dials).toEqual(Array(5).fill('gate'));
-  expect(callbacks.onGateResult.mock.calls).toEqual([[true, false], [false, false], [true, false], [true, true], [true, false]]);
+  expect(callbacks.onGateResult.mock.calls).toEqual([[true, false, 0], [false, false, 50], [true, false, 0], [true, true, 0], [true, false, 0]]);
 });

@@ -293,13 +293,13 @@ async function boot(): Promise<void> {
     screenFocus.textContent = closeUp ? '返回全景' : '主屏近景';
   });
   const jpc = createJpcFlow(element('jpc-controls'), experiment.cabinet, experiment.jackpotBoards, {
-    onGateResult: (passed, completed) => {
+    onGateResult: (passed, completed, supplyBalls) => {
       void audio.play(completed ? 'award' : 'reveal');
       experiment.cabinet.screen.showIgnition(passed, completed);
       if (completed) earnedQualifications += 1;
-      if (!passed) experiment.awardBalls(6);
+      if (supplyBalls) experiment.awardBalls(supplyBalls);
       appendLog(completed ? '遗迹复燃 · 获得实体金色资格球'
-        : passed ? `点火成功 · ${jpc.ignitionProgress}/3` : '火种熄灭 · 获得 6 球 · 点火进度保留');
+        : passed ? `点火成功 · ${jpc.ignitionProgress}/3` : `炉温回落 · 上轨补给 ${supplyBalls} 球 · 点火进度保留`);
       miniCooldown = MINI_DRAW_INTERVAL;
     },
     onTypeLocked: (label) => {

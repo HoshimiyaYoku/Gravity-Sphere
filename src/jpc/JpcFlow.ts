@@ -1,6 +1,6 @@
 import { STAR_BALLS_PER_LEVEL, STAR_TOWER_RELEASE_BALLS, type BallTowerReward } from '../config/ballTower';
 import { FixedStepRunner } from '../core/FixedStepRunner';
-import { passesAtWheelAngle, type ChanceMode } from '../draw/GateChallenge';
+import { IGNITION_MISS_BALLS, passesAtWheelAngle, type ChanceMode } from '../draw/GateChallenge';
 import { StarTowerDraw, STAR_POCKET_INCREMENT, EMBER_JACKPOT, EMBER_STAGE_AWARDS, JP_TYPES, RED_TARGETS, redAdvances, jpTypeAtWheelAngle, type JpType, type JpId } from '../draw/JpTypeDraw';
 import { BALANCE_DRAW_OPTIONS, MINI_DRAW_OPTIONS, indexAtWheelAngle, miniDrawIndexAtWheelAngle, type MiniDrawOption } from '../draw/miniGameDraw';
 import { DRAW_LAYOUT, DRAW_RAIL, SingleHolePhysics } from '../draw/SingleHolePhysics';
@@ -14,7 +14,7 @@ const DISPLAY_WHEEL_SPEED = 2; // radians per second
 const FULL_TURN = 2 * Math.PI;
 
 interface Callbacks {
-  onGateResult: (passed: boolean, completed: boolean) => void;
+  onGateResult: (passed: boolean, completed: boolean, supplyBalls: number) => void;
   onTypeLocked: (label: string) => void;
   onMiniResult: (result: MiniDrawOption) => void;
   onPrize: (payout: number) => void;
@@ -133,12 +133,13 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     } else if (passed !== undefined) {
       if (passed) lights++;
       const completed = lights === 3;
-      const label = completed ? '核心复燃 · 发出金色资格球' : passed ? '火种点亮 · 火光已留存' : '炉温回落 · 补给 6 球，火光保留';
+      const supplyBalls = passed ? 0 : IGNITION_MISS_BALLS;
+      const label = completed ? '核心复燃 · 发出金色资格球' : passed ? '火种点亮 · 火光已留存' : `炉温回落 · 上轨补给 ${supplyBalls} 球，火光保留`;
       cabinet.setDisplay(`遗迹复燃 · ${lights}/3 已点亮`, label);
       cabinet.setPresentation('idle');
       status.textContent = label;
       if (completed) lights = 0;
-      callbacks.onGateResult(passed, completed);
+      callbacks.onGateResult(passed, completed, supplyBalls);
       holdResult();
     } else if (jp) {
       callbacks.onTypeLocked(jp.label);

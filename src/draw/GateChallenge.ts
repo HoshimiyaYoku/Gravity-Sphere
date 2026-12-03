@@ -1,5 +1,7 @@
 import { indexAtWheelAngle } from './miniGameDraw';
 
+export const IGNITION_MISS_BALLS = 50;
+
 const gateWin = { label: '点火', color: 0x70c5a6, pass: true };
 const gateMiss = { label: '冷却', color: 0x8496a2, pass: false };
 
