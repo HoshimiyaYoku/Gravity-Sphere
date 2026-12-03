@@ -1,6 +1,6 @@
 import { BallAccount, BALL_TOP_UP } from './core/BallAccount';
 import { CabinetAudio } from './audio/CabinetAudio';
-import { towerLevels } from './config/ballTower';
+import { STAR_TOWER_RELEASE_BALLS, towerLevels } from './config/ballTower';
 import RAPIER from '@dimforge/rapier3d-compat';
 
 import './style.css';
@@ -42,17 +42,22 @@ async function boot(): Promise<void> {
   const account = new BallAccount(storage);
   const audio = new CabinetAudio(storage);
   const soundButton = element<HTMLButtonElement>('cabinet-sound');
+  const onBallImpact = () => { void audio.play('impact'); };
+  const syncImpacts = () => experiment.setBallImpactListener(audio.supported && !audio.muted ? onBallImpact : undefined);
   const showSoundSetting = () => {
     soundButton.disabled = !audio.supported;
     soundButton.textContent = !audio.supported ? '音效不可用' : audio.muted ? '音效 关' : '音效 开';
     soundButton.setAttribute('aria-pressed', String(audio.supported && !audio.muted));
   };
   const unlockAudio = (event: MouseEvent) => {
-    if (event.target !== soundButton) audio.unlock();
+    if (event.target === soundButton) return;
+    audio.unlock();
+    syncImpacts();
   };
   document.addEventListener('click', unlockAudio, true);
   soundButton.addEventListener('click', () => {
     audio.toggleMute();
+    syncImpacts();
     showSoundSetting();
   });
   showSoundSetting();
@@ -211,9 +216,9 @@ async function boot(): Promise<void> {
     add('JP 塔待升', snapshot.jackpotTowersQueued);
     add('普通塔待升', snapshot.towerQueued - snapshot.jackpotTowersQueued);
     const reward = snapshot.activeTowerReward;
-    const detail = reward ? `圆柱塔 · ${towerLevels(reward)} 层 · ${9 * towerLevels(reward)} 金球` : '';
+    const detail = reward ? `球塔奖励 ${reward.payout} 球 · 塔高 ${towerLevels(reward)} 层` : '';
     const towerHint = snapshot.towerPhase === 'on-table' ? (reward?.shape === 'cylinder' ? ' · 挤倒或推出领奖' : ' · 推出正面领奖') : '';
-    const towerText = reward ? `${detail} · ${reward.payout} 球${towerHint}` : '';
+    const towerText = reward ? `${detail}${towerHint}` : '';
     if (towerStatus.textContent !== towerText) towerStatus.textContent = towerText;
     towerStatus.hidden = !towerText;
     experiment.cabinet.screen.setMachine(snapshot.towerPhase, reward, snapshot.qualification, stressMode, snapshot.paused);
@@ -393,7 +398,7 @@ async function boot(): Promise<void> {
   for (const id of ['ember', 'star'] as const) {
     element('test-' + id).addEventListener('click', () => { if (!stressMode) jpc.previewChallenge(id); });
   }
-  element('tower-star').addEventListener('click', () => experiment.requestTower({ kind: 'jackpot', shape: 'cylinder', levels: 12, payout: 1500 }));
+  element('tower-star').addEventListener('click', () => experiment.requestTower({ kind: 'jackpot', shape: 'cylinder', payout: STAR_TOWER_RELEASE_BALLS }));
   drive.addEventListener('click', () => experiment.toggleDrive());
   pause.addEventListener('click', () => experiment.togglePause());
   topUp.addEventListener('click', () => {

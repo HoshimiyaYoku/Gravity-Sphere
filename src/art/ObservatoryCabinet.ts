@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { CATCH_FLOOR_Y, UPPER_RAILS, upperRailGeometry } from '../experiment/tableLayout';
+import { EXPERIMENT_CONFIG } from '../config/experiment';
+import { backingRearZ, CATCH_FLOOR_Y, FRONT_CATCH_TRAY, UPPER_RAILS, upperRailGeometry } from '../experiment/tableLayout';
 import { castBrass, observatoryPlate } from './observatory';
 
 // World-space mount shared by the glass and the casting that supports it.
@@ -37,6 +38,10 @@ export function createObservatoryCabinet() {
   // Twin stepped pylons carry the screen. The illuminated sight glasses sit
   // in the outer columns, well behind all four feed/return rails.
   const { z } = SCREEN_MOUNT;
+  const { upper, lower, sideOpening } = EXPERIMENT_CONFIG.table;
+  const cheekRear = backingRearZ(0);
+  const cheekFront = sideOpening.rearZ - 0.3;
+  const cheekLength = cheekFront - cheekRear;
   for (const side of [-1, 1]) {
     const x = side * 6.45;
     box(iron, x, -1.83, z, 1.27, 0.55, 1.45);
@@ -53,18 +58,22 @@ export function createObservatoryCabinet() {
     box(brass, side * 3.42, 0.39, z + 0.29, 0.055, 5.36, 0.04, -side * 0.66);
     // Stepped cheek casting under the playfield, ending before the side chute.
     const cheek = new THREE.Shape();
-    cheek.moveTo(-6.86, -1.66); cheek.lineTo(-6.86, 1.40);
-    cheek.lineTo(-2.2, 1.40); cheek.lineTo(-1.03, 0.55);
-    cheek.lineTo(0.32, 0.55); cheek.lineTo(1.64, -0.36);
-    cheek.lineTo(2.61, -0.36); cheek.lineTo(2.61, -1.66); cheek.closePath();
+    cheek.moveTo(cheekRear, CATCH_FLOOR_Y);
+    cheek.lineTo(cheekRear, upper.topY - upper.thickness);
+    cheek.lineTo(upper.frontZ - 0.72, upper.topY - upper.thickness);
+    cheek.lineTo(lower.rearZ, lower.topY - lower.thickness);
+    cheek.lineTo(cheekFront, lower.topY - lower.thickness);
+    cheek.lineTo(cheekFront, CATCH_FLOOR_Y);
+    cheek.closePath();
     const casting = new THREE.ExtrudeGeometry(cheek, { depth: 0.19, bevelEnabled: false });
     // Extrusion local X follows table Z. Convert the flat faces to indexed
     // geometry so the casting joins the rest of the enamel in one draw.
     casting.rotateY(-Math.PI / 2);
     casting.setIndex(Array.from({ length: casting.getAttribute('position').count }, (_, i) => i));
     part(casting, enamel, side * 2.55 + 0.095, 0, 0);
-    box(copper, side * 2.63, -0.55, -2.06, 0.16, 0.18, 9.48);
-    for (const zz of [-5.95, -2.58, 0.4, 2.54]) {
+    box(copper, side * 2.63, -0.55, (cheekRear + cheekFront) / 2, 0.16, 0.18, cheekLength);
+    for (const fraction of [0.09, 0.43, 0.75, 0.97]) {
+      const zz = cheekRear + fraction * cheekLength;
       box(iron, side * 2.62, -0.91, zz, 0.31, 1.93, 0.36);
       box(brass, side * 2.62, -0.53, zz, 0.35, 0.09, 0.42);
     }
@@ -116,20 +125,24 @@ export function createObservatoryCabinet() {
     drum(brass, x, top - 0.14, zz, 1.02, 0.75, 0.26, 12);
   }
   // Flush inlay in the receiving basin, visible between actual falling balls.
+  const trayCenter = FRONT_CATCH_TRAY.center[2];
+  const trayDepth = FRONT_CATCH_TRAY.size[2];
+  const trayFront = trayCenter + trayDepth / 2;
   for (const r of [0.46, 0.53, 0.83]) {
-    part(new THREE.TorusGeometry(r, 0.012, 3, 36), brass, 0, CATCH_FLOOR_Y + 0.005, 6.28, 0, Math.PI / 2);
+    part(new THREE.TorusGeometry(r, 0.012, 3, 36), brass, 0, CATCH_FLOOR_Y + 0.005, trayCenter, 0, Math.PI / 2);
   }
   for (const side of [-1, 1]) {
-    box(enamel, side * 2.67, CATCH_FLOOR_Y - 0.18, 6.31, 0.25, 0.44, 2.14);
-    box(brass, side * 2.68, CATCH_FLOOR_Y + 0.053, 6.31, 0.16, 0.032, 2.15);
-    box(copper, side * 1.55, CATCH_FLOOR_Y + 0.003, 6.28, 1.14, 0.012, 0.032);
+    box(enamel, side * 2.67, CATCH_FLOOR_Y - 0.18, trayCenter, 0.25, 0.44, trayDepth);
+    box(brass, side * 2.68, CATCH_FLOOR_Y + 0.053, trayCenter, 0.16, 0.032, trayDepth);
+    box(copper, side * 1.55, CATCH_FLOOR_Y + 0.003, trayCenter, 1.14, 0.012, 0.032);
   }
   // Front fascia is below the lip of the receiving tray.
-  box(enamel, 0, -1.78, 7.33, 5.31, 0.61, 0.24);
-  for (const y of [-1.51, -2.04]) box(brass, 0, y, 7.46, 5.32, 0.045, 0.055);
+  const fasciaY = CATCH_FLOOR_Y - 0.12;
+  box(enamel, 0, fasciaY, trayFront - 0.02, 5.31, 0.61, 0.24);
+  for (const dy of [0.27, -0.26]) box(brass, 0, fasciaY + dy, trayFront + 0.11, 5.32, 0.045, 0.055);
   for (const side of [-1, 1]) {
-    for (let i = 0; i < 6; i++) box(copper, side * (1.15 + i * 0.22), -1.78, 7.47, 0.085, 0.31, 0.05, side * -0.35);
-    box(brass, side * 2.55, -1.78, 7.48, 0.11, 0.53, 0.09);
+    for (let i = 0; i < 6; i++) box(copper, side * (1.15 + i * 0.22), fasciaY, trayFront + 0.12, 0.085, 0.31, 0.05, side * -0.35);
+    box(brass, side * 2.55, fasciaY, trayFront + 0.13, 0.11, 0.53, 0.09);
   }
   for (const [material, pieces] of castings) {
     const mesh = new THREE.Mesh(mergeGeometries(pieces)!, material);
@@ -140,7 +153,7 @@ export function createObservatoryCabinet() {
   plaqueMap.colorSpace = THREE.SRGBColorSpace;
   const plaque = new THREE.Mesh(new THREE.PlaneGeometry(1.96, 0.49),
     new THREE.MeshStandardMaterial({ map: plaqueMap, metalness: 0.22, roughness: 0.55 }));
-  plaque.position.set(0, -1.78, 7.49);
+  plaque.position.set(0, fasciaY, trayFront + 0.14);
   group.add(plaque);
   return { group, disposeTextures() { brassMap.dispose(); plaqueMap.dispose(); } };
 }

@@ -7,10 +7,9 @@ export const EXPERIMENT_CONFIG = {
   },
   table: {
     width: 4.8,
-    upper: { rearZ: -4.48, frontZ: -0.88, topY: 1.48, thickness: 0.19 },
-    middle: { rearZ: -0.88, frontZ: 1.64, topY: 0.74, thickness: 0.19 },
-    lower: { rearZ: 1.64, frontZ: 5.20, topY: 0, thickness: 0.19 },
-    sideOpening: { rearZ: 2.92, frontZ: 5.20, maxHeight: 0.35, edgeDrop: 0.030 },
+    upper: { rearZ: -4.48, frontZ: 0.64, topY: 0.74, thickness: 0.19 },
+    lower: { rearZ: 0.64, frontZ: 6.24, topY: 0, thickness: 0.19 },
+    sideOpening: { rearZ: 4.62, frontZ: 6.24, maxHeight: 0.35, edgeDrop: 0.030 },
     cycleSeconds: 3.6,
   },
   ball: {

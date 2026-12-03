@@ -6,7 +6,7 @@ import { SeededRandom } from '../core/SeededRandom';
 import { SettlementLedger } from '../core/SettlementLedger';
 import type { MiniGameBall } from '../draw/miniGameDraw';
 import { PIECES, PIECE_SHAPES, type PieceShape, type ShapeSelection } from './pieces';
-import { ballTowerLayout, CATCH_FLOOR_Y, CATCH_SETTLE_Y, cylinderTowerBalls, initialSurfaceY, pusherStroke, STAGES, UPPER_FEED, UPPER_RAILS, upperRailGeometry, type FeedSide, type Outlet, type UpperFeed } from './tableLayout';
+import { ballTowerLayout, CATCH_FLOOR_Y, CATCH_SETTLE_Y, cylinderTowerBalls, initialSurfaceY, LOWER_STAGE, pusherStroke, PUSHER_BOX, STAGES, UPPER_FEED, UPPER_RAILS, upperRailGeometry, type FeedSide, type Outlet, type UpperFeed } from './tableLayout';
 import { applyRollingDrag, createBallTower, createPieceBody, createTableBodies, createUpperFeedRails, positionPusher } from './tablePhysics';
 
 const { ball, physics, table, seed } = EXPERIMENT_CONFIG;
@@ -40,6 +40,9 @@ interface FeedOrder {
 const railFeedInterval = 0.20;
 const stressFeedInterval = 0.55;
 const stressBatchSize = 12;
+const audibleImpactImpulse = 0.003;
+const impactSpacingSeconds = 0.15;
+const maxImpactChecksPerStep = 12;
 
 export class TableSimulation {
   readonly world = new RAPIER.World(physics.gravity);
@@ -71,6 +74,8 @@ export class TableSimulation {
   private nextRewardRail: UpperFeed = 'playerLeft';
   private driveSeconds = 0;
   private readonly pendingExits = new Map<number, Outlet>();
+  private onBallImpact?: () => void;
+  private nextImpactAt = 0;
   tower: RAPIER.RigidBody | undefined;
   towerPhase: 'idle' | 'retracting' | 'lifting' | 'returning' | 'on-table' = 'idle';
   towerCredits = 0;
@@ -97,6 +102,16 @@ export class TableSimulation {
   get towerQueued(): number { return this.towerOrders.length; }
   get jackpotTowersQueued(): number { return this.towerOrders.filter(tower => tower.kind === 'jackpot').length; }
 
+  setBallImpactListener(listener?: () => void): void {
+    if (this.stressTotal) listener = undefined;
+    if (this.onBallImpact === listener) return;
+    this.onBallImpact = listener;
+    const events = listener ? RAPIER.ActiveEvents.COLLISION_EVENTS : RAPIER.ActiveEvents.NONE;
+    for (const piece of this.pieces.values()) {
+      if (!PIECES[piece.shape].vertices) piece.collider.setActiveEvents(events);
+    }
+  }
+
   setTuning<K extends keyof Tuning>(key: K, value: Tuning[K]): void {
     this.tuning[key] = value;
     if (key === 'friction') {
@@ -117,14 +132,14 @@ export class TableSimulation {
   }
 
   private stepLowerPusher(dt: number): void {
-    const pusher = this.pushers[2]!;
+    const pusher = this.pushers[LOWER_STAGE]!;
     const next = this.towerOrders[0];
     const hasRoom = !next || this.pieces.size + 9 * towerLevels(next) <= ball.hardLimit;
     if (next && hasRoom && this.towerPhase === 'idle') {
       this.activeTowerReward = this.towerOrders.shift()!;
       this.towerPhase = 'retracting';
     }
-    const { restZ, parkedZ } = pusherStroke(2);
+    const { restZ, parkedZ } = pusherStroke(LOWER_STAGE);
     const pos = pusher.translation();
     if (this.towerPhase === 'retracting') {
       const z = Math.max(parkedZ, pos.z - 1.2 * dt);
@@ -151,12 +166,12 @@ export class TableSimulation {
       pusher.setNextKinematicTranslation({ ...pos, z });
       if (z === restZ) {
         this.towerPhase = this.tower ? 'on-table' : 'idle';
-        this.lowerDriveSeconds = 2 * table.cycleSeconds * 0.31;
+        this.lowerDriveSeconds = LOWER_STAGE * table.cycleSeconds * 0.31;
         if (this.activeTowerReward?.shape === 'cylinder') this.tower!.setEnabledRotations(true, true, true, true);
       }
     } else if (this.running) {
       this.lowerDriveSeconds += dt;
-      positionPusher(pusher, 2, this.lowerDriveSeconds);
+      positionPusher(pusher, LOWER_STAGE, this.lowerDriveSeconds);
     }
   }
 
@@ -169,6 +184,7 @@ export class TableSimulation {
   }
 
   startStressFeed(shape: ShapeSelection): void {
+    this.setBallImpactListener(undefined);
     this.stressFed = this.totalSpawned;
     this.stressTotal = this.stressFed;
     const remaining = ball.stressCount - this.stressFed;
@@ -177,6 +193,7 @@ export class TableSimulation {
   }
 
   loadCrowdStress(count: 600 | 1000): void {
+    this.setBallImpactListener(undefined);
     this.crowdStress = true;
     this.stressTotal = count;
     const spacing = 0.322;
@@ -216,7 +233,7 @@ export class TableSimulation {
 
     if (this.running) {
       this.driveSeconds += dt;
-      for (let index = 0; index < 2; index += 1) positionPusher(this.pushers[index]!, index, this.driveSeconds);
+      positionPusher(this.pushers[0]!, 0, this.driveSeconds);
     }
     this.stepLowerPusher(dt);
     this.world.step(this.queue);
@@ -256,6 +273,7 @@ export class TableSimulation {
       this.world, { x, y: y + PIECES[shape].clearance, z }, shape,
       qualified ? 0 : this.random.range(-Math.PI, Math.PI), this.tuning.friction, this.tuning.rollingDrag,
     );
+    if (this.onBallImpact && !PIECES[shape].vertices) collider.setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS);
     if (options.velocity) body.setLinvel(options.velocity, true);
     const id = `ball-${String(number).padStart(4, '0')}`;
     const piece = { id, number, shape, qualified, gold: options.gold, miniGame: options.miniGame, body, collider };
@@ -267,22 +285,21 @@ export class TableSimulation {
   }
 
   private populate(shape: ShapeSelection, preloadGate: boolean): void {
+    const lowerStock = Math.round(ball.initialCount * 0.6);
     for (const [stageIndex, stage] of STAGES.entries()) {
       // Leave a clear center lane on the lower deck.
       const lower = stage === table.lower;
-      const count = ball.initialCount / STAGES.length + (lower ? 6 : stage === table.middle ? -6 : 0);
-      const columns = 11;
+      const count = lower ? lowerStock : ball.initialCount - lowerStock;
+      const columns = lower ? 11 : 9;
       const centerColumn = (columns - 1) / 2;
-      const columnSpacing = 4.08 / (columns - 1);
+      const columnSpacing = (lower ? 3.64 : 4.08) / (columns - 1);
       const lipSetback = lower ? 0.145 : 0.18;
       const rowSpacing = lower ? 0.30 : 0.305;
       for (let index = 0; index < count; index += 1) {
         const slot = lower && index >= centerColumn ? index + 1 : index;
         const column = slot % columns - centerColumn;
-        // Leave the outermost starting lanes clear of the recessed side lips.
-        const edgeClearance = lower && Math.abs(column) === centerColumn ? 0.35 : 0;
         const lateralJitter = this.random.range(-0.013, 0.013);
-        const x = column * columnSpacing - Math.sign(column) * edgeClearance + (lower && column === 0 ? 0 : lateralJitter);
+        const x = column * columnSpacing + (lower && column === 0 ? 0 : lateralJitter);
         // Set the center of the starting stock back from the lower lip.
         const laneSetback = lower && slot % columns === centerColumn ? 0.23 : 0;
         const z = stage.frontZ - lipSetback - Math.floor(slot / columns) * rowSpacing - laneSetback + this.random.range(-0.005, 0.005);
@@ -295,7 +312,8 @@ export class TableSimulation {
   }
 
   private feed(route: FeedRoute): boolean {
-    const reserve = this.activeTowerReward ? 9 * towerLevels(this.activeTowerReward) : 0;
+    const towerToAccommodate = this.activeTowerReward ?? this.towerOrders[0];
+    const reserve = towerToAccommodate ? 9 * towerLevels(towerToAccommodate) : 0;
     const limit = Math.min(this.tuning.activeLimit, ball.hardLimit - reserve);
     if (this.seconds < this.feedReadyAt[route] || this.pieces.size >= limit) return false;
     const orderIndex = this.feedOrders.findIndex((order) => order.route === route);
@@ -356,9 +374,9 @@ export class TableSimulation {
     }
     for (let index = 0; index < count; index += 1) {
       const x = (lanes[index]! - (laneCount - 1) / 2) * 0.383 + this.random.range(-0.015, 0.015);
-      const stage = STAGES[(this.stressFed + index) % STAGES.length]!;
-      const z = (stage.rearZ + stage.frontZ) / 2 + 0.23 + this.random.range(-0.11, 0.11);
-      this.createPiece(x, stage.topY + 0.30, z, order.shape);
+      // Load the pressure line on the long final deck. The upper tier still contains its initial stock.
+      const z = table.lower.rearZ + PUSHER_BOX.size[2] + 0.04 + this.random.range(-0.18, 0.18);
+      this.createPiece(x, table.lower.topY + 0.30, z, order.shape);
     }
     this.stressFed += count;
   }
@@ -420,11 +438,26 @@ export class TableSimulation {
 
   private collectExits(): void {
     let towerReachedFront = false;
+    let impactChecks = 0;
     this.queue.drainCollisionEvents((first, second, started) => {
       if (!started) return;
       const firstOutlet = this.outletByHandle.get(first);
       const outlet = firstOutlet ?? this.outletByHandle.get(second);
-      if (!outlet) return;
+      if (!outlet) {
+        if (!this.onBallImpact || this.seconds < this.nextImpactAt || impactChecks >= maxImpactChecksPerStep) return;
+        const a = this.pieces.get(first);
+        const b = this.pieces.get(second);
+        if (!a || !b || PIECES[a.shape].vertices || PIECES[b.shape].vertices) return;
+        impactChecks++;
+        // Two spheres have a single contact point. Resting contacts never retrigger.
+        this.world.contactPair(a.collider, b.collider, manifold => {
+          if (manifold.numContacts() && manifold.contactImpulse(0) >= audibleImpactImpulse) {
+            this.nextImpactAt = this.seconds + impactSpacingSeconds;
+            this.onBallImpact?.();
+          }
+        });
+        return;
+      }
       const handle = firstOutlet ? second : first;
       if (this.tower && (this.towerPhase === 'on-table' || this.towerPhase === 'returning') && handle === this.tower.collider(0).handle) {
         if (outlet === 'front') towerReachedFront = true;

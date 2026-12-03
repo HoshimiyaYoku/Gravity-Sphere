@@ -11,7 +11,7 @@ import { SCREEN_HEIGHT, SCREEN_WIDTH } from '../draw/ObservatoryScreen';
 import { SingleHoleView } from '../draw/SingleHoleView';
 import { JackpotWheelView } from '../jpc/JackpotWheelView';
 import { PIECES, PIECE_SHAPES, type PieceShape, type ShapeSelection } from './pieces';
-import { CATCH_FLOOR_Y, cylinderTowerBalls, ballTowerLayout, PUSHER_BOX, STAGES, TABLE_BOXES, UPPER_FEED, UPPER_RAILS, createLowerDeckMeshData, upperRailGeometry, type FeedSide, type TableBox, type UpperFeed } from './tableLayout';
+import { backingRearZ, CATCH_FLOOR_Y, cylinderTowerBalls, ballTowerLayout, FRONT_CATCH_TRAY, PUSHER_BOX, STAGES, TABLE_BOXES, UPPER_FEED, UPPER_RAILS, createLowerDeckMeshData, upperRailGeometry, type FeedSide, type TableBox, type UpperFeed } from './tableLayout';
 import { TableSimulation, type ExperimentEvent } from './TableSimulation';
 
 export type { ExperimentEvent } from './TableSimulation';
@@ -53,6 +53,7 @@ interface ExperimentCallbacks {
 const { ball, physics } = EXPERIMENT_CONFIG;
 const debugLineLimit = 240;
 const cabinetFov = 40;
+const trayFrontZ = FRONT_CATCH_TRAY.center[2] + FRONT_CATCH_TRAY.size[2] / 2;
 const ordinaryColor = new THREE.Color(0xd4dccc);
 const qualificationColor = new THREE.Color(0xffcd45);
 const miniGameColors = { wheel: new THREE.Color(MINI_GAME_BALLS.wheel.color), gate: new THREE.Color(MINI_GAME_BALLS.gate.color), balance: new THREE.Color(MINI_GAME_BALLS.balance.color) };
@@ -89,12 +90,15 @@ export class PushTableExperiment {
   private readonly pusherViews: THREE.Mesh[] = [];
   private readonly towerView = new THREE.Group();
   private column!: THREE.InstancedMesh;
+  private towerCase!: THREE.Mesh;
+  private towerRings!: THREE.InstancedMesh;
+  private towerFoot!: THREE.Mesh;
   private shownLevels = 0;
-  private readonly cylinderTowerView = new THREE.Group();
   private readonly pusherMaterial = new THREE.MeshStandardMaterial({ color: 0xb99060, metalness: 0.56, roughness: 0.32 });
   private readonly housing = createObservatoryCabinet();
   private readonly floorMap = this.createFloorMap();
   private simulation: TableSimulation;
+  private onBallImpact?: () => void;
   private shape: ShapeSelection = 'sphere';
   private paused = false;
   private showDebug = false;
@@ -115,14 +119,14 @@ export class PushTableExperiment {
     this.pixelRatio = Math.min(window.devicePixelRatio, window.innerWidth <= 760 ? 1 : 1.25);
     this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.camera.position.set(4, 10, 24);
+    this.camera.position.set(4, 10, trayFrontZ + 16.65);
     this.controls = new OrbitControls(this.camera, canvas);
-    this.controls.target.set(0, 1.92, -1.3);
+    this.controls.target.set(0, 1.92, THREE.MathUtils.lerp(SCREEN_MOUNT.z, trayFrontZ, 0.425));
     this.controls.rotateSpeed = 0.78;
     this.controls.zoomSpeed = 0.82;
     this.controls.enableDamping = !this.reducedMotion.matches;
     this.controls.minDistance = 5.2;
-    this.controls.maxDistance = 29;
+    this.controls.maxDistance = this.camera.position.distanceTo(this.controls.target) + 3;
     this.controls.maxPolarAngle = Math.PI * 0.48;
 
     this.scene.background = new THREE.Color(0x111e2b);
@@ -213,6 +217,11 @@ export class PushTableExperiment {
   }
 
   setShape(shape: ShapeSelection): void { this.shape = shape; }
+  setBallImpactListener(listener?: () => void): void {
+    this.onBallImpact = listener;
+    this.simulation.setBallImpactListener(listener);
+  }
+
   setTuning<K extends keyof typeof DEFAULT_TUNING>(key: K, value: (typeof DEFAULT_TUNING)[K]): void {
     if (key === 'activeLimit' && this.normalCapacity !== undefined) this.normalCapacity = value;
     this.simulation.setTuning(key, value);
@@ -298,6 +307,7 @@ export class PushTableExperiment {
     if (crowdCapacity !== undefined) tuning.activeLimit = crowdCapacity;
     this.simulation.dispose();
     this.simulation = new TableSimulation(tuning, this.shape, crowdCapacity === undefined, this.callbacks.onEvent, crowdCapacity === undefined, this.callbacks.onPlayerLaunch);
+    if (crowdCapacity === undefined) this.simulation.setBallImpactListener(this.onBallImpact);
     this.towerView.visible = false;
     for (const slots of this.renderedPieces.values()) slots.length = 0;
     this.stepRunner.reset();
@@ -345,7 +355,7 @@ export class PushTableExperiment {
   }
 
   private createTable(): void {
-    const colors = { upper: 0x496e76, middle: 0x365961, lower: 0x314e57, rail: 0x283b4b, chute: 0x203642, rewardGuide: 0xd5a55d };
+    const colors = { upper: 0x496e76, lower: 0x314e57, rail: 0x283b4b, chute: 0x203642, rewardGuide: 0xd5a55d };
     const materials = Object.fromEntries(Object.entries(colors).map(([name, color]) => [name,
       new THREE.MeshStandardMaterial({ color, metalness: 0.4, roughness: 0.51 })]));
     for (const { box, material } of TABLE_BOXES) this.scene.add(this.boxMesh(box, materials[material]!));
@@ -359,16 +369,19 @@ export class PushTableExperiment {
     this.scene.add(new THREE.Mesh(facetedDeck, materials.lower));
     // Flush brass caps and a recessed front apron share one draw call.
     const { table } = EXPERIMENT_CONFIG;
+    const rear = backingRearZ(0) - 0.5;
+    const baseDepth = trayFrontZ - rear;
+    const baseCenter = (trayFrontZ + rear) / 2;
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(36, 36),
       new THREE.MeshBasicMaterial({ map: this.floorMap, toneMapped: false }));
     floor.rotation.x = -Math.PI / 2;
-    floor.position.set(0, CATCH_FLOOR_Y - 0.46, -0.5);
+    floor.position.set(0, CATCH_FLOOR_Y - 0.46, baseCenter);
     this.scene.add(floor);
-    const plinth = this.boxMesh({ size: [table.width + 0.30, 0.43, 13.7], center: [0, CATCH_FLOOR_Y - 0.22, -0.5] }, materials.rail!);
+    const plinth = this.boxMesh({ size: [table.width + 0.30, 0.43, baseDepth], center: [0, CATCH_FLOOR_Y - 0.22, baseCenter] }, materials.rail!);
     this.scene.add(plinth);
     const trim: TableBox[] = [];
     for (const side of [-1, 1]) {
-      trim.push({ size: [0.035, 0.045, 13.56], center: [side * (table.width / 2 + 0.15), CATCH_FLOOR_Y - 0.14, -0.5] });
+      trim.push({ size: [0.035, 0.045, baseDepth - 0.14], center: [side * (table.width / 2 + 0.15), CATCH_FLOOR_Y - 0.14, baseCenter] });
       // Repeated ribs frame the stepped enclosure, clear of the side drains.
       for (const stage of STAGES) {
         const z = stage.rearZ + 0.24;
@@ -383,7 +396,7 @@ export class PushTableExperiment {
     for (const stage of STAGES) {
       trim.push({ size: [table.width, 0.034, 0.016], center: [0, stage.topY - 0.11, stage.frontZ] });
     }
-    const front = table.lower.frontZ + 2.08;
+    const front = trayFrontZ - 0.07;
     this.scene.add(this.boxMesh({ size: [table.width + 0.12, 0.36, 0.16], center: [0, CATCH_FLOOR_Y + 0.05, front] }, materials.rail!));
     for (let i = -5; i <= 5; i += 1) {
       trim.push({ size: [0.23, 0.024, 0.018], center: [i * 0.39, CATCH_FLOOR_Y + 0.08, front + 0.086] });
@@ -437,23 +450,15 @@ export class PushTableExperiment {
   }
 
   private createBallTower(): void {
-    const [diameter, height] = ballTowerLayout({ kind: 'jackpot', shape: 'cylinder', payout: 0 }).size;
+    const [diameter] = ballTowerLayout({ kind: 'jackpot', shape: 'cylinder', payout: 0 }).size;
     const radius = diameter / 2;
-    const caseMesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, height, 24, 1, true), new THREE.MeshBasicMaterial({color: 0x93dcca, transparent: true, opacity: 0.12, depthWrite: false}));
-    const rings = new THREE.InstancedMesh(new THREE.TorusGeometry(radius, 0.023, 5, 24), this.pusherMaterial, 4);
-    const ringTransform = new THREE.Object3D();
-    ringTransform.rotation.x = Math.PI / 2;
-    for (let ring = 0; ring < rings.count; ring += 1) {
-      ringTransform.position.y = (-0.5 + ring / (rings.count - 1)) * height;
-      ringTransform.updateMatrix();
-      rings.setMatrixAt(ring, ringTransform.matrix);
-    }
+    this.towerCase = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, 1, 24, 1, true),
+      new THREE.MeshBasicMaterial({ color: 0x93dcca, transparent: true, opacity: 0.12, depthWrite: false }));
+    this.towerRings = new THREE.InstancedMesh(new THREE.TorusGeometry(radius, 0.023, 5, 24), this.pusherMaterial, 4);
     this.column = new THREE.InstancedMesh(new THREE.SphereGeometry(ball.radius, 10, 8),
       new THREE.MeshStandardMaterial({ color: 0xffc65b, metalness: 0.63, roughness: 0.23 }), MAX_TOWER_LEVELS * 9);
-    const footRing = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius * 0.96, 0.07, 24), this.pusherMaterial);
-    footRing.position.y = -height / 2 + 0.035;
-    this.cylinderTowerView.add(caseMesh, rings, footRing);
-    this.towerView.add(this.column, this.cylinderTowerView);
+    this.towerFoot = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius * 0.96, 0.07, 24), this.pusherMaterial);
+    this.towerView.add(this.column, this.towerCase, this.towerRings, this.towerFoot);
     this.towerView.visible = false;
     this.scene.add(this.towerView);
   }
@@ -518,7 +523,16 @@ export class PushTableExperiment {
         balls.forEach((position, index) => this.column.setMatrixAt(index, matrix.makeTranslation(...position)));
         this.column.instanceMatrix.needsUpdate = true;
         this.column.computeBoundingSphere();
-        this.cylinderTowerView.scale.y = ballTowerLayout(reward).size[1] / ballTowerLayout({ ...reward, levels: 7 }).size[1];
+        const height = ballTowerLayout(reward).size[1];
+        this.towerCase.scale.y = height;
+        this.towerFoot.position.y = -height / 2 + 0.035;
+        matrix.makeRotationX(Math.PI / 2);
+        for (let ring = 0; ring < this.towerRings.count; ring++) {
+          const y = height * (ring / (this.towerRings.count - 1) - 0.5);
+          this.towerRings.setMatrixAt(ring, matrix.setPosition(0, y, 0));
+        }
+        this.towerRings.instanceMatrix.needsUpdate = true;
+        this.towerRings.computeBoundingSphere();
       }
       this.towerView.position.copy(tower.translation());
       this.towerView.quaternion.copy(tower.rotation());

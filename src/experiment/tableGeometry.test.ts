@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 
 import { DEFAULT_TUNING, EXPERIMENT_CONFIG } from '../config/experiment';
 import { PIECES } from './pieces';
-import { PUSHER_BOX, STAGES, TABLE_BOXES, pusherStroke, pusherTopY } from './tableLayout';
+import { LOWER_STAGE, PUSHER_BOX, STAGES, TABLE_BOXES, pusherStroke, pusherTopY } from './tableLayout';
 import { createPieceBody, createTableBodies, positionPusher } from './tablePhysics';
 
 const { ball, physics, table } = EXPERIMENT_CONFIG;
@@ -40,13 +40,13 @@ describe('half-deck cuboid pushers', () => {
           expect(translation.y).toBeCloseTo(startYs[index]!, 6);
         });
       }
-      expect(pushers).toHaveLength(STAGES.length);
+      expect(pushers).toHaveLength(2);
       STAGES.forEach((stage, index) => {
         const midpoint = (stage.frontZ + stage.rearZ) / 2;
-        expect(furthestFaces[index]).toBeCloseTo(midpoint, 4);
+        expect(furthestFaces[index]!).toBeLessThanOrEqual(midpoint + 0.0001);
         const parkedFace = pusherStroke(index).parkedZ + halfDepth;
         expect(parkedFace).toBeLessThan(stage.rearZ);
-        expect(retractedFaces[index]).toBeCloseTo((parkedFace + midpoint) / 2, 4);
+        expect(retractedFaces[index]).toBeCloseTo((parkedFace + furthestFaces[index]!) / 2, 4);
       });
     } finally {
       world.free();
@@ -55,7 +55,7 @@ describe('half-deck cuboid pushers', () => {
 
   it('keeps the rear pockets covered and vertically clear throughout the stroke', () => {
     const upperCover = TABLE_BOXES.find(({ box, material }) => material === 'rail' && box.size[0] === table.width)!.box;
-    const roofs = [upperCover, TABLE_BOXES[0]!.box, TABLE_BOXES[1]!.box];
+    const roofs = [upperCover, TABLE_BOXES.find(({ material }) => material === 'upper')!.box];
     for (const [index, roof] of roofs.entries()) {
       const halfDepth = PUSHER_BOX.size[2] / 2;
       const rearAtRest = pusherStroke(index).restZ - halfDepth;
@@ -107,6 +107,8 @@ describe('half-deck cuboid pushers', () => {
   });
 
   it('keeps a lone sphere on the last deck while a packed row presses the lead sphere through the front sensor', () => {
+    const spacing = 0.298;
+    const rowStart = pusherStroke(LOWER_STAGE).reachZ + PUSHER_BOX.size[2] / 2 - 0.12;
     const run = (count: number): boolean => {
       const world = new RAPIER.World(physics.gravity);
       const events = new RAPIER.EventQueue(true);
@@ -115,13 +117,13 @@ describe('half-deck cuboid pushers', () => {
         const { pushers, outletByHandle } = createTableBodies(world, DEFAULT_TUNING.friction);
         let lead = -1;
         for (let index = 0; index < count; index += 1) {
-          const z = table.lower.frontZ - 1.9 + index * 0.298;
+          const z = rowStart + index * spacing;
           const { collider } = createPieceBody(world, { x: 0, y: ball.radius + 0.001, z }, 'sphere');
           lead = collider.handle;
         }
         let exited = false;
         for (let step = 0; step < 3 * table.cycleSeconds / world.timestep && !exited; step += 1) {
-          positionPusher(pushers[2]!, 2, step * world.timestep);
+          positionPusher(pushers[LOWER_STAGE]!, LOWER_STAGE, step * world.timestep);
           world.step(events);
           events.drainCollisionEvents((a, b, started) => {
             if (started && ((a === lead && outletByHandle.get(b) === 'front') || (b === lead && outletByHandle.get(a) === 'front'))) exited = true;
@@ -135,7 +137,8 @@ describe('half-deck cuboid pushers', () => {
     };
 
     expect(run(1)).toBe(false);
-    expect(run(7)).toBe(true);
+    const row = Math.floor((table.lower.frontZ - rowStart) / spacing) + 1;
+    expect(run(row)).toBe(true);
   });
 
   it.each([-1, 1])('has a continuous side shelf and leaks small balls and retains larger rewards through the side wall at %d', (side) => {

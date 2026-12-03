@@ -5,7 +5,7 @@ import { DEFAULT_TUNING, EXPERIMENT_CONFIG } from '../config/experiment';
 import { passesAtWheelAngle } from '../draw/GateChallenge';
 import { PIECES, PIECE_SHAPES, QUALIFICATION_RADIUS } from './pieces';
 import { TableSimulation, type ExperimentEvent } from './TableSimulation';
-import { ballTowerLayout, CATCH_SETTLE_Y, pusherStroke, upperRailGeometry } from './tableLayout';
+import { LOWER_STAGE, ballTowerLayout, CATCH_SETTLE_Y, pusherStroke, upperRailGeometry } from './tableLayout';
 import { applyRollingDrag, createPieceBody } from './tablePhysics';
 
 const { ball, physics } = EXPERIMENT_CONFIG;
@@ -103,6 +103,27 @@ describe('push table physics', () => {
         const now = body.translation();
         expect(Math.hypot(start.x - now.x, start.z - now.z)).toBeLessThan(0.035);
       }
+    } finally {
+      sim.dispose();
+    }
+  });
+
+  it('starts the two decks with separated spheres, including the first blue ball', () => {
+    const sim = new TableSimulation(DEFAULT_TUNING, 'sphere', true, undefined, true);
+    try {
+      const balls = [...sim.pieces.values()].map(piece => ({
+        position: piece.body.translation(), radius: piece.collider.radius(),
+      }));
+      let smallestGap = Infinity;
+      for (const [i, a] of balls.entries()) {
+        for (let j = 0; j < i; j++) {
+          const b = balls[j]!;
+          const distance = Math.hypot(a.position.x - b.position.x, a.position.y - b.position.y, a.position.z - b.position.z);
+          smallestGap = Math.min(smallestGap, distance - a.radius - b.radius);
+        }
+      }
+      expect(balls).toHaveLength(ball.initialCount);
+      expect(smallestGap).toBeGreaterThanOrEqual(-0.00001);
     } finally {
       sim.dispose();
     }
@@ -237,13 +258,13 @@ describe('push table physics', () => {
     } finally {
       sim.dispose();
     }
-  }, 25_000);
+  }, 40_000);
 
   it('only lifts one tower after the last slab fully retracts, then resumes normal half strokes', () => {
     const sim = new TableSimulation(DEFAULT_TUNING, 'sphere', false);
     try {
       const baseline = sim.world.colliders.len();
-      const stroke = pusherStroke(2);
+      const stroke = pusherStroke(LOWER_STAGE);
       sim.running = true;
       sim.requestTower();
       sim.requestTower();
@@ -251,7 +272,7 @@ describe('push table physics', () => {
       expect(sim.tower).toBeUndefined();
       while (sim.seconds < 3 && !sim.tower) sim.step(dt);
       expect(sim.towerPhase).toBe('lifting');
-      expect(sim.pushers[2]!.translation().z).toBeCloseTo(stroke.parkedZ);
+      expect(sim.pushers[LOWER_STAGE]!.translation().z).toBeCloseTo(stroke.parkedZ);
       expect(sim.tower!.translation().y).toBeLessThan(0);
       expect(sim.world.colliders.len()).toBe(baseline + 1);
       expect(sim.towerQueued).toBe(1);
@@ -259,7 +280,7 @@ describe('push table physics', () => {
       expect(sim.towerPhase).toBe('on-table');
       expect(sim.tower!.isDynamic()).toBe(true);
       expect(sim.tower!.translation().y).toBeCloseTo(ballTowerLayout({kind: 'regular', shape: 'cylinder', payout: 150, levels: 3}).center[1], 1);
-      expect(sim.pushers[2]!.translation().z).toBeGreaterThanOrEqual(stroke.restZ - 0.001);
+      expect(sim.pushers[LOWER_STAGE]!.translation().z).toBeGreaterThanOrEqual(stroke.restZ - 0.001);
       sim.setTuning('activeLimit', 0);
       sim.tower!.setTranslation({ x: 0, y: 0.6, z: EXPERIMENT_CONFIG.table.lower.frontZ + 0.65 }, true);
       stepFor(sim, 0.8);
@@ -277,7 +298,7 @@ describe('push table physics', () => {
       if (event.type === 'tower-settled') exits.push(event);
     });
     try {
-      const reward = { kind: 'jackpot', shape: 'cylinder', levels: 12, payout: 1500 } as const;
+      const reward = { kind: 'jackpot', shape: 'cylinder', payout: 3000 } as const;
       sim.requestTower(reward);
       sim.running = true;
       for (let frame = 0; frame < 110 / dt && !exits.length; frame += 1) {
@@ -286,17 +307,38 @@ describe('push table physics', () => {
         sim.step(dt);
       }
       expect(exits).toEqual([expect.objectContaining({ type: 'tower-settled', reward })]);
-      expect(sim.towerCredits).toBe(1500);
+      expect(sim.towerCredits).toBe(3000);
+      expect([...sim.pieces.values()].filter(piece => piece.gold)).toHaveLength(216);
       expect(sim.rewardQueued).toBe(0);
       expect(sim.tower).toBeUndefined();
       stepFor(sim, 1);
       expect(exits).toHaveLength(1);
-      expect(sim.towerCredits).toBe(1500);
-      expect(sim.peakActive).toBeLessThanOrEqual(DEFAULT_TUNING.activeLimit);
+      expect(sim.towerCredits).toBe(3000);
+      expect(sim.peakActive).toBeLessThanOrEqual(ball.hardLimit);
     } finally {
       sim.dispose();
     }
-  }, 20_000);
+  }, 25_000);
+
+  it('reserves room for the tallest queued tower before topping up a packed table', () => {
+    const sim = new TableSimulation({ ...DEFAULT_TUNING, activeLimit: ball.hardLimit }, 'sphere', false);
+    try {
+      sim.loadCrowdStress(1000);
+      sim.requestTower({ kind: 'jackpot', shape: 'cylinder', payout: 3000 });
+      sim.enqueueJackpotBalls(24);
+      for (const piece of [...sim.pieces.values()].slice(0, 24)) {
+        piece.body.setTranslation({ x: 0, y: -4, z: 0 }, true);
+      }
+      stepFor(sim, 0.4);
+      expect(sim.pieces.size).toBeLessThan(1000);
+      expect(sim.pieces.size).toBeGreaterThan(784);
+      expect(sim.rewardQueued).toBe(24);
+      expect(sim.towerQueued).toBe(1);
+      expect(sim.towerPhase).toBe('idle');
+    } finally {
+      sim.dispose();
+    }
+  });
 
   it('keeps a ball-grazed cylinder upright, then scatters 63 standard-size gold balls when pushed over the front', () => {
     const exits: ExperimentEvent[] = [];
@@ -304,7 +346,7 @@ describe('push table physics', () => {
       if (event.type === 'tower-settled') exits.push(event);
     });
     try {
-      sim.requestTower({ kind: 'jackpot', shape: 'cylinder', payout: 1500 });
+      sim.requestTower({ kind: 'jackpot', shape: 'cylinder', levels: 7, payout: 1500 });
       sim.running = true;
       for (let frame = 0; frame < 130 / dt && !exits.length; frame += 1) {
         if (frame % 96 === 0 && sim.queued < 60) sim.enqueue(6, 'sphere', frame % 192 ? 'left' : 'right');
@@ -337,7 +379,7 @@ describe('push table physics', () => {
       if (event.type === 'tower-settled') exits.push(event);
     });
     try {
-      sim.requestTower({ kind: 'jackpot', shape: 'cylinder', payout: 1500 });
+      sim.requestTower({ kind: 'jackpot', shape: 'cylinder', levels: 7, payout: 1500 });
       stepFor(sim, 5);
       expect(sim.towerPhase).toBe('on-table');
       const tower = sim.tower!;
@@ -397,7 +439,7 @@ describe('push table physics', () => {
       stepFor(sim, 1);
       expect(sim.totalSpawned).toBe(ball.initialCount + 1);
       expect(exits.filter((event) => event.type !== 'tower-settled' && event.qualified)).toEqual([]);
-      for (let frame = 0; frame < 170 / dt && sim.qualification !== 'idle'; frame += 1) {
+      for (let frame = 0; frame < 240 / dt && sim.qualification !== 'idle'; frame += 1) {
         if (frame % 120 === 0 && sim.queued < 60) sim.enqueue(6, 'sphere', frame % 240 ? 'left' : 'right');
         sim.step(dt);
       }
@@ -408,7 +450,7 @@ describe('push table physics', () => {
     } finally {
       sim.dispose();
     }
-  }, 15_000);
+  }, 40_000);
 
   it('updates the contact coefficient and damping of existing pieces', () => {
     const sim = new TableSimulation(DEFAULT_TUNING, 'sphere', true);

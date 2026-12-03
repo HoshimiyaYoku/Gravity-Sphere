@@ -3,7 +3,7 @@ import { EXPERIMENT_CONFIG } from '../config/experiment';
 
 export type Triple = readonly [number, number, number];
 export type Outlet = 'front' | 'left' | 'right';
-export type TableMaterial = 'upper' | 'middle' | 'lower' | 'rail' | 'chute' | 'rewardGuide';
+export type TableMaterial = 'upper' | 'lower' | 'rail' | 'chute' | 'rewardGuide';
 
 export interface TableBox {
   size: Triple;
@@ -16,7 +16,8 @@ const halfWidth = table.width / 2;
 const railThickness = 0.16;
 const railHeight = 1.04;
 const pusherClearance = 0.012;
-export const STAGES = [table.upper, table.middle, table.lower] as const;
+export const STAGES = [table.upper, table.lower] as const;
+export const LOWER_STAGE = STAGES.length - 1;
 export function ballTowerLayout(reward: BallTowerReward): TableBox {
   const height = towerLevels(reward) * spherePitch + 0.04;
   const diameter = 1.28;
@@ -46,7 +47,7 @@ export function upperRailGeometry(rail: UpperFeed) {
   const direction = rail === 'playerLeft' ? 1 : -1;
   const run = 2.53;
   const drop = 0.94;
-  const start: Triple = [-direction * (run + 0.78), 3.48, -3.37];
+  const start: Triple = [-direction * (run + 0.78), table.upper.topY + 2, table.upper.rearZ + 1.53];
   return { start, yaw: direction * (Math.PI / 2 - 0.08), speed: 2.36,
     length: Math.hypot(drop, run), tilt: Math.atan2(run, -drop), run, drop };
 }
@@ -58,7 +59,9 @@ export function pusherStroke(stageIndex: number) {
   const { rearZ, frontZ } = STAGES[stageIndex]!;
   const halfDepth = PUSHER_BOX.size[2] / 2;
   const parkedZ = rearZ - halfDepth - pusherClearance;
-  const reachZ = (rearZ + frontZ) / 2 - halfDepth;
+  // The trailing edge always overlaps its cover, even on an elongated deck.
+  const reachDepth = Math.min((frontZ - rearZ) / 2, 2 * halfDepth - pusherClearance);
+  const reachZ = rearZ + reachDepth - halfDepth;
   const restZ = (parkedZ + reachZ) / 2;
   return { restZ, reachZ, parkedZ };
 }
@@ -67,7 +70,7 @@ export function pusherTopY(stageIndex: number): number {
   return STAGES[stageIndex]!.topY + pusherClearance + PUSHER_BOX.size[1];
 }
 
-function backingRearZ(stageIndex: number): number {
+export function backingRearZ(stageIndex: number): number {
   return pusherStroke(stageIndex).parkedZ - PUSHER_BOX.size[2] / 2 - pusherClearance;
 }
 
@@ -80,8 +83,7 @@ function boxAcrossZ(width: number, bottom: number, top: number, rearZ: number, f
 
 const sideRails = [
   [backingRearZ(0), table.upper.frontZ, table.upper.topY + railHeight],
-  [table.upper.frontZ, table.middle.frontZ, table.middle.topY + railHeight],
-  [table.middle.frontZ, table.sideOpening.rearZ, table.lower.topY + railHeight],
+  [table.upper.frontZ, table.sideOpening.rearZ, table.lower.topY + railHeight],
 ] as const;
 
 // A shallow continuous bevel beside each side slot guides moving balls to the lip.
@@ -95,12 +97,12 @@ export function lowerDeckHeight(x: number, z: number): number {
 export function initialSurfaceY(stageIndex: number, x: number, z: number): number {
   const leadingFace = pusherStroke(stageIndex).restZ + PUSHER_BOX.size[2] / 2;
   if (z < leadingFace + EXPERIMENT_CONFIG.ball.radius) return pusherTopY(stageIndex);
-  return stageIndex === 2 ? lowerDeckHeight(x, z) : STAGES[stageIndex]!.topY;
+  return stageIndex === LOWER_STAGE ? lowerDeckHeight(x, z) : STAGES[stageIndex]!.topY;
 }
 
 export function createLowerDeckMeshData() {
   const widths = [-halfWidth, -bevelStartX, bevelStartX, halfWidth];
-  const depths = [backingRearZ(2), table.sideOpening.rearZ, table.sideOpening.rearZ + 0.40, table.lower.frontZ];
+  const depths = [backingRearZ(LOWER_STAGE), table.sideOpening.rearZ, table.sideOpening.rearZ + 0.40, table.lower.frontZ];
   const top = depths.flatMap(z => widths.flatMap(x => [x, lowerDeckHeight(x, z), z]));
   const base = depths.flatMap(z => widths.flatMap(x => [x, table.lower.topY - table.lower.thickness, z]));
   const indices: number[] = [];
@@ -126,7 +128,7 @@ export const CATCH_SETTLE_Y = -1.23;
 export const REWARD_GUIDES = [-1, 1].map((side): TableBox => {
   const rearX = side * 2.35;
   const frontX = side * 1.53;
-  const rearZ = 3.23;
+  const rearZ = table.sideOpening.rearZ + 0.31;
   const frontZ = table.lower.frontZ - 0.02;
   return {
     size: [0.075, 0.20, Math.hypot(frontX - rearX, frontZ - rearZ)],
@@ -135,12 +137,11 @@ export const REWARD_GUIDES = [-1, 1].map((side): TableBox => {
   };
 });
 
+export const FRONT_CATCH_TRAY = boxAcrossZ(table.width + 0.35, CATCH_FLOOR_Y - 0.12, CATCH_FLOOR_Y, table.lower.frontZ, table.lower.frontZ + 2.15);
+
 export const TABLE_BOXES: ReadonlyArray<{ box: TableBox; material: TableMaterial }> = [
-  ...(['upper', 'middle'] as const).map((material, index) => {
-    const deck = table[material];
-    // Extend each fixed deck under the slab's entire sweep. Lower slabs retract beneath the deck above.
-    return { box: boxAcrossZ(table.width, deck.topY - deck.thickness, deck.topY, backingRearZ(index), deck.frontZ), material };
-  }),
+  { box: boxAcrossZ(table.width, table.upper.topY - table.upper.thickness, table.upper.topY,
+    backingRearZ(0), table.upper.frontZ), material: 'upper' },
   { box: boxAcrossZ(table.width + railThickness * 2, -0.22, table.upper.topY + railHeight,
     backingRearZ(0) - railThickness, backingRearZ(0)), material: 'rail' },
   // Close the upper retreat pocket while leaving the slab and its feed area free to travel.
@@ -157,7 +158,7 @@ export const TABLE_BOXES: ReadonlyArray<{ box: TableBox; material: TableMaterial
     material: 'rail' as const,
   })),
   ...REWARD_GUIDES.map(box => ({ box, material: 'rewardGuide' as const })),
-  { box: boxAcrossZ(table.width + 0.35, CATCH_FLOOR_Y - 0.12, CATCH_FLOOR_Y, table.lower.frontZ, table.lower.frontZ + 2.15), material: 'chute' },
+  { box: FRONT_CATCH_TRAY, material: 'chute' },
   ...[-1, 1].map((side) => ({
     box: boxAcrossZ(1.38, CATCH_FLOOR_Y - 0.12, CATCH_FLOOR_Y, table.sideOpening.rearZ - 0.13, table.sideOpening.frontZ + 0.13, side * (halfWidth + 0.53)),
     material: 'chute' as const,
