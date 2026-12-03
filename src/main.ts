@@ -194,6 +194,7 @@ async function boot(): Promise<void> {
     drive.textContent = snapshot.drive ? '停止推块' : '启动推块';
     drive.setAttribute('aria-pressed', String(snapshot.drive));
     pause.textContent = snapshot.paused ? '继续运行' : '暂停机台';
+    pause.setAttribute('aria-pressed', String(snapshot.paused));
     const stress = snapshot.crowdStress ? `同屏档 ${snapshot.stressTotal} · 当前 ${snapshot.active} · 峰值 ${snapshot.peak}`
       : snapshot.stressTotal ? `累计测试 ${snapshot.stressFed}/${snapshot.stressTotal} 已投放` : '';
     const queued = snapshot.queued - snapshot.rewardQueued;

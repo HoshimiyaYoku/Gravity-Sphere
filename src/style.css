@@ -91,6 +91,30 @@ button, select, input { font: inherit; }
 }
 .view-switch:hover, .view-switch[aria-pressed="true"] { background: #30454b; }
 .view-switch:focus-visible { outline-color: #eed197; }
+/* Cabinet engravings inherit each key's label color and keep the text accessible. */
+:is(.view-switch, #toggle-drive, #toggle-pause, #reset, .feed-controls .button,
+    #account-top-up, #qualify, #ball-tower, #tower-star, #test-ember, #test-star)::before {
+  content: '';
+  display: inline-block;
+  width: 1.15em;
+  height: 1.15em;
+  margin-inline-end: 0.36em;
+  vertical-align: -0.19em;
+  background: currentColor;
+  mask: var(--engraving) center / contain no-repeat;
+}
+#cabinet-sound { --engraving: url('./art/icons/volume-on.svg'); }
+#cabinet-sound[aria-pressed="false"] { --engraving: url('./art/icons/volume-off.svg'); }
+#screen-focus { --engraving: url('./art/icons/camera.svg'); }
+#screen-focus[aria-pressed="true"] { --engraving: url('./art/icons/back.svg'); }
+#toggle-drive, #toggle-pause[aria-pressed="true"] { --engraving: url('./art/icons/play.svg'); }
+#toggle-pause, #toggle-drive[aria-pressed="true"] { --engraving: url('./art/icons/pause.svg'); }
+#reset { --engraving: url('./art/icons/refresh.svg'); }
+.feed-controls .button { --engraving: url('./art/icons/sphere.svg'); }
+#account-top-up { --engraving: url('./art/icons/token.svg'); }
+#qualify { --engraving: url('./art/icons/meridian-ring.svg'); }
+#ball-tower, #tower-star { --engraving: url('./art/icons/tower.svg'); }
+#test-ember, #test-star { --engraving: url('./art/icons/jackpot-star.svg'); }
 .sound-switch { left: 12px; right: auto; }
 .metrics {
   grid-area: meters;
