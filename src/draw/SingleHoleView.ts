@@ -66,12 +66,12 @@ function bowlGeometry(): THREE.BufferGeometry {
   geometry.computeVertexNormals();
 
   const { innerRadius, outerRadius, innerY, outerY } = DRAW_LAYOUT;
-  const colors = new Float32Array(vertices.length);
+  const colors = new Float32Array(vertices.length / 3 * 4);
   const wellBottom = new THREE.Color(0x111d1d);
   const wellMouth = new THREE.Color(0x39504d);
-  const trackInner = new THREE.Color(0x437b72);
-  const trackOuter = new THREE.Color(0x294641);
-  const railTop = new THREE.Color(0x4f6d66);
+  const trackInner = new THREE.Color(0x85bcab);
+  const trackOuter = new THREE.Color(0x628781);
+  const railTop = new THREE.Color(0x8dafaa);
   const color = new THREE.Color();
 
   for (let offset = 0; offset < vertices.length; offset += 3) {
@@ -86,10 +86,12 @@ function bowlGeometry(): THREE.BufferGeometry {
     } else {
       color.lerpColors(trackInner, trackOuter, acrossTrack);
     }
-    color.toArray(colors, offset);
+    const rgba = offset / 3 * 4;
+    color.toArray(colors, rgba);
+    colors[rgba + 3] = y > outerY + 0.02 ? 0.18 : y < innerY - 0.01 ? 0.82 : 0.54;
   }
 
-  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 4));
   return geometry;
 }
 
@@ -104,22 +106,23 @@ export class SingleHoleView {
     gate: dialTexture(CHANCE_DIALS.gate),
     jp: dialTexture(JP_TYPES.map(({ label }, index) => ({ label, color: index === 0 ? 0xd69351 : 0x66b6c8 }))),
   });
-  private readonly sectors = new THREE.Group();
   private readonly lamps = new THREE.MeshBasicMaterial({ color: 0x8bbfb3, toneMapped: false });
   private lampMode: 'idle' | 'drawing' | 'prize' = 'idle';
   private lampTime = 0;
   private ballCollected = false;
+  private readonly mouthLight = new THREE.MeshStandardMaterial({ color: 0xf1cc8c, emissive: 0xffb35c, emissiveIntensity: 0.35 });
   private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
   constructor() {
     const { innerRadius, outerRadius, innerY, wallTopY, ballRadius } = DRAW_LAYOUT;
     const bowl = new THREE.Mesh(bowlGeometry(), new THREE.MeshStandardMaterial({
-      vertexColors: true, side: THREE.DoubleSide, metalness: 0.22, roughness: 0.67,
+      vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      forceSinglePass: true, metalness: 0.12, roughness: 0.38,
     }));
     this.group.add(bowl);
 
     const brass = new THREE.MeshStandardMaterial({ color: 0xb99761, roughness: 0.33, metalness: 0.54 });
-    const openingTrim = new THREE.Mesh(new THREE.TorusGeometry(innerRadius + 0.025, 0.012, 4, 40), brass);
+    const openingTrim = new THREE.Mesh(new THREE.TorusGeometry(innerRadius + 0.025, 0.022, 6, 48), this.mouthLight);
     openingTrim.rotation.x = Math.PI / 2;
     openingTrim.position.y = innerY + 0.003;
     const outerTrim = new THREE.Mesh(new THREE.TorusGeometry(outerRadius + 0.025, 0.023, 4, 48), brass);
@@ -179,24 +182,6 @@ export class SingleHoleView {
       lamps.setMatrixAt(i, placement.makeTranslation(x, (i < 6 ? -1 : 1) * (screenHeight / 2 + 0.07), -0.001));
     }
     this.displayGroup.add(backing, bezel, screws, lamps);
-    const dials = { balance: BALANCE_DRAW_OPTIONS, mini: MINI_DRAW_OPTIONS, ...CHANCE_DIALS, jp: [{ color: 0xd69351 }, { color: 0x66b6c8 }] };
-    for (const [mode, options] of Object.entries(dials)) {
-      const marks = new THREE.Group();
-      marks.name = mode;
-      const arc = 2 * Math.PI / options.length;
-      for (const [index, { color }] of options.entries()) {
-        const start = -(index + 0.5) * arc + 0.03;
-        const mark = new THREE.Mesh(new THREE.RingGeometry(innerRadius + 0.024, innerRadius + 0.078, 12, 1, start, arc - 0.06),
-          new THREE.MeshBasicMaterial({ color, toneMapped: false }));
-        mark.rotation.x = -Math.PI / 2;
-        mark.position.y = innerY + 0.02;
-        marks.add(mark);
-      }
-      this.sectors.add(marks);
-    }
-    this.sectors.visible = false;
-    this.group.add(this.sectors);
-
     this.displayGroup.add(this.screen.group);
 
     this.ball = new THREE.Mesh(new THREE.SphereGeometry(ballRadius, 12, 8), new THREE.MeshStandardMaterial({
@@ -210,10 +195,14 @@ export class SingleHoleView {
     this.ball.visible = physics !== undefined;
     this.ballCollected = !!physics?.collectionPoint;
     if (!physics) {
+      this.mouthLight.emissiveIntensity = 0.35;
       this.ball.material.emissiveIntensity = 0.48;
       return;
     }
     const position = physics.ballPosition;
+    const radius = Math.hypot(position.x, position.z);
+    const nearLip = 1 - THREE.MathUtils.smoothstep(radius, DRAW_LAYOUT.innerRadius, DRAW_LAYOUT.innerTrackRadius);
+    this.mouthLight.emissiveIntensity = 0.35 + (this.ballCollected ? 0 : nearLip * 0.85);
     this.feedRails.rotation.y = physics.feedYaw;
     this.ball.position.set(position.x, position.y, position.z);
   }
@@ -226,13 +215,10 @@ export class SingleHoleView {
 
   setDial(mode: Dial | 'idle'): void {
     this.screen.setDial(mode);
-    this.sectors.visible = mode !== 'idle';
-    this.sectors.children.forEach(group => { group.visible = group.name === mode; });
   }
 
   setChallengeProgress(id: JpId, count: number, pocket?: number, gained?: number): void {
     this.screen.setChallengeProgress(id, count, pocket, gained);
-    this.sectors.visible = false;
   }
 
   setDisplay(title: string, status: string, fault = false): void { this.screen.setDisplay(title, status, fault); }

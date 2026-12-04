@@ -50,7 +50,7 @@ const passageY = DRAW_LAYOUT.innerY - DRAW_LAYOUT.ballRadius - 0.04;
 function floorY(radius: number): number {
   const distance = radius - DRAW_LAYOUT.innerRadius;
   // A gentle inner profile lets the orbit tighten gradually before the open lip.
-  return DRAW_LAYOUT.innerY + distance * (0.14 + 0.085 * distance);
+  return DRAW_LAYOUT.innerY + distance * (0.23 + 0.0303 * distance);
 }
 
 /** The collider and the view share the annulus, outer wall and open collection chute. */
@@ -172,7 +172,7 @@ export class SingleHolePhysics {
       .setTranslation(trackX * cosYaw + feed.z * sinYaw, trackY + offset * entry.length / (feed.startX - feed.endX) + 0.01,
         feed.z * cosYaw - trackX * sinYaw)
       .setLinvel(-speed * cosYaw, -speed * (feed.startY - feed.endY) / (feed.startX - feed.endX), speed * sinYaw)
-      .setLinearDamping(0.064).setAngularDamping(0.275).setCcdEnabled(true));
+      .setLinearDamping(0.064).setAngularDamping(0.17).setCcdEnabled(true));
     this.ballCollider = this.world.createCollider(RAPIER.ColliderDesc.ball(layout.ballRadius)
       .setDensity(1).setFriction(0.43).setRestitution(0.22), this.ball);
   }

@@ -141,9 +141,9 @@ export class PushTableExperiment {
     this.createTable();
     this.createBallTower();
     this.scene.add(...UPPER_RAILS.map((rail) => this.createFeedRailView(rail)));
-    this.cabinet.group.scale.setScalar(0.52);
-    this.cabinet.group.position.set(-4.08, 1.50, -4.55);
-    this.cabinet.group.rotation.y = -Math.PI / 3;
+    this.cabinet.group.scale.setScalar(0.92);
+    this.cabinet.group.position.set(-5.12, 2.42, -1.95);
+    this.cabinet.group.rotation.y = -Math.PI / 10;
     this.cabinet.displayGroup.scale.setScalar(SCREEN_MOUNT.scale);
     this.cabinet.displayGroup.position.set(0, SCREEN_MOUNT.y, SCREEN_MOUNT.z);
     this.cabinet.displayGroup.rotation.x = SCREEN_MOUNT.rake;

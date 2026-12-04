@@ -43,8 +43,6 @@ async function boot(): Promise<void> {
   const account = new BallAccount(storage);
   const audio = new CabinetAudio(storage);
   const soundButton = element<HTMLButtonElement>('cabinet-sound');
-  const onBallImpact = () => { void audio.play('impact'); };
-  const syncImpacts = () => experiment.setBallImpactListener(audio.supported && !audio.muted ? onBallImpact : undefined);
   const showSoundSetting = () => {
     soundButton.disabled = !audio.supported;
     soundButton.textContent = !audio.supported ? '音效不可用' : audio.muted ? '音效 关' : '音效 开';
@@ -53,12 +51,10 @@ async function boot(): Promise<void> {
   const unlockAudio = (event: MouseEvent) => {
     if (event.target === soundButton) return;
     audio.unlock();
-    syncImpacts();
   };
   document.addEventListener('click', unlockAudio, true);
   soundButton.addEventListener('click', () => {
     audio.toggleMute();
-    syncImpacts();
     showSoundSetting();
   });
   showSoundSetting();
@@ -213,6 +209,7 @@ async function boot(): Promise<void> {
     const waiting = queued ? `普通待投 ${queued}` : '';
     feed.textContent = [stress, waiting, snapshot.rewardQueued ? `上层奖励待放 ${snapshot.rewardQueued}` : ''].filter(Boolean).join(' · ');
     feed.hidden = !feed.textContent;
+    element<HTMLButtonElement>('test-ring').disabled = stressMode || !jpc.idle;
     qualify.disabled = snapshot.qualification !== 'idle' || snapshot.stressTotal > 0 || pendingJpc > 0 || !jpc.idle || earnedQualifications > 0;
     qualificationState.textContent = snapshot.stressTotal ? '重置推台后可投放 JPC 测试资格球。'
       : snapshot.qualification === 'queued' ? '金色资格球在共用投球轨排队。'
@@ -485,6 +482,9 @@ async function boot(): Promise<void> {
       experiment.startCrowdStress(count);
     });
   }
+  element('test-ring').addEventListener('click', () => {
+    if (!stressMode && jpc.idle) jpc.open('mini');
+  });
   qualify.addEventListener('click', () => { qualificationReport = ''; experiment.requestQualification(); });
   const onVisibilityChange = () => { if (document.hidden) stopAutoFeed(); };
   document.addEventListener('visibilitychange', onVisibilityChange);

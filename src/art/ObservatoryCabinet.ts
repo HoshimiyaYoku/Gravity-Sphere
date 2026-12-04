@@ -117,7 +117,7 @@ export function createObservatoryCabinet() {
   drum(glass, 0, cornice + 0.74, z - 0.57, 0, 0.28, 0.28, 6);
 
   // Bearing pedestals under the side machines keep the mouth of each bowl open.
-  for (const [x, zz, top] of [[-4.08, -4.55, 0.29], [3.94, 0.08, 0.04], [4.06, -3.51, 0.9]] as const) {
+  for (const [x, zz, top] of [[-5.12, -1.95, 0.29], [3.94, 0.08, 0.04], [4.06, -3.51, 0.9]] as const) {
     const h = top + 1.91;
     drum(iron, x, -1.97, zz, 1.08, 1.26, 0.24, 12);
     drum(enamel, x, top - h / 2, zz, 0.72, 0.9, h, 12);
