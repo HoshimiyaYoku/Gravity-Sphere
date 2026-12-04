@@ -307,7 +307,10 @@ describe('push table physics', () => {
       expect(sim.tower!.translation().y).toBeLessThan(0);
       expect(sim.world.colliders.len()).toBe(baseline + 1);
       expect(sim.towerQueued).toBe(1);
-      stepFor(sim, 9);
+      stepFor(sim, 3);
+      const first = sim.towers.keys().next().value!;
+      first.setTranslation({ x: -1, y: first.translation().y, z: 4 }, true);
+      stepFor(sim, 7);
       expect(sim.towers.size).toBe(2);
       expect(sim.towerPhase).toBe('on-table');
       expect(sim.tower!.isDynamic()).toBe(true);
@@ -330,7 +333,15 @@ describe('push table physics', () => {
       sim.requestTower();
       sim.requestTower({ kind: 'jackpot', shape: 'cylinder', payout: 3000 });
       sim.requestTower();
-      stepFor(sim, 22);
+      for (const x of [-1, 1]) {
+        for (let frame = 0; frame < 480 && sim.towerPhase !== 'lifting'; frame++) sim.step(dt);
+        expect(sim.towerPhase).toBe('lifting');
+        expect(sim.tower!.translation().x).toBeCloseTo(0);
+        stepFor(sim, 6);
+        expect(sim.towerQueued).toBe(x === -1 ? 2 : 1);
+        sim.tower!.setTranslation({ x, y: sim.tower!.translation().y, z: 4.6 }, true);
+      }
+      stepFor(sim, 7);
       expect(sim.towers.size).toBe(3);
       const gold = [...sim.towers].find(([, reward]) => reward.kind === 'jackpot')![0];
       gold.setRotation({ x: 0.5, y: 0, z: 0, w: Math.sqrt(0.75) }, true);

@@ -91,18 +91,16 @@ export class TableSimulation {
   private liftSeconds = 0;
   readonly towers = new Map<RAPIER.RigidBody, BallTowerReward>();
   private readonly frontTowers = new Set<number>();
-  private liftX = 0;
-
-  private freeLiftLane(reward: BallTowerReward): number | undefined {
+  private liftIsClear(reward: BallTowerReward): boolean {
     const layout = ballTowerLayout(reward);
-    return [0, -1.49, 1.49].find(x => {
-      for (const body of this.towers.keys()) {
-        const pos = body.translation();
-        if (Math.hypot(pos.x - x, pos.z - layout.center[2]) < layout.size[0] + 0.08) return false;
-      }
-      return true;
-    });
+    const [x, , z] = layout.center;
+    for (const body of this.towers.keys()) {
+      const pos = body.translation();
+      if (Math.hypot(pos.x - x, pos.z - z) < layout.size[0] + 0.08) return false;
+    }
+    return true;
   }
+
   private lowerDriveSeconds = 0;
 
   constructor(tuning: Tuning, initialShape: ShapeSelection, populate: boolean, private readonly onEvent?: (event: ExperimentEvent) => void, preloadGate = false, private readonly onPlayerLaunch?: () => void) {
@@ -188,13 +186,10 @@ export class TableSimulation {
   private stepLowerPusher(dt: number): void {
     const pusher = this.pushers[LOWER_STAGE]!;
     const next = this.towerOrders[0];
-    if (next && (this.towerPhase === 'idle' || this.towerPhase === 'on-table')) {
-      const lane = this.freeLiftLane(next);
-      if (lane !== undefined) {
-        this.tower = undefined;
-        this.activeTowerReward = this.towerOrders.shift()!;
-        this.towerPhase = 'retracting';
-      }
+    if (next && (this.towerPhase === 'idle' || this.towerPhase === 'on-table') && this.liftIsClear(next)) {
+      this.tower = undefined;
+      this.activeTowerReward = this.towerOrders.shift()!;
+      this.towerPhase = 'retracting';
     }
     const { restZ, parkedZ } = pusherStroke(LOWER_STAGE);
     const pos = pusher.translation();
@@ -203,16 +198,14 @@ export class TableSimulation {
       pusher.setNextKinematicTranslation({ ...pos, z });
       if (Math.abs(pos.z - parkedZ) < 0.0001) {
         // A standing tower may slide across the lift while the slab retracts.
-        const lane = this.freeLiftLane(this.activeTowerReward!);
-        if (lane === undefined) {
+        if (!this.liftIsClear(this.activeTowerReward!)) {
           this.towerOrders.unshift(this.activeTowerReward!);
           this.activeTowerReward = undefined;
           this.towerPhase = 'returning';
           return;
         }
-        this.liftX = lane;
         const layout = ballTowerLayout(this.activeTowerReward!);
-        this.tower = createBallTower(this.world, { ...layout, center: [this.liftX, layout.center[1], layout.center[2]] });
+        this.tower = createBallTower(this.world, layout);
         this.towers.set(this.tower, this.activeTowerReward!);
         this.liftSeconds = 0;
         this.towerPhase = 'lifting';
@@ -220,9 +213,9 @@ export class TableSimulation {
     } else if (this.towerPhase === 'lifting') {
       this.liftSeconds += dt;
       const layout = ballTowerLayout(this.activeTowerReward!);
-      const [, y, z] = layout.center;
+      const [x, y, z] = layout.center;
       const progress = Math.min(1, this.liftSeconds / 1.25);
-      this.tower!.setNextKinematicTranslation({ x: this.liftX, y: y - layout.size[1] * (1 - progress), z });
+      this.tower!.setNextKinematicTranslation({ x, y: y - layout.size[1] * (1 - progress), z });
       if (progress === 1 && this.tower!.translation().y >= y - 0.0001) {
         this.tower!.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
         this.tower!.setLinvel({ x: 0, y: 0, z: 0 }, true);
