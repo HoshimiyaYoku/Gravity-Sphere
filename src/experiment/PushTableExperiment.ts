@@ -28,6 +28,7 @@ export interface ExperimentSnapshot {
   peak: number;
   queued: number;
   rewardQueued: number;
+  towerCount: number;
   towerQueued: number;
   jackpotTowersQueued: number;
   activeTowerReward?: BallTowerReward;
@@ -92,7 +93,7 @@ export class PushTableExperiment {
   private towerCase!: THREE.Mesh;
   private towerRings!: THREE.InstancedMesh;
   private towerFoot!: THREE.Mesh;
-  private shownLevels = 0;
+  private readonly towerViews: THREE.Group[] = [];
   private readonly pusherMaterial = new THREE.MeshStandardMaterial({ color: 0xb99060, metalness: 0.56, roughness: 0.32 });
   private readonly housing = createObservatoryCabinet();
   private readonly floorMap = this.createFloorMap();
@@ -549,33 +550,40 @@ export class PushTableExperiment {
   }
 
   private syncVisuals(): void {
-    const tower = this.simulation.tower;
-    this.towerView.visible = !!tower;
-    if (tower) {
-      const reward = this.simulation.activeTowerReward!;
-      const levels = towerLevels(reward);
-      if (levels !== this.shownLevels) {
-        this.shownLevels = levels;
-        const balls = cylinderTowerBalls(levels);
-        this.column.count = balls.length;
-        const matrix = new THREE.Matrix4();
-        balls.forEach((position, index) => this.column.setMatrixAt(index, matrix.makeTranslation(...position)));
-        this.column.instanceMatrix.needsUpdate = true;
-        this.column.computeBoundingSphere();
-        const height = ballTowerLayout(reward).size[1];
-        this.towerCase.scale.y = height;
-        this.towerFoot.position.y = -height / 2 + 0.035;
-        matrix.makeRotationX(Math.PI / 2);
-        for (let ring = 0; ring < this.towerRings.count; ring++) {
-          const y = height * (ring / (this.towerRings.count - 1) - 0.5);
-          this.towerRings.setMatrixAt(ring, matrix.setPosition(0, y, 0));
-        }
-        this.towerRings.instanceMatrix.needsUpdate = true;
-        this.towerRings.computeBoundingSphere();
+    let index = 0;
+    for (const [tower, reward] of this.simulation.towers) {
+      let view = this.towerViews[index++];
+      if (!view) {
+        view = this.towerView.clone();
+        this.towerViews.push(view);
+        this.scene.add(view);
       }
-      this.towerView.position.copy(tower.translation());
-      this.towerView.quaternion.copy(tower.rotation());
+      view.visible = true;
+      const [column, cage, rings, foot] = view.children as [THREE.InstancedMesh, THREE.Mesh, THREE.InstancedMesh, THREE.Mesh];
+      const levels = towerLevels(reward);
+      if (levels !== view.userData.levels) {
+        view.userData.levels = levels;
+        const balls = cylinderTowerBalls(levels);
+        column.count = balls.length;
+        const matrix = new THREE.Matrix4();
+        balls.forEach((position, index) => column.setMatrixAt(index, matrix.makeTranslation(...position)));
+        column.instanceMatrix.needsUpdate = true;
+        column.computeBoundingSphere();
+        const height = ballTowerLayout(reward).size[1];
+        cage.scale.y = height;
+        foot.position.y = -height / 2 + 0.035;
+        matrix.makeRotationX(Math.PI / 2);
+        for (let ring = 0; ring < rings.count; ring++) {
+          const y = height * (ring / (rings.count - 1) - 0.5);
+          rings.setMatrixAt(ring, matrix.setPosition(0, y, 0));
+        }
+        rings.instanceMatrix.needsUpdate = true;
+        rings.computeBoundingSphere();
+      }
+      view.position.copy(tower.translation());
+      view.quaternion.copy(tower.rotation());
     }
+    for (; index < this.towerViews.length; index++) this.towerViews[index]!.visible = false;
     this.changedInstances.clear();
     for (const instances of this.instances.values()) instances.count = 0;
     for (const { body, shape, number, qualified, miniGame, gold } of this.simulation.pieces.values()) {
@@ -639,7 +647,7 @@ export class PushTableExperiment {
       fps: this.fps, active: sim.pieces.size, front: sim.outlets.front, left: sim.outlets.left, right: sim.outlets.right,
       ordinaryFront: sim.ordinaryFront, ordinarySide: sim.ordinarySide,
       recovered: sim.recovered, peak: sim.peakActive, queued: sim.queued, stressFed: sim.stressFed, stressTotal: sim.stressTotal,
-      rewardQueued: sim.rewardQueued, towerQueued: sim.towerQueued, towerPhase: sim.towerPhase,
+      rewardQueued: sim.rewardQueued, towerCount: sim.towers.size, towerQueued: sim.towerQueued, towerPhase: sim.towerPhase,
       jackpotTowersQueued: sim.jackpotTowersQueued, activeTowerReward: sim.activeTowerReward,
       crowdStress: sim.crowdStress, physicsStepMilliseconds: this.physicsStepMilliseconds,
       drive: sim.running, paused: this.paused, droppedSeconds: this.droppedSeconds, qualification: sim.qualification,

@@ -226,8 +226,8 @@ async function boot(): Promise<void> {
     add('JP 塔待升', snapshot.jackpotTowersQueued);
     add('普通塔待升', snapshot.towerQueued - snapshot.jackpotTowersQueued);
     const reward = snapshot.activeTowerReward;
-    const detail = reward ? `球塔奖励 ${reward.payout} 球 · 塔高 ${towerLevels(reward)} 层` : '';
-    const towerHint = snapshot.towerPhase === 'on-table' ? (reward?.shape === 'cylinder' ? ' · 挤倒或推出领奖' : ' · 推出正面领奖') : '';
+    const detail = reward ? `台面 ${snapshot.towerCount} 座 · 塔值 ${reward.payout} 球 · 塔高 ${towerLevels(reward)} 层` : '';
+    const towerHint = snapshot.towerPhase === 'on-table' ? ' · 金球正面落下入账' : '';
     const towerText = reward ? `${detail}${towerHint}` : '';
     if (towerStatus.textContent !== towerText) towerStatus.textContent = towerText;
     towerStatus.hidden = !towerText;

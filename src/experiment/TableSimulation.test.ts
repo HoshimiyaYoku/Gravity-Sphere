@@ -291,7 +291,7 @@ describe('push table physics', () => {
     }
   }, 40_000);
 
-  it('only lifts one tower after the last slab fully retracts, then resumes normal half strokes', () => {
+  it('lifts two independent towers in sequence after the last slab fully retracts, then resumes normal half strokes', () => {
     const sim = new TableSimulation(DEFAULT_TUNING, 'sphere', false);
     try {
       const baseline = sim.world.colliders.len();
@@ -307,7 +307,8 @@ describe('push table physics', () => {
       expect(sim.tower!.translation().y).toBeLessThan(0);
       expect(sim.world.colliders.len()).toBe(baseline + 1);
       expect(sim.towerQueued).toBe(1);
-      stepFor(sim, 4);
+      stepFor(sim, 9);
+      expect(sim.towers.size).toBe(2);
       expect(sim.towerPhase).toBe('on-table');
       expect(sim.tower!.isDynamic()).toBe(true);
       expect(sim.tower!.translation().y).toBeCloseTo(ballTowerLayout({kind: 'regular', shape: 'cylinder', payout: 150, levels: 3}).center[1], 1);
@@ -321,6 +322,23 @@ describe('push table physics', () => {
     } finally {
       sim.dispose();
     }
+  });
+
+  it('keeps three towers with separate face values and scatters them independently', () => {
+    const sim = new TableSimulation(DEFAULT_TUNING, 'sphere', false);
+    try {
+      sim.requestTower();
+      sim.requestTower({ kind: 'jackpot', shape: 'cylinder', payout: 3000 });
+      sim.requestTower();
+      stepFor(sim, 22);
+      expect(sim.towers.size).toBe(3);
+      const gold = [...sim.towers].find(([, reward]) => reward.kind === 'jackpot')![0];
+      gold.setRotation({ x: 0.5, y: 0, z: 0, w: Math.sqrt(0.75) }, true);
+      sim.step(dt);
+      expect(sim.towers.size).toBe(2);
+      expect(sim.towerCredits).toBe(0);
+      expect(remainingAndCollectedTowerValue(sim)).toBe(3000);
+    } finally { sim.dispose(); }
   });
 
   it('lets the player push a tall JP cylinder off the front and separates collected gold from side losses', () => {
