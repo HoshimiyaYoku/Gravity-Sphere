@@ -486,7 +486,25 @@ describe('push table physics', () => {
     } finally { sim.dispose(); }
   });
 
-  it('reserves room for the tallest queued tower before topping up a packed table', () => {
+  it('reuses the center lift with four full JP towers already standing beyond it', () => {
+    const sim = new TableSimulation(DEFAULT_TUNING, 'sphere', false);
+    try {
+      const reward = { kind: 'jackpot', shape: 'cylinder', payout: 3000 } as const;
+      for (const [x, z] of [[-1, 3.4], [1, 3.4], [-1, 5.1], [1, 5.1]] as const) {
+        sim.requestTower(reward);
+        stepFor(sim, 7);
+        const tower = sim.tower!;
+        expect(sim.towerPhase).toBe('on-table');
+        tower.setTranslation({ x, y: tower.translation().y, z }, true);
+      }
+      sim.requestTower(reward);
+      stepFor(sim, 7);
+      expect(sim.towers.size).toBe(5);
+      expect(sim.towerCredits).toBe(0);
+    } finally { sim.dispose(); }
+  });
+
+  it('starts lifting at a free site even when the table is packed', () => {
     const sim = new TableSimulation({ ...DEFAULT_TUNING, activeLimit: ball.hardLimit }, 'sphere', false);
     try {
       sim.loadCrowdStress(1000);
@@ -499,8 +517,8 @@ describe('push table physics', () => {
       expect(sim.pieces.size).toBeLessThan(1000);
       expect(sim.pieces.size).toBeGreaterThan(784);
       expect(sim.rewardQueued).toBe(24);
-      expect(sim.towerQueued).toBe(1);
-      expect(sim.towerPhase).toBe('idle');
+      expect(sim.towerQueued).toBe(0);
+      expect(sim.towerPhase).not.toBe('idle');
     } finally {
       sim.dispose();
     }

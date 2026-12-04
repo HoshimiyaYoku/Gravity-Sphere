@@ -91,7 +91,6 @@ export class TableSimulation {
   private liftSeconds = 0;
   readonly towers = new Map<RAPIER.RigidBody, BallTowerReward>();
   private readonly frontTowers = new Set<number>();
-  private reservedTowerBalls = 0;
   private liftX = 0;
 
   private freeLiftLane(reward: BallTowerReward): number | undefined {
@@ -189,12 +188,10 @@ export class TableSimulation {
   private stepLowerPusher(dt: number): void {
     const pusher = this.pushers[LOWER_STAGE]!;
     const next = this.towerOrders[0];
-    const hasRoom = !next || this.pieces.size + this.reservedTowerBalls + 9 * towerLevels(next) <= ball.hardLimit;
-    if (next && hasRoom && (this.towerPhase === 'idle' || this.towerPhase === 'on-table')) {
+    if (next && (this.towerPhase === 'idle' || this.towerPhase === 'on-table')) {
       const lane = this.freeLiftLane(next);
       if (lane !== undefined) {
         this.tower = undefined;
-        this.reservedTowerBalls += 9 * towerLevels(next);
         this.activeTowerReward = this.towerOrders.shift()!;
         this.towerPhase = 'retracting';
       }
@@ -209,7 +206,6 @@ export class TableSimulation {
         const lane = this.freeLiftLane(this.activeTowerReward!);
         if (lane === undefined) {
           this.towerOrders.unshift(this.activeTowerReward!);
-          this.reservedTowerBalls -= 9 * towerLevels(this.activeTowerReward!);
           this.activeTowerReward = undefined;
           this.towerPhase = 'returning';
           return;
@@ -320,7 +316,7 @@ export class TableSimulation {
         if (body === this.tower && this.towerPhase !== 'on-table' || body.translation().y >= CATCH_FLOOR_Y - 0.4) continue;
         // A tower that escaped the cabinet still represents an unclaimed reward.
         this.towerOrders.unshift(reward);
-        this.removeTower(body, reward);
+        this.removeTower(body);
       }
       for (const [handle, piece] of this.pieces) {
         if (piece.body.isSleeping()) continue;
@@ -387,9 +383,9 @@ export class TableSimulation {
   }
 
   private feed(route: FeedRoute): boolean {
-    const towerToAccommodate = this.towerOrders[0];
+    const towerToAccommodate = this.activeTowerReward ?? this.towerOrders[0];
     const reserve = towerToAccommodate ? 9 * towerLevels(towerToAccommodate) : 0;
-    const limit = Math.min(this.tuning.activeLimit, ball.hardLimit - this.reservedTowerBalls - reserve);
+    const limit = Math.min(this.tuning.activeLimit, ball.hardLimit - reserve);
     if (this.seconds < this.feedReadyAt[route] || this.pieces.size >= limit) return false;
     const orderIndex = this.feedOrders.findIndex((order) => order.route === route);
     const order = this.feedOrders[orderIndex];
@@ -456,10 +452,9 @@ export class TableSimulation {
     this.stressFed += count;
   }
 
-  private removeTower(body: RAPIER.RigidBody, reward: BallTowerReward): void {
+  private removeTower(body: RAPIER.RigidBody): void {
     this.towers.delete(body);
     this.frontTowers.delete(body.collider(0).handle);
-    this.reservedTowerBalls -= 9 * towerLevels(reward);
     this.world.removeRigidBody(body);
     if (body !== this.tower) return;
     this.tower = this.towers.keys().next().value;
@@ -485,7 +480,7 @@ export class TableSimulation {
     const packing = cylinderTowerBalls(towerLevels(reward));
     const payout = reward.payout;
     const cause = reachedFront || position.z > table.lower.frontZ ? 'front' : 'tipped';
-    this.removeTower(tower, reward);
+    this.removeTower(tower);
     this.onEvent?.({ type: 'tower-scattered', reward, cause, position, simulationSeconds: this.seconds });
 
     // Rotate the packing with the cage.

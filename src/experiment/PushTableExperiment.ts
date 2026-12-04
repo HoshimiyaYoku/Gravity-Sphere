@@ -584,6 +584,20 @@ export class PushTableExperiment {
       view.quaternion.copy(tower.rotation());
     }
     for (; index < this.towerViews.length; index++) this.towerViews[index]!.visible = false;
+    // Several collapsing towers can release more spheres than the normal feeder limit.
+    const spheres = this.instances.get('sphere')!;
+    if (this.simulation.pieces.size > spheres.instanceMatrix.count) {
+      const capacity = Math.max(this.simulation.pieces.size, spheres.instanceMatrix.count * 2);
+      const expanded = new THREE.InstancedMesh(spheres.geometry, spheres.material, capacity);
+      expanded.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      expanded.frustumCulled = false;
+      this.scene.remove(spheres);
+      spheres.dispose();
+      this.renderedPieces.delete(spheres);
+      this.renderedPieces.set(expanded, []);
+      this.instances.set('sphere', expanded);
+      this.scene.add(expanded);
+    }
     this.changedInstances.clear();
     for (const instances of this.instances.values()) instances.count = 0;
     for (const { body, shape, number, qualified, miniGame, gold } of this.simulation.pieces.values()) {
