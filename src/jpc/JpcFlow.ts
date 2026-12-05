@@ -10,7 +10,7 @@ import type { JackpotWheelView } from './JackpotWheelView';
 
 const RETRY_AFTER_SECONDS = 38;
 const MAX_RAIL_SECONDS = 4.5;
-const DISPLAY_WHEEL_SPEED = 2; // radians per second
+const DISPLAY_WHEEL_SPEED = 1; // radians per second
 const FULL_TURN = 2 * Math.PI;
 
 interface Callbacks {

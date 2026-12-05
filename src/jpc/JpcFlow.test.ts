@@ -20,7 +20,7 @@ function speedFixture(seed: number, target: number): number {
     draw.dispose();
   }
   const turn = 2 * Math.PI;
-  const phase = ((target - 2 * steps * DRAW_LAYOUT.stepSeconds) % turn + turn) % turn;
+  const phase = ((target - steps * DRAW_LAYOUT.stepSeconds) % turn + turn) % turn;
   return Math.floor(phase / turn * 0x100000000);
 }
 
@@ -84,7 +84,7 @@ it('spins at a steady speed and freezes on the displayed angle independently of 
   expect(crossingAngle).toBeDefined();
   for (let i = 2; i < wheelAngles.length; i++) {
     const delta = wheelAngles[i]! - wheelAngles[i - 1]!;
-    expect(Math.abs(Math.atan2(Math.sin(delta), Math.cos(delta)))).toBeLessThanOrEqual(2 / 60 + 1e-9);
+    expect(Math.abs(Math.atan2(Math.sin(delta), Math.cos(delta)))).toBeLessThanOrEqual(1 / 60 + 1e-9);
   }
   expect(wheelAngles.at(-1)).toBeCloseTo(target);
   expect(wheelAngles.at(-1)).not.toBeCloseTo(crossingAngle!);
