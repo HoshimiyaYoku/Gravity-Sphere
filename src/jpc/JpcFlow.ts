@@ -8,7 +8,7 @@ import type { SingleHoleView } from '../draw/SingleHoleView';
 import { JACKPOT_WHEEL, JackpotWheelPhysics } from './JackpotWheelPhysics';
 import type { JackpotWheelView } from './JackpotWheelView';
 
-const RETRY_AFTER_SECONDS = 38;
+const RETRY_AFTER_SECONDS = 65;
 const MAX_RAIL_SECONDS = 4.5;
 const DISPLAY_WHEEL_SPEED = 1; // radians per second
 const FULL_TURN = 2 * Math.PI;

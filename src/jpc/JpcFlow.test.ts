@@ -14,7 +14,7 @@ function speedFixture(seed: number, target: number): number {
   const draw = new SingleHolePhysics(seed);
   let steps = 1;
   try {
-    while (steps <= 38 / DRAW_LAYOUT.stepSeconds && !draw.step()) steps += 1;
+    while (steps <= 65 / DRAW_LAYOUT.stepSeconds && !draw.step()) steps += 1;
     expect(draw.collectionPoint).toBeDefined();
   } finally {
     draw.dispose();

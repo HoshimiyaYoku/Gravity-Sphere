@@ -6,7 +6,7 @@ export const DRAW_LAYOUT = {
   stepSeconds: 1 / 120,
   segments: 96,
   ballRadius: 0.20,
-  innerRadius: 0.49,
+  innerRadius: 0.225,
   innerTrackRadius: 0.98,
   outerRadius: 2.14,
   innerY: 0.52,
@@ -50,7 +50,7 @@ const passageY = DRAW_LAYOUT.innerY - DRAW_LAYOUT.ballRadius - 0.04;
 function floorY(radius: number): number {
   const distance = radius - DRAW_LAYOUT.innerRadius;
   // A gentle inner profile lets the orbit tighten gradually before the open lip.
-  return DRAW_LAYOUT.innerY + distance * (0.23 + 0.0303 * distance);
+  return DRAW_LAYOUT.innerY + distance * (0.18 + 0.032 * distance);
 }
 
 /** The collider and the view share the annulus, outer wall and open collection chute. */
