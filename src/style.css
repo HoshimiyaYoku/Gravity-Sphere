@@ -199,6 +199,7 @@ select { min-width: 0; padding: 6px; color: var(--ink); background: #f6f3e8; bor
 .jpc-entry { margin-top: 12px; }
 .supply-guide { margin-top: 8px; font-size: 12px; }
 .supply-guide summary { width: fit-content; cursor: pointer; color: #346452; }
+.supply-icon { width: 22px; height: 22px; margin-right: 5px; vertical-align: middle; }
 .jpc-entry .button { width: 100%; }
 .jpc-actions { margin-top: 7px; }
 .jpc-actions:not(:has(button:not([hidden]))) { display: none; }

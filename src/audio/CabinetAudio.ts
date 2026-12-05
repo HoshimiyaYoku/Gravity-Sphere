@@ -1,10 +1,12 @@
 import award from './clips/award.wav';
 import collect from './clips/catch.wav';
 import charge from './clips/charge.wav';
+import sector from './clips/sector.wav';
 import rail from './clips/rail.wav';
 import reveal from './clips/reveal.wav';
 
 const clips = {
+  sector: { url: sector, spacing: 45 },
   rail: { url: rail, spacing: 75 },
   catch: { url: collect, spacing: 130 },
   charge: { url: charge, spacing: 400 },

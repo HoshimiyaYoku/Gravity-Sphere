@@ -1,12 +1,11 @@
 import * as THREE from 'three';
 
-import { CHANCE_DIALS } from './GateChallenge';
-import { JP_TYPES, type JpId } from './JpTypeDraw';
-import { BALANCE_DRAW_OPTIONS, MINI_DRAW_OPTIONS } from './miniGameDraw';
+import { dialSectors, loadRewardIcon, type DialSector } from './rewardArt';
+import { type JpId } from './JpTypeDraw';
 import { ObservatoryScreen, SCREEN_WIDTH as screenWidth, SCREEN_HEIGHT as screenHeight, type Dial } from './ObservatoryScreen';
 import { createBowlMeshData, createDrawGuideMeshData, DRAW_FEED_RAIL, DRAW_LAYOUT, DRAW_RAIL, drawFeedRailPose, drawRailPose, type SingleHolePhysics } from './SingleHolePhysics';
 
-function dialTexture(options: ReadonlyArray<{ label: string; color: number }>): THREE.CanvasTexture {
+function dialTexture(options: readonly DialSector[]): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 384;
   const ctx = canvas.getContext('2d')!;
@@ -55,6 +54,19 @@ function dialTexture(options: ReadonlyArray<{ label: string; color: number }>): 
   ctx.fill();
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
+  // Paint the saved engravings once. Spinning and highlighting reuse this texture.
+  void Promise.all(options.map(option => loadRewardIcon(option.icon))).then(images => {
+    images.forEach((image, i) => {
+      if (!image) return;
+      const angle = i * step - Math.PI / 2;
+      ctx.save();
+      ctx.translate(151 * Math.cos(angle), 151 * Math.sin(angle));
+      ctx.rotate(angle + Math.PI / 2);
+      ctx.drawImage(image, -14, -14, 28, 28);
+      ctx.restore();
+    });
+    texture.needsUpdate = true;
+  });
   return texture;
 }
 
@@ -101,10 +113,10 @@ export class SingleHoleView {
   private readonly feedRails = new THREE.Group();
   private readonly ball: THREE.Mesh<THREE.SphereGeometry, THREE.MeshStandardMaterial>;
   readonly screen = new ObservatoryScreen({
-    mini: dialTexture(MINI_DRAW_OPTIONS),
-    balance: dialTexture(BALANCE_DRAW_OPTIONS),
-    gate: dialTexture(CHANCE_DIALS.gate),
-    jp: dialTexture(JP_TYPES.map(({ label }, index) => ({ label, color: index === 0 ? 0xd69351 : 0x66b6c8 }))),
+    mini: dialTexture(dialSectors.mini),
+    balance: dialTexture(dialSectors.balance),
+    gate: dialTexture(dialSectors.gate),
+    jp: dialTexture(dialSectors.jp),
   });
   private readonly lamps = new THREE.MeshBasicMaterial({ color: 0x8bbfb3, toneMapped: false });
   private lampMode: 'idle' | 'drawing' | 'prize' = 'idle';

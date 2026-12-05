@@ -98,7 +98,6 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     result = undefined;
     revealElapsed = 0;
     retry.hidden = true;
-    cabinet.setWheelAngle(0);
     cabinet.setPresentation('drawing');
     cabinet.setDial(mode);
     status.textContent = '星仪发球 · 沿双轨驶入环道。';
@@ -107,7 +106,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
       const seeds = crypto.getRandomValues(new Uint32Array(2));
       physics = new SingleHolePhysics(seeds[0]!);
       wheelStartAngle = seeds[1]! / 0x100000000 * FULL_TURN;
-      cabinet.updateBall(physics);
+      if (!reducedMotion.matches) cabinet.setWheelAngle(wheelStartAngle);
       phase = 'rolling';
     } catch (error) {
       console.error(error);

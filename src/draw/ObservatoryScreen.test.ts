@@ -75,3 +75,35 @@ it('shows the paid amount separately from the upgraded pocket on the star readou
   expect(labels).toContain('+70');
   expect(labels.filter(label => label === '收塔')).toHaveLength(2);
 });
+
+it('sounds each displayed sector transition once, including wraparound, leaving the captured angle intact', () => {
+  const { screen } = instrument();
+  const hit = vi.fn();
+  screen.onSectorChange = hit;
+  screen.setDial('mini');
+  const step = Math.PI / 6;
+  for (const index of [11.2, 11.4, 11.51, 0.3, 0.6]) screen.setWheelAngle(index * step, false);
+  screen.setWheelAngle(0.61 * step, true);
+  expect(hit).toHaveBeenCalledTimes(2);
+  expect(screen.group.getObjectByName('单孔轮盘')!.rotation.z).toBe(0.61 * step);
+  screen.setDial('idle');
+  screen.setWheelAngle(0, false);
+  screen.setDial('jp');
+  screen.setWheelAngle(3, false);
+  expect(hit).toHaveBeenCalledTimes(2);
+});
+
+it('presents consecutive full-charge supplies in order alongside the live dial', () => {
+  vi.stubGlobal('Image', class { set src(_: string) {} });
+  const { screen, labels } = instrument(true);
+  screen.setDial('mini');
+  screen.showSupply('wheel');
+  for (const amount of [3, 6, 10, 50] as const) screen.showSupply(amount);
+  for (let i = 0; i < 100; i++) screen.tick(0.1);
+  screen.renderIfDirty();
+  expect(labels.filter(label => label === '紫色转盘球' || label.startsWith('补给球 ×'))).toEqual([
+    '紫色转盘球', '补给球 × 3', '补给球 × 6', '补给球 × 10', '补给球 × 50',
+  ]);
+  expect(labels).toContain('救援补给');
+  expect(screen.group.getObjectByName('单孔轮盘')!.visible).toBe(true);
+});

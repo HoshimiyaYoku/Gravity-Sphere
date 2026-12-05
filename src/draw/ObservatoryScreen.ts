@@ -5,7 +5,10 @@ import { STAR_TOWER_RELEASE_BALLS, towerLevels, type BallTowerReward } from '../
 import type { TableSimulation } from '../experiment/TableSimulation';
 import type { ChanceMode } from './GateChallenge';
 import { STAR_POCKET_AWARDS, type JpId } from './JpTypeDraw';
-import { MINI_DRAW_CHARGE, type MiniDrawOption } from './miniGameDraw';
+import { indexAtWheelAngle, MINI_DRAW_CHARGE, type MiniDrawOption } from './miniGameDraw';
+
+import { dialSectors, type SupplyReward } from './rewardArt';
+import { SupplyReceipt } from './SupplyReceipt';
 
 export const SCREEN_WIDTH = 4.18;
 export const SCREEN_HEIGHT = SCREEN_WIDTH * H / W;
@@ -67,6 +70,13 @@ export class ObservatoryScreen {
   private readonly textMap: THREE.CanvasTexture;
   private readonly atlas = canvasMap(sealAtlas());
   private readonly wheel: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  private readonly supply = new SupplyReceipt(pixel);
+  private readonly highlight = new THREE.Group();
+  private readonly face = new THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>();
+  private readonly outline = new THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>();
+  private readonly wedges = new Map<string, THREE.RingGeometry>();
+  private sectorIndex?: number;
+  onSectorChange?: () => void;
   private readonly pointer: THREE.Mesh;
   private readonly ring: THREE.Mesh<THREE.PlaneGeometry>;
   private readonly seal: THREE.Mesh<THREE.PlaneGeometry>;
@@ -122,26 +132,60 @@ export class ObservatoryScreen {
     this.seal.position.set(glyphX, glyphY, 0.017);
     this.wheel = new THREE.Mesh(new THREE.PlaneGeometry(261 * pixel, 261 * pixel), ink(dials.mini, true));
     this.wheel.position.set(glyphX, glyphY, 0.02);
+    this.face.material = ink(dials.mini, true);
+    this.outline.material.color.setHex(0xffdf98);
+    this.outline.material.toneMapped = false;
+    this.outline.scale.setScalar(1.018);
+    this.face.position.z = 0.001;
+    this.highlight.add(this.outline, this.face);
+    this.highlight.position.z = 0.002;
+    this.highlight.scale.setScalar(1.12);
+    this.highlight.visible = false;
+    this.wheel.add(this.highlight);
+    this.supply.panel.position.set(288 * pixel, (H / 2 - 350) * pixel, 0.031);
     this.pointer = new THREE.Mesh(new THREE.CircleGeometry(11 * pixel, 3, -Math.PI / 2),
       new THREE.MeshBasicMaterial({ color: 0xfff0be, fog: false, toneMapped: false }));
     this.pointer.name = '停盘指针';
     this.wheel.name = '单孔轮盘';
-    this.pointer.position.set(glyphX, glyphY + 129 * pixel, 0.028);
+    this.pointer.position.set(glyphX, glyphY + 151 * pixel, 0.028);
     this.motes = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 4),
       new THREE.MeshBasicMaterial({ color: 0xffdf99, fog: false, toneMapped: false }), 8);
     this.motes.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.motes.frustumCulled = false;
-    this.group.add(glass, this.ring, this.seal, this.wheel, this.pointer, this.motes);
+    this.group.add(glass, this.ring, this.seal, this.wheel, this.pointer, this.motes, this.supply.panel);
     this.renderIfDirty();
   }
 
   setWheelAngle(radians: number, locked: boolean) {
     this.wheel.rotation.z = radians;
     this.locked = locked;
+    if (this.page !== 'dial') return;
+    const count = dialSectors[this.dial].length;
+    const index = indexAtWheelAngle(radians, count);
+    if (index === this.sectorIndex) return;
+    if (this.sectorIndex !== undefined) this.onSectorChange?.();
+    this.sectorIndex = index;
+    const key = count + '/' + index;
+    let wedge = this.wedges.get(key);
+    if (!wedge) {
+      const arc = turn / count;
+      const radius = 130.5 * pixel;
+      wedge = new THREE.RingGeometry(21 * pixel, radius * 189 / 192, 32, 1,
+        Math.PI / 2 - (index + 0.5) * arc, arc);
+      const pos = wedge.getAttribute('position');
+      const uv = wedge.getAttribute('uv');
+      for (let i = 0; i < pos.count; i++) uv.setXY(i, 0.5 + pos.getX(i) / (2 * radius), 0.5 + pos.getY(i) / (2 * radius));
+      this.wedges.set(key, wedge);
+    }
+    this.face.geometry = this.outline.geometry = wedge;
+    this.face.material.map = this.dials[this.dial];
+    this.highlight.visible = true;
   }
 
   setDial(mode: Dial | 'idle') {
     this.hold = 0;
+    this.sectorIndex = undefined;
+    this.highlight.visible = false;
     this.page = mode === 'idle' ? 'idle' : 'dial';
     this.locked = false;
     if (mode !== 'idle') {
@@ -219,7 +263,10 @@ export class ObservatoryScreen {
     this.dirty = true;
   }
 
+  showSupply(reward: SupplyReward) { this.supply.show(reward); this.dirty = true; }
+
   setEnergyResult(value: string) {
+    if (!value) this.supply.clear();
     if (this.energy === value) return;
     this.energy = value;
     this.dirty = true;
@@ -239,6 +286,9 @@ export class ObservatoryScreen {
 
   tick(seconds: number) {
     const dt = Math.min(seconds, 0.1);
+    const showingSupply = this.supply.panel.visible;
+    this.supply.tick(dt, this.reducedMotion.matches);
+    if (showingSupply !== this.supply.panel.visible) this.dirty = true;
     if (this.hold > 0) {
       this.hold = Math.max(0, this.hold - dt);
       if (this.hold === 0) { this.page = 'idle'; this.dirty = true; }
@@ -365,9 +415,9 @@ export class ObservatoryScreen {
       const award = this.gained === undefined ? '' : this.gained ? ` · +${this.gained} 球` : ' · 收塔';
       ctx.fillText(this.pocket === undefined ? stage : `${stage}　落入 ${this.pocket + 1} 号孔${award}`, 43, 312, 545);
     }
-    if (note) {
+    if (note && (!this.supply.panel.visible || note !== this.energy)) {
       ctx.fillStyle = this.credit ? gold : '#c5d7d6'; ctx.font = `24px ${sans}`;
-      ctx.fillText(note, 43, 357, 930);
+      ctx.fillText(note, 43, 357, this.supply.panel.visible ? 545 : 930);
     }
     this.meter(42, 207, '蓄能', this.charge, MINI_DRAW_CHARGE, '#91dbc9');
     this.meter(282, 173, '点火', this.ignition, 3, '#ffba77');
@@ -419,6 +469,8 @@ export class ObservatoryScreen {
   }
 
   dispose() {
+    this.supply.dispose();
+    for (const wedge of this.wedges.values()) wedge.dispose();
     this.textMap.dispose();
     this.atlas.dispose();
     for (const dial of Object.values(this.dials)) dial.dispose();

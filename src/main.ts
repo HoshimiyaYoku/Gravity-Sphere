@@ -1,3 +1,4 @@
+import { rewardIcons, supplyIcon, type SupplyReward } from './draw/rewardArt';
 import { BallAccount, BALL_TOP_UP } from './core/BallAccount';
 import { CabinetAudio } from './audio/CabinetAudio';
 import { STAR_TOWER_RELEASE_BALLS, towerLevels } from './config/ballTower';
@@ -269,13 +270,14 @@ async function boot(): Promise<void> {
         miniCharge -= MINI_DRAW_CHARGE;
         void audio.play('charge');
         const result = energyDraw(chargeRandom.next(), account.net);
+        experiment.cabinet.screen.showSupply(result);
         if (result === 'wheel') {
           wheelBallsOutstanding += 1;
           experiment.awardMiniGameBall('wheel');
-          reportEnergyDraw('炉芯送出紫色转盘球 · 推落正面可启动星图轮盘');
+          reportEnergyDraw('炉芯送出紫色转盘球 · 推落正面可启动星图轮盘', result);
         } else {
           experiment.awardBalls(result);
-          reportEnergyDraw(`${result === 50 ? '救援补给' : '炉芯补给'} · ${result} 球正从上轨发放`);
+          reportEnergyDraw(`${result === 50 ? '救援补给' : '炉芯补给'} · ${result} 球正从上轨发放`, result);
         }
       }
       if (!stressMode && jpc.idle) {
@@ -307,6 +309,7 @@ async function boot(): Promise<void> {
     screenFocus.setAttribute('aria-pressed', String(closeUp));
     screenFocus.textContent = closeUp ? '返回全景' : '主屏近景';
   });
+  experiment.cabinet.screen.onSectorChange = () => { void audio.play('sector'); };
   const jpc = createJpcFlow(element('jpc-controls'), experiment.cabinet, experiment.jackpotBoards, {
     onGateResult: (passed, completed, supplyBalls) => {
       void audio.play(completed ? 'award' : 'reveal');
@@ -352,8 +355,15 @@ async function boot(): Promise<void> {
     },
   });
 
-  function reportEnergyDraw(message: string): void {
+  function reportEnergyDraw(message: string, reward?: SupplyReward): void {
     energyResult.textContent = message;
+    if (reward !== undefined) {
+      const icon = document.createElement('img');
+      icon.alt = '';
+      icon.src = rewardIcons[supplyIcon(reward)];
+      icon.className = 'supply-icon';
+      energyResult.prepend(icon);
+    }
     experiment.cabinet.screen.setEnergyResult(message);
     if (message) appendLog(message);
   }
