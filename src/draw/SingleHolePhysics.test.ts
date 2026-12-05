@@ -96,7 +96,7 @@ describe('single-hole Rapier draw', () => {
       expect(laps).toBeGreaterThan(2.5);
       expect(nearSeconds).toBeGreaterThan(8.5);
       expect(nearLaps).toBeGreaterThan(1.85);
-      expect(lipSeconds).toBeGreaterThan(4);
+      expect(lipSeconds).toBeGreaterThan(15);
       expect(position.y + DRAW_LAYOUT.ballRadius).toBeLessThan(DRAW_LAYOUT.innerY);
       expect(Math.hypot(position.x, position.z)).toBeLessThan(DRAW_LAYOUT.innerRadius);
     }

@@ -134,9 +134,9 @@ export class SingleHoleView {
     this.group.add(bowl);
 
     const brass = new THREE.MeshStandardMaterial({ color: 0xb99761, roughness: 0.33, metalness: 0.54 });
-    const openingTrim = new THREE.Mesh(new THREE.TorusGeometry(innerRadius + 0.025, 0.022, 6, 48), this.mouthLight);
+    const openingTrim = new THREE.Mesh(new THREE.TorusGeometry(innerRadius + DRAW_LAYOUT.lipRadius, 0.006, 6, 48), this.mouthLight);
     openingTrim.rotation.x = Math.PI / 2;
-    openingTrim.position.y = innerY + 0.003;
+    openingTrim.position.y = innerY - 0.025 + DRAW_LAYOUT.lipRadius;
     const outerTrim = new THREE.Mesh(new THREE.TorusGeometry(outerRadius + 0.025, 0.023, 4, 48), brass);
     outerTrim.rotation.x = Math.PI / 2;
     outerTrim.position.y = wallTopY - 0.018;

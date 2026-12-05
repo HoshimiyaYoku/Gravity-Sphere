@@ -8,9 +8,10 @@ export const DRAW_LAYOUT = {
   ballRadius: 0.20,
   innerRadius: 0.225,
   innerTrackRadius: 0.98,
-  outerRadius: 2.14,
+  lipRadius: 0.045,
+  outerRadius: 1.94,
   innerY: 0.52,
-  outerY: 0.982,
+  outerY: 0.925,
   wallTopY: 1.4,
   chuteBottomY: 0.03,
 } as const;
@@ -29,7 +30,7 @@ export const DRAW_FEED_RAIL = {
   startY: 2.09,
   endX: 0.76,
   endY: 1.36,
-  z: 1.61,
+  z: 1.44,
   halfGauge: 0.13,
   radius: 0.055,
   launchSpeed: [4.4, 5.6],
@@ -56,9 +57,16 @@ function floorY(radius: number): number {
 /** The collider and the view share the annulus, outer wall and open collection chute. */
 export function createBowlMeshData(): { vertices: Float32Array; indices: Uint32Array } {
   const layout = DRAW_LAYOUT;
+  const lipCenter = layout.innerRadius + layout.lipRadius;
+  const lipCenterY = layout.innerY - 0.025;
+  const roundedLip = Array.from({ length: 9 }, (_, i) => {
+    const angle = Math.PI - i * Math.PI / 16;
+    return [lipCenter + layout.lipRadius * Math.cos(angle), lipCenterY + layout.lipRadius * Math.sin(angle)] as const;
+  });
   const rings: ReadonlyArray<readonly [number, number]> = [
     [layout.innerRadius, layout.chuteBottomY],
-    ...[layout.innerRadius, 0.61, 0.73, 0.85, layout.innerTrackRadius, 1.12, 1.32, 1.56, 1.85]
+    ...roundedLip,
+    ...[0.38, 0.61, 0.73, 0.85, layout.innerTrackRadius, 1.12, 1.32, 1.56, 1.85]
       .map((radius) => [radius, floorY(radius)] as const),
     [layout.outerRadius, layout.outerY],
     [layout.outerRadius, layout.wallTopY],
@@ -172,7 +180,7 @@ export class SingleHolePhysics {
       .setTranslation(trackX * cosYaw + feed.z * sinYaw, trackY + offset * entry.length / (feed.startX - feed.endX) + 0.01,
         feed.z * cosYaw - trackX * sinYaw)
       .setLinvel(-speed * cosYaw, -speed * (feed.startY - feed.endY) / (feed.startX - feed.endX), speed * sinYaw)
-      .setLinearDamping(0.064).setAngularDamping(0.17).setCcdEnabled(true));
+      .setLinearDamping(0.057).setAngularDamping(0.145).setCcdEnabled(true));
     this.ballCollider = this.world.createCollider(RAPIER.ColliderDesc.ball(layout.ballRadius)
       .setDensity(1).setFriction(0.43).setRestitution(0.22), this.ball);
   }
