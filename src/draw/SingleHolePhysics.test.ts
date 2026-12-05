@@ -14,6 +14,8 @@ function run(seed: number) {
     let angle = Math.atan2(physics.ballPosition.z, physics.ballPosition.x);
     let totalAngle = 0;
     let lipSteps = 0;
+    let rimSweep = 0;
+    let rimSteps = 0;
     const innerOrbit: number[] = [];
     for (let step = 1; step <= maxSteps; step += 1) {
       const collected = physics.step();
@@ -24,6 +26,10 @@ function run(seed: number) {
       angle = nextAngle;
       const radius = Math.hypot(position.x, position.z);
       if (Math.abs(radius - DRAW_LAYOUT.innerRadius) <= DRAW_LAYOUT.ballRadius && position.y >= DRAW_LAYOUT.innerY) lipSteps++;
+      if (radius >= DRAW_LAYOUT.innerRadius && radius <= DRAW_LAYOUT.innerRadius + DRAW_LAYOUT.ballRadius && position.y >= DRAW_LAYOUT.innerY) {
+        rimSteps++;
+        rimSweep += Math.abs(travel);
+      }
       if (radius <= DRAW_LAYOUT.innerTrackRadius && radius >= DRAW_LAYOUT.innerRadius && position.y >= DRAW_LAYOUT.innerY) innerOrbit.push(travel);
       if (!collected) continue;
       // Leave the chute running after the result to exercise the one-shot latch.
@@ -33,6 +39,7 @@ function run(seed: number) {
         step, position, laps: Math.abs(totalAngle) / (2 * Math.PI), crossing: physics.collectionPoint!,
         nearSeconds: innerOrbit.length * DRAW_LAYOUT.stepSeconds,
         nearLaps: sweep(innerOrbit) / (2 * Math.PI),
+        rimAngularSpeed: rimSweep / (rimSteps * DRAW_LAYOUT.stepSeconds),
         lipSeconds: lipSteps * DRAW_LAYOUT.stepSeconds,
       };
     }
@@ -91,11 +98,12 @@ describe('single-hole Rapier draw', () => {
   it('signals genuine downward collection once across varied launches and replays from the same seed', () => {
     const seeds = [1, 2, 7, 13, 23, 35, 72, 109, 2000, 20261201];
     const runs = seeds.map(run);
-    for (const { step, position, laps, nearSeconds, nearLaps, lipSeconds } of runs) {
+    for (const { step, position, laps, nearSeconds, nearLaps, lipSeconds, rimAngularSpeed } of runs) {
       expect(step * DRAW_LAYOUT.stepSeconds).toBeGreaterThan(22);
       expect(laps).toBeGreaterThan(2.5);
       expect(nearSeconds).toBeGreaterThan(8.5);
       expect(nearLaps).toBeGreaterThan(1.85);
+      expect(rimAngularSpeed).toBeGreaterThan(2.4);
       expect(lipSeconds).toBeGreaterThan(15);
       expect(position.y + DRAW_LAYOUT.ballRadius).toBeLessThan(DRAW_LAYOUT.innerY);
       expect(Math.hypot(position.x, position.z)).toBeLessThan(DRAW_LAYOUT.innerRadius);

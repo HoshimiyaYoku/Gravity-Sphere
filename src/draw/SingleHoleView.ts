@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { dialSectors, loadRewardIcon, type DialSector } from './rewardArt';
 import { type JpId } from './JpTypeDraw';
 import { ObservatoryScreen, SCREEN_WIDTH as screenWidth, SCREEN_HEIGHT as screenHeight, type Dial } from './ObservatoryScreen';
-import { createBowlMeshData, createDrawGuideMeshData, DRAW_FEED_RAIL, DRAW_LAYOUT, DRAW_RAIL, drawFeedRailPose, drawRailPose, type SingleHolePhysics } from './SingleHolePhysics';
+import { createBowlMeshData, createDrawGuideMeshData, DRAW_FEED_RAIL, DRAW_LAYOUT, DRAW_LIP_JOIN, DRAW_RAIL, drawFeedRailPose, drawRailPose, type SingleHolePhysics } from './SingleHolePhysics';
 
 function dialTexture(options: readonly DialSector[]): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -85,22 +85,20 @@ function bowlGeometry(): THREE.BufferGeometry {
   const trackOuter = new THREE.Color(0x628781);
   const railTop = new THREE.Color(0x8dafaa);
   const color = new THREE.Color();
+  const trackColor = new THREE.Color();
 
   for (let offset = 0; offset < vertices.length; offset += 3) {
     const y = vertices[offset + 1]!;
     const radius = Math.hypot(vertices[offset]!, vertices[offset + 2]!);
     const acrossTrack = THREE.MathUtils.clamp((radius - innerRadius) / (outerRadius - innerRadius), 0, 1);
-    if (y < innerY - 0.01) {
-      const upWell = THREE.MathUtils.clamp((y - DRAW_LAYOUT.chuteBottomY) / (innerY - DRAW_LAYOUT.chuteBottomY), 0, 1);
-      color.lerpColors(wellBottom, wellMouth, upWell);
-    } else if (y > outerY + 0.02) {
-      color.copy(railTop);
-    } else {
-      color.lerpColors(trackInner, trackOuter, acrossTrack);
-    }
+    const upWell = THREE.MathUtils.smoothstep(y, DRAW_LAYOUT.chuteBottomY, innerY);
+    const acrossLip = THREE.MathUtils.smoothstep(y, innerY, DRAW_LIP_JOIN.y);
+    const upWall = THREE.MathUtils.smoothstep(y, outerY, DRAW_LAYOUT.wallTopY);
+    trackColor.lerpColors(trackInner, trackOuter, acrossTrack);
+    color.lerpColors(wellBottom, wellMouth, upWell).lerp(trackColor, acrossLip).lerp(railTop, upWall);
     const rgba = offset / 3 * 4;
     color.toArray(colors, rgba);
-    colors[rgba + 3] = y > outerY + 0.02 ? 0.18 : y < innerY - 0.01 ? 0.82 : 0.54;
+    colors[rgba + 3] = THREE.MathUtils.lerp(THREE.MathUtils.lerp(0.82, 0.54, acrossLip), 0.18, upWall);
   }
 
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 4));
@@ -126,7 +124,7 @@ export class SingleHoleView {
   private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
   constructor() {
-    const { innerRadius, outerRadius, innerY, wallTopY, ballRadius } = DRAW_LAYOUT;
+    const { outerRadius, wallTopY, ballRadius } = DRAW_LAYOUT;
     const bowl = new THREE.Mesh(bowlGeometry(), new THREE.MeshStandardMaterial({
       vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide,
       forceSinglePass: true, metalness: 0.12, roughness: 0.38,
@@ -134,9 +132,9 @@ export class SingleHoleView {
     this.group.add(bowl);
 
     const brass = new THREE.MeshStandardMaterial({ color: 0xb99761, roughness: 0.33, metalness: 0.54 });
-    const openingTrim = new THREE.Mesh(new THREE.TorusGeometry(innerRadius + DRAW_LAYOUT.lipRadius, 0.006, 6, 48), this.mouthLight);
+    const openingTrim = new THREE.Mesh(new THREE.TorusGeometry(DRAW_LIP_JOIN.radius, 0.006, 8, DRAW_LAYOUT.segments), this.mouthLight);
     openingTrim.rotation.x = Math.PI / 2;
-    openingTrim.position.y = innerY - 0.025 + DRAW_LAYOUT.lipRadius;
+    openingTrim.position.y = DRAW_LIP_JOIN.y;
     const outerTrim = new THREE.Mesh(new THREE.TorusGeometry(outerRadius + 0.025, 0.023, 4, 48), brass);
     outerTrim.rotation.x = Math.PI / 2;
     outerTrim.position.y = wallTopY - 0.018;
@@ -196,7 +194,7 @@ export class SingleHoleView {
     this.displayGroup.add(backing, bezel, screws, lamps);
     this.displayGroup.add(this.screen.group);
 
-    this.ball = new THREE.Mesh(new THREE.SphereGeometry(ballRadius, 12, 8), new THREE.MeshStandardMaterial({
+    this.ball = new THREE.Mesh(new THREE.SphereGeometry(ballRadius, 24, 16), new THREE.MeshStandardMaterial({
       color: 0xffd67a, emissive: 0x81560d, emissiveIntensity: 0.48, metalness: 0.46, roughness: 0.24,
     }));
     this.ball.visible = false;

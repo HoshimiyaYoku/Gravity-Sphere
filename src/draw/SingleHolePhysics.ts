@@ -8,11 +8,11 @@ export const DRAW_LAYOUT = {
   ballRadius: 0.20,
   innerRadius: 0.225,
   innerTrackRadius: 0.98,
-  lipRadius: 0.045,
+  lipRadius: 0.115,
   outerRadius: 1.94,
-  innerY: 0.52,
-  outerY: 0.925,
-  wallTopY: 1.4,
+  innerY: 0.45,
+  outerY: 1.30,
+  wallTopY: 1.78,
   chuteBottomY: 0.03,
 } as const;
 
@@ -27,13 +27,13 @@ export const DRAW_RAIL = {
 
 export const DRAW_FEED_RAIL = {
   startX: 2.60,
-  startY: 2.09,
+  startY: 2.48,
   endX: 0.76,
-  endY: 1.36,
+  endY: 1.75,
   z: 1.44,
   halfGauge: 0.13,
   radius: 0.055,
-  launchSpeed: [4.4, 5.6],
+  launchSpeed: [5.3, 6.7],
 } as const;
 
 export function drawFeedRailPose() {
@@ -48,20 +48,28 @@ export function drawFeedRailPose() {
 
 const passageY = DRAW_LAYOUT.innerY - DRAW_LAYOUT.ballRadius - 0.04;
 
+// A circular fillet joins the vertical chute and the sloping bowl at matching tangents.
+const innerSlope = 0.45;
+const lipJoinAngle = Math.PI / 2 + Math.atan(innerSlope);
+export const DRAW_LIP_JOIN = {
+  radius: DRAW_LAYOUT.innerRadius + DRAW_LAYOUT.lipRadius * (1 + Math.cos(lipJoinAngle)),
+  y: DRAW_LAYOUT.innerY + DRAW_LAYOUT.lipRadius * Math.sin(lipJoinAngle),
+};
+
 function floorY(radius: number): number {
-  const distance = radius - DRAW_LAYOUT.innerRadius;
-  // A gentle inner profile lets the orbit tighten gradually before the open lip.
-  return DRAW_LAYOUT.innerY + distance * (0.18 + 0.032 * distance);
+  const distance = radius - DRAW_LIP_JOIN.radius;
+  const span = DRAW_LAYOUT.outerRadius - DRAW_LIP_JOIN.radius;
+  const curvature = (DRAW_LAYOUT.outerY - DRAW_LIP_JOIN.y - innerSlope * span) / (span * span);
+  return DRAW_LIP_JOIN.y + distance * (innerSlope + curvature * distance);
 }
 
 /** The collider and the view share the annulus, outer wall and open collection chute. */
 export function createBowlMeshData(): { vertices: Float32Array; indices: Uint32Array } {
   const layout = DRAW_LAYOUT;
-  const lipCenter = layout.innerRadius + layout.lipRadius;
-  const lipCenterY = layout.innerY - 0.025;
-  const roundedLip = Array.from({ length: 9 }, (_, i) => {
-    const angle = Math.PI - i * Math.PI / 16;
-    return [lipCenter + layout.lipRadius * Math.cos(angle), lipCenterY + layout.lipRadius * Math.sin(angle)] as const;
+  const roundedLip = Array.from({ length: 13 }, (_, i) => {
+    const angle = Math.PI + (lipJoinAngle - Math.PI) * i / 12;
+    return [layout.innerRadius + layout.lipRadius * (1 + Math.cos(angle)),
+      layout.innerY + layout.lipRadius * Math.sin(angle)] as const;
   });
   const rings: ReadonlyArray<readonly [number, number]> = [
     [layout.innerRadius, layout.chuteBottomY],
@@ -180,9 +188,9 @@ export class SingleHolePhysics {
       .setTranslation(trackX * cosYaw + feed.z * sinYaw, trackY + offset * entry.length / (feed.startX - feed.endX) + 0.01,
         feed.z * cosYaw - trackX * sinYaw)
       .setLinvel(-speed * cosYaw, -speed * (feed.startY - feed.endY) / (feed.startX - feed.endX), speed * sinYaw)
-      .setLinearDamping(0.057).setAngularDamping(0.145).setCcdEnabled(true));
+      .setLinearDamping(0.036).setAngularDamping(0.081).setCcdEnabled(true));
     this.ballCollider = this.world.createCollider(RAPIER.ColliderDesc.ball(layout.ballRadius)
-      .setDensity(1).setFriction(0.43).setRestitution(0.22), this.ball);
+      .setDensity(1.5).setFriction(0.43).setRestitution(0.22), this.ball);
   }
 
   get ballPosition(): RAPIER.Vector { return this.ball.translation(); }
