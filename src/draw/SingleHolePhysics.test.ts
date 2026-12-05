@@ -2,7 +2,7 @@ import { energyDraw } from './miniGameDraw';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { beforeAll, describe, expect, it } from 'vitest';
 
-import { createBowlMeshData, DRAW_FEED_RAIL, DRAW_LAYOUT, DRAW_RAIL, SingleHolePhysics } from './SingleHolePhysics';
+import { createBowlMeshData, DRAW_FEED_RAIL, isNearDrawMouth, DRAW_LAYOUT, DRAW_RAIL, SingleHolePhysics } from './SingleHolePhysics';
 import { MINI_DRAW_OPTIONS, MINI_SECTOR_ANGLE, miniDrawIndexAtWheelAngle } from './miniGameDraw';
 
 beforeAll(async () => { await RAPIER.init(); });
@@ -13,6 +13,7 @@ function run(seed: number) {
     const maxSteps = Math.ceil(65 / DRAW_LAYOUT.stepSeconds);
     let angle = Math.atan2(physics.ballPosition.z, physics.ballPosition.x);
     let totalAngle = 0;
+    let firstRimStep = 0;
     let lipSteps = 0;
     let rimSweep = 0;
     let rimSteps = 0;
@@ -25,7 +26,10 @@ function run(seed: number) {
       totalAngle += travel;
       angle = nextAngle;
       const radius = Math.hypot(position.x, position.z);
-      if (Math.abs(radius - DRAW_LAYOUT.innerRadius) <= DRAW_LAYOUT.ballRadius && position.y >= DRAW_LAYOUT.innerY) lipSteps++;
+      if (isNearDrawMouth(radius, position.y)) {
+        if (!firstRimStep) firstRimStep = step;
+        lipSteps++;
+      }
       if (radius >= DRAW_LAYOUT.innerRadius && radius <= DRAW_LAYOUT.innerRadius + DRAW_LAYOUT.ballRadius && position.y >= DRAW_LAYOUT.innerY) {
         rimSteps++;
         rimSweep += Math.abs(travel);
@@ -36,7 +40,7 @@ function run(seed: number) {
       for (let check = 0; check < 120; check += 1) expect(physics.step()).toBe(false);
       const sweep = (steps: number[]) => Math.abs(steps.reduce((sum, delta) => sum + delta, 0));
       return {
-        step, position, laps: Math.abs(totalAngle) / (2 * Math.PI), crossing: physics.collectionPoint!,
+        firstRimSeconds: firstRimStep * DRAW_LAYOUT.stepSeconds, step, position, laps: Math.abs(totalAngle) / (2 * Math.PI), crossing: physics.collectionPoint!,
         nearSeconds: innerOrbit.length * DRAW_LAYOUT.stepSeconds,
         nearLaps: sweep(innerOrbit) / (2 * Math.PI),
         rimAngularSpeed: rimSweep / (rimSteps * DRAW_LAYOUT.stepSeconds),
@@ -59,6 +63,9 @@ describe('single-hole Rapier draw', () => {
       const rayFrom = (x: number, z: number) => new RAPIER.Ray({ x, y: 2, z }, { x: 0, y: -1, z: 0 });
       const center = world.castRay(rayFrom(0, 0), 2, true);
       expect(center).toBeNull();
+      // Equal radial intervals rise faster at the outer rim of the curved bowl.
+      const heights = [0.5, 1.15, 1.8].map(radius => 2 - world.castRay(rayFrom(radius, 0), 2, true)!.timeOfImpact);
+      expect(heights[2]! - heights[1]!).toBeGreaterThan(1.3 * (heights[1]! - heights[0]!));
       for (const phi of [0, 0.55, 1.2, 1.95, 2.6, 3.35, 4.12, 4.9, 5.75]) {
         const track = world.castRay(rayFrom(Math.cos(phi), Math.sin(phi)), 2, true);
         expect(track).not.toBeNull();
@@ -77,7 +84,7 @@ describe('single-hole Rapier draw', () => {
         const start = physics.ballPosition;
         const { feedYaw } = physics;
         expect(start.x * Math.sin(feedYaw) + start.z * Math.cos(feedYaw)).toBeCloseTo(DRAW_FEED_RAIL.z);
-        expect(start.y).toBeGreaterThan(DRAW_LAYOUT.wallTopY);
+        expect(start.y).toBeGreaterThan(DRAW_FEED_RAIL.startY);
         expect(physics.step()).toBe(false);
         const released = physics.ballPosition;
         const speed = ((start.x - released.x) * Math.cos(feedYaw) - (start.z - released.z) * Math.sin(feedYaw)) / DRAW_LAYOUT.stepSeconds;
@@ -97,21 +104,24 @@ describe('single-hole Rapier draw', () => {
 
   it('signals genuine downward collection once across varied launches and replays from the same seed', () => {
     const seeds = [1, 2, 7, 13, 23, 35, 72, 109, 2000, 20261201];
+    seeds.push(...Array.from({ length: 22 }, (_, i) => Math.imul(i + 5, 0x9e3779b1) >>> 0));
     const runs = seeds.map(run);
-    for (const { step, position, laps, nearSeconds, nearLaps, lipSeconds, rimAngularSpeed } of runs) {
+    for (const { step, position, laps, nearSeconds, nearLaps, lipSeconds, rimAngularSpeed, firstRimSeconds } of runs) {
       expect(step * DRAW_LAYOUT.stepSeconds).toBeGreaterThan(22);
       expect(laps).toBeGreaterThan(2.5);
       expect(nearSeconds).toBeGreaterThan(8.5);
       expect(nearLaps).toBeGreaterThan(1.85);
       expect(rimAngularSpeed).toBeGreaterThan(2.4);
-      expect(lipSeconds).toBeGreaterThan(15);
+      expect(firstRimSeconds).toBeGreaterThan(0);
+      expect(firstRimSeconds).toBeLessThan(6);
+      expect(lipSeconds / (step * DRAW_LAYOUT.stepSeconds)).toBeGreaterThan(0.6);
       expect(position.y + DRAW_LAYOUT.ballRadius).toBeLessThan(DRAW_LAYOUT.innerY);
       expect(Math.hypot(position.x, position.z)).toBeLessThan(DRAW_LAYOUT.innerRadius);
     }
     expect(new Set(runs.map(({ step }) => step)).size).toBeGreaterThan(2);
     expect(new Set(runs.map(({ crossing }) => Math.round(Math.atan2(crossing.z, crossing.x) * 100))).size).toBeGreaterThan(2);
     expect(run(35)).toEqual(runs[5]);
-  }, 15_000);
+  }, 30_000);
 
   it('maps each stopped screen angle to its matching wheel option', () => {
     for (const index of MINI_DRAW_OPTIONS.keys()) {

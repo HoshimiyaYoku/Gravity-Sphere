@@ -10,9 +10,9 @@ export const DRAW_LAYOUT = {
   innerTrackRadius: 0.98,
   lipRadius: 0.115,
   outerRadius: 1.94,
-  innerY: 0.45,
-  outerY: 1.30,
-  wallTopY: 1.78,
+  innerY: 0.28,
+  outerY: 1.46,
+  wallTopY: 1.66,
   chuteBottomY: 0.03,
 } as const;
 
@@ -26,14 +26,14 @@ export const DRAW_RAIL = {
 } as const;
 
 export const DRAW_FEED_RAIL = {
-  startX: 2.60,
-  startY: 2.48,
-  endX: 0.76,
-  endY: 1.75,
-  z: 1.44,
+  startX: 0.80,
+  startY: 1.24,
+  endX: 0.18,
+  endY: 1.00,
+  z: 0.37,
   halfGauge: 0.13,
   radius: 0.055,
-  launchSpeed: [5.3, 6.7],
+  launchSpeed: [0.95, 1.85],
 } as const;
 
 export function drawFeedRailPose() {
@@ -49,18 +49,30 @@ export function drawFeedRailPose() {
 const passageY = DRAW_LAYOUT.innerY - DRAW_LAYOUT.ballRadius - 0.04;
 
 // A circular fillet joins the vertical chute and the sloping bowl at matching tangents.
-const innerSlope = 0.45;
+const innerSlope = 0.34;
 const lipJoinAngle = Math.PI / 2 + Math.atan(innerSlope);
 export const DRAW_LIP_JOIN = {
   radius: DRAW_LAYOUT.innerRadius + DRAW_LAYOUT.lipRadius * (1 + Math.cos(lipJoinAngle)),
   y: DRAW_LAYOUT.innerY + DRAW_LAYOUT.lipRadius * Math.sin(lipJoinAngle),
 };
 
-function floorY(radius: number): number {
-  const distance = radius - DRAW_LIP_JOIN.radius;
-  const span = DRAW_LAYOUT.outerRadius - DRAW_LIP_JOIN.radius;
-  const curvature = (DRAW_LAYOUT.outerY - DRAW_LIP_JOIN.y - innerSlope * span) / (span * span);
-  return DRAW_LIP_JOIN.y + distance * (innerSlope + curvature * distance);
+export function isNearDrawMouth(radius: number, y: number): boolean {
+  return radius <= DRAW_LAYOUT.innerRadius + DRAW_LAYOUT.ballRadius
+    && y >= DRAW_LAYOUT.innerY && y <= DRAW_LIP_JOIN.y + 2 * DRAW_LAYOUT.ballRadius;
+}
+
+// Circular section tangent to the lip and passing through the outer rim.
+function bowlArc() {
+  const start = Math.atan(innerSlope);
+  const width = DRAW_LAYOUT.outerRadius - DRAW_LIP_JOIN.radius;
+  const rise = DRAW_LAYOUT.outerY - DRAW_LIP_JOIN.y;
+  const radius = (width ** 2 + rise ** 2) / (2 * (rise * Math.cos(start) - width * Math.sin(start)));
+  const sweep = 2 * (Math.atan2(rise, width) - start);
+  return Array.from({ length: 24 }, (_, index) => {
+    const angle = start + sweep * (index + 1) / 24;
+    return [DRAW_LIP_JOIN.radius + radius * (Math.sin(angle) - Math.sin(start)),
+      DRAW_LIP_JOIN.y + radius * (Math.cos(start) - Math.cos(angle))] as const;
+  });
 }
 
 /** The collider and the view share the annulus, outer wall and open collection chute. */
@@ -74,9 +86,7 @@ export function createBowlMeshData(): { vertices: Float32Array; indices: Uint32A
   const rings: ReadonlyArray<readonly [number, number]> = [
     [layout.innerRadius, layout.chuteBottomY],
     ...roundedLip,
-    ...[0.38, 0.61, 0.73, 0.85, layout.innerTrackRadius, 1.12, 1.32, 1.56, 1.85]
-      .map((radius) => [radius, floorY(radius)] as const),
-    [layout.outerRadius, layout.outerY],
+    ...bowlArc(),
     [layout.outerRadius, layout.wallTopY],
   ] as const;
   const vertices = new Float32Array(rings.length * layout.segments * 3);
@@ -188,7 +198,7 @@ export class SingleHolePhysics {
       .setTranslation(trackX * cosYaw + feed.z * sinYaw, trackY + offset * entry.length / (feed.startX - feed.endX) + 0.01,
         feed.z * cosYaw - trackX * sinYaw)
       .setLinvel(-speed * cosYaw, -speed * (feed.startY - feed.endY) / (feed.startX - feed.endX), speed * sinYaw)
-      .setLinearDamping(0.036).setAngularDamping(0.081).setCcdEnabled(true));
+      .setLinearDamping(0.021).setAngularDamping(0.050).setCcdEnabled(true));
     this.ballCollider = this.world.createCollider(RAPIER.ColliderDesc.ball(layout.ballRadius)
       .setDensity(1.5).setFriction(0.43).setRestitution(0.22), this.ball);
   }

@@ -3,7 +3,7 @@ import { FixedStepRunner } from '../core/FixedStepRunner';
 import { IGNITION_MISS_BALLS, passesAtWheelAngle, type ChanceMode } from '../draw/GateChallenge';
 import { StarTowerDraw, STAR_POCKET_INCREMENT, EMBER_JACKPOT, EMBER_STAGE_AWARDS, JP_TYPES, RED_TARGETS, redAdvances, jpTypeAtWheelAngle, type JpType, type JpId } from '../draw/JpTypeDraw';
 import { BALANCE_DRAW_OPTIONS, MINI_DRAW_OPTIONS, indexAtWheelAngle, miniDrawIndexAtWheelAngle, type MiniDrawOption } from '../draw/miniGameDraw';
-import { DRAW_LAYOUT, DRAW_RAIL, SingleHolePhysics } from '../draw/SingleHolePhysics';
+import { DRAW_LAYOUT, DRAW_FEED_RAIL, DRAW_RAIL, isNearDrawMouth, SingleHolePhysics } from '../draw/SingleHolePhysics';
 import type { SingleHoleView } from '../draw/SingleHoleView';
 import { JACKPOT_WHEEL, JackpotWheelPhysics } from './JackpotWheelPhysics';
 import type { JackpotWheelView } from './JackpotWheelView';
@@ -201,14 +201,14 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     });
     cabinet.updateBall(physics);
     if (phase === 'rolling' && !reducedMotion.matches) cabinet.setWheelAngle(spinningAngle());
-    if (phase === 'rolling' && entering && draw.ballPosition.y < DRAW_LAYOUT.wallTopY) {
+    if (phase === 'rolling' && entering && draw.ballPosition.y < DRAW_FEED_RAIL.endY) {
       entering = false;
-      status.textContent = drawTitle() + ' · 外圈绕行';
-      cabinet.setDisplay(drawTitle(), '外圈绕行');
+      status.textContent = drawTitle() + ' · 滑入弧碗';
+      cabinet.setDisplay(drawTitle(), '滑入弧碗');
     }
     if (phase === 'rolling' && !nearMouth) {
-      const { x, z } = draw.ballPosition;
-      if (Math.hypot(x, z) <= DRAW_LAYOUT.innerTrackRadius) {
+      const { x, y, z } = draw.ballPosition;
+      if (isNearDrawMouth(Math.hypot(x, z), y)) {
         nearMouth = true;
         status.textContent = drawTitle() + ' · 贴孔绕行';
         cabinet.setDisplay(drawTitle(), '贴孔绕行');
