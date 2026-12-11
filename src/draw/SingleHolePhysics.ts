@@ -7,13 +7,13 @@ export const DRAW_LAYOUT = {
   segments: 96,
   ballRadius: 0.20,
   innerRadius: 0.225,
-  innerTrackRadius: 0.98,
+  innerTrackRadius: 0.78,
   lipRadius: 0.115,
-  outerRadius: 1.26,
+  outerRadius: 0.99,
   innerY: 0.28,
-  outerY: 1.17,
-  wallTopY: 1.40,
-  chuteBottomY: 0.03,
+  outerY: 0.95,
+  wallTopY: 1.10,
+  chuteBottomY: 0.18,
 } as const;
 
 export const DRAW_RAIL = {
@@ -27,13 +27,13 @@ export const DRAW_RAIL = {
 
 export const DRAW_FEED_RAIL = {
   startX: 0.58,
-  startY: 1.836,
+  startY: 1.22,
   endX: 0.20,
-  endY: 1.0,
+  endY: 0.98,
   z: 0.25,
   halfGauge: 0.13,
   radius: 0.055,
-  launchSpeed: [1.8, 2.65],
+  launchSpeed: [2.9, 3.9],
 } as const;
 
 export function drawFeedRailPose() {
@@ -47,6 +47,10 @@ export function drawFeedRailPose() {
 }
 
 const passageY = DRAW_LAYOUT.innerY - DRAW_LAYOUT.ballRadius - 0.04;
+
+// At the detection plane the short outlet contains only the upper cap of the ball.
+const outletOffset = Math.min(DRAW_LAYOUT.ballRadius, Math.max(0, DRAW_LAYOUT.chuteBottomY - passageY));
+const passageBallRadius = Math.sqrt(DRAW_LAYOUT.ballRadius ** 2 - outletOffset ** 2);
 
 // A circular fillet joins the vertical chute and the sloping bowl at matching tangents.
 const innerSlope = 0.34;
@@ -198,7 +202,7 @@ export class SingleHolePhysics {
       .setTranslation(trackX * cosYaw + feed.z * sinYaw, trackY + offset * entry.length / (feed.startX - feed.endX) + 0.01,
         feed.z * cosYaw - trackX * sinYaw)
       .setLinvel(-speed * cosYaw, -speed * (feed.startY - feed.endY) / (feed.startX - feed.endX), speed * sinYaw)
-      .setLinearDamping(0.018).setAngularDamping(0.044).setCcdEnabled(true));
+      .setLinearDamping(0.005).setAngularDamping(0.012).setCcdEnabled(true));
     this.ballCollider = this.world.createCollider(RAPIER.ColliderDesc.ball(layout.ballRadius)
       .setDensity(1.5).setFriction(0.43).setRestitution(0.05), this.ball);
   }
@@ -219,7 +223,7 @@ export class SingleHolePhysics {
     const t = (before.y - passageY) / (before.y - after.y);
     const crossingX = before.x + (after.x - before.x) * t;
     const crossingZ = before.z + (after.z - before.z) * t;
-    if (Math.hypot(crossingX, crossingZ) > DRAW_LAYOUT.innerRadius - DRAW_LAYOUT.ballRadius + 0.015) return false;
+    if (Math.hypot(crossingX, crossingZ) > DRAW_LAYOUT.innerRadius - passageBallRadius + 0.015) return false;
 
     this.collected = true;
     this.crossing = { x: crossingX, z: crossingZ };

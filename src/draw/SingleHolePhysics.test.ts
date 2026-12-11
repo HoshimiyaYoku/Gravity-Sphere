@@ -70,7 +70,7 @@ describe('single-hole Rapier draw', () => {
       });
       expect(heights[2]! - heights[1]!).toBeGreaterThan(1.3 * (heights[1]! - heights[0]!));
       for (const phi of [0, 0.55, 1.2, 1.95, 2.6, 3.35, 4.12, 4.9, 5.75]) {
-        const track = world.castRay(rayFrom(Math.cos(phi), Math.sin(phi)), 2, true);
+        const track = world.castRay(rayFrom(0.8 * DRAW_LAYOUT.outerRadius * Math.cos(phi), 0.8 * DRAW_LAYOUT.outerRadius * Math.sin(phi)), 2, true);
         expect(track).not.toBeNull();
         expect(2 - track!.timeOfImpact).toBeGreaterThan(DRAW_LAYOUT.innerY);
         expect(2 - track!.timeOfImpact).toBeLessThan(DRAW_LAYOUT.outerY);
@@ -92,7 +92,9 @@ describe('single-hole Rapier draw', () => {
         const released = physics.ballPosition;
         const speed = ((start.x - released.x) * Math.cos(feedYaw) - (start.z - released.z) * Math.sin(feedYaw)) / DRAW_LAYOUT.stepSeconds;
         expect(speed).toBeGreaterThanOrEqual(DRAW_FEED_RAIL.launchSpeed[0] - 0.01);
-        expect(released.y).toBeLessThan(start.y);
+        const downSpeed = (start.y - released.y) / DRAW_LAYOUT.stepSeconds;
+        expect(downSpeed).toBeGreaterThan(0);
+        expect(speed).toBeGreaterThan(downSpeed);
         for (let step = 0; step < 100; step += 1) physics.step();
         const { x, y, z } = physics.ballPosition;
         expect(y).toBeLessThan(DRAW_LAYOUT.wallTopY + DRAW_LAYOUT.ballRadius);
