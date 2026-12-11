@@ -9,10 +9,10 @@ export const DRAW_LAYOUT = {
   innerRadius: 0.225,
   innerTrackRadius: 0.98,
   lipRadius: 0.115,
-  outerRadius: 1.94,
+  outerRadius: 1.75,
   innerY: 0.28,
-  outerY: 1.46,
-  wallTopY: 1.66,
+  outerY: 1.25,
+  wallTopY: 1.54,
   chuteBottomY: 0.03,
 } as const;
 
@@ -27,13 +27,13 @@ export const DRAW_RAIL = {
 
 export const DRAW_FEED_RAIL = {
   startX: 0.80,
-  startY: 1.24,
+  startY: 1.15,
   endX: 0.18,
-  endY: 1.00,
-  z: 0.37,
+  endY: 1.06,
+  z: 0.35,
   halfGauge: 0.13,
   radius: 0.055,
-  launchSpeed: [0.95, 1.85],
+  launchSpeed: [1.35, 2.12],
 } as const;
 
 export function drawFeedRailPose() {

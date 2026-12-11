@@ -64,7 +64,7 @@ describe('single-hole Rapier draw', () => {
       const center = world.castRay(rayFrom(0, 0), 2, true);
       expect(center).toBeNull();
       // Equal radial intervals rise faster at the outer rim of the curved bowl.
-      const heights = [0.5, 1.15, 1.8].map(radius => 2 - world.castRay(rayFrom(radius, 0), 2, true)!.timeOfImpact);
+      const heights = [0.5, 1.05, 1.6].map(radius => 2 - world.castRay(rayFrom(radius, 0), 2, true)!.timeOfImpact);
       expect(heights[2]! - heights[1]!).toBeGreaterThan(1.3 * (heights[1]! - heights[0]!));
       for (const phi of [0, 0.55, 1.2, 1.95, 2.6, 3.35, 4.12, 4.9, 5.75]) {
         const track = world.castRay(rayFrom(Math.cos(phi), Math.sin(phi)), 2, true);
@@ -88,7 +88,7 @@ describe('single-hole Rapier draw', () => {
         expect(physics.step()).toBe(false);
         const released = physics.ballPosition;
         const speed = ((start.x - released.x) * Math.cos(feedYaw) - (start.z - released.z) * Math.sin(feedYaw)) / DRAW_LAYOUT.stepSeconds;
-        expect(speed).toBeGreaterThan(0);
+        expect(speed).toBeGreaterThanOrEqual(DRAW_FEED_RAIL.launchSpeed[0] - 0.01);
         expect(released.y).toBeLessThan(start.y);
         for (let step = 0; step < 100; step += 1) physics.step();
         const { x, y, z } = physics.ballPosition;
