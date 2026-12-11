@@ -9,10 +9,10 @@ export const DRAW_LAYOUT = {
   innerRadius: 0.225,
   innerTrackRadius: 0.98,
   lipRadius: 0.115,
-  outerRadius: 1.75,
+  outerRadius: 1.26,
   innerY: 0.28,
-  outerY: 1.25,
-  wallTopY: 1.54,
+  outerY: 1.17,
+  wallTopY: 1.40,
   chuteBottomY: 0.03,
 } as const;
 
@@ -26,14 +26,14 @@ export const DRAW_RAIL = {
 } as const;
 
 export const DRAW_FEED_RAIL = {
-  startX: 0.80,
-  startY: 1.15,
-  endX: 0.18,
-  endY: 1.06,
-  z: 0.35,
+  startX: 0.58,
+  startY: 1.836,
+  endX: 0.20,
+  endY: 1.0,
+  z: 0.25,
   halfGauge: 0.13,
   radius: 0.055,
-  launchSpeed: [1.35, 2.12],
+  launchSpeed: [1.8, 2.65],
 } as const;
 
 export function drawFeedRailPose() {
@@ -198,9 +198,9 @@ export class SingleHolePhysics {
       .setTranslation(trackX * cosYaw + feed.z * sinYaw, trackY + offset * entry.length / (feed.startX - feed.endX) + 0.01,
         feed.z * cosYaw - trackX * sinYaw)
       .setLinvel(-speed * cosYaw, -speed * (feed.startY - feed.endY) / (feed.startX - feed.endX), speed * sinYaw)
-      .setLinearDamping(0.021).setAngularDamping(0.050).setCcdEnabled(true));
+      .setLinearDamping(0.018).setAngularDamping(0.044).setCcdEnabled(true));
     this.ballCollider = this.world.createCollider(RAPIER.ColliderDesc.ball(layout.ballRadius)
-      .setDensity(1.5).setFriction(0.43).setRestitution(0.22), this.ball);
+      .setDensity(1.5).setFriction(0.43).setRestitution(0.05), this.ball);
   }
 
   get ballPosition(): RAPIER.Vector { return this.ball.translation(); }

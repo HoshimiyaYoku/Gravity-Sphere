@@ -138,12 +138,13 @@ export class SingleHoleView {
     const outerTrim = new THREE.Mesh(new THREE.TorusGeometry(outerRadius + 0.025, 0.023, 4, 48), brass);
     outerTrim.rotation.x = Math.PI / 2;
     outerTrim.position.y = wallTopY - 0.018;
-    const base = new THREE.Mesh(new THREE.BoxGeometry(4.65, 0.30, 5.0), brass);
-    base.position.set(0, -2.17, 0.18);
-    const postGeometry = new THREE.BoxGeometry(0.28, 2.43, 0.28);
-    for (const x of [-1.48, 1.48]) {
+    const base = new THREE.Mesh(new THREE.BoxGeometry(2 * outerRadius + 0.48, 0.30, DRAW_RAIL.endZ + outerRadius + 0.40), brass);
+    base.position.set(0, -2.17, (DRAW_RAIL.endZ - outerRadius) / 2);
+    const baseTop = base.position.y + 0.15;
+    const postGeometry = new THREE.BoxGeometry(0.15, wallTopY - baseTop, 0.15);
+    for (const side of [-1, 1]) {
       const post = new THREE.Mesh(postGeometry, brass);
-      post.position.set(x, -0.92, -1.05);
+      post.position.set(side * 0.8 * outerRadius, (baseTop + wallTopY) / 2, -0.6 * outerRadius);
       this.group.add(post);
     }
     const { vertices, indices } = createDrawGuideMeshData();

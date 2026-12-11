@@ -10,7 +10,7 @@ import { createJpcFlow } from './JpcFlow';
 beforeAll(async () => { await RAPIER.init(); });
 afterEach(() => vi.unstubAllGlobals());
 
-function speedFixture(seed: number, target: number): number {
+function collectionSeconds(seed: number): number {
   const draw = new SingleHolePhysics(seed);
   let steps = 1;
   try {
@@ -19,13 +19,16 @@ function speedFixture(seed: number, target: number): number {
   } finally {
     draw.dispose();
   }
-  const turn = 2 * Math.PI;
-  const phase = ((target - steps * DRAW_LAYOUT.stepSeconds) % turn + turn) % turn;
-  return Math.floor(phase / turn * 0x100000000);
+  return steps * DRAW_LAYOUT.stepSeconds;
 }
 
 function runDraw(mode: 'gate' | 'jp' | 'balance' | 'star' | 'ember', seed: number, target: number, reducedMotion = true, boardSeeds: number[] = [], gateTargets = [target]) {
-  const phases = gateTargets.map(angle => speedFixture(seed, angle));
+  const elapsed = collectionSeconds(seed);
+  const turn = 2 * Math.PI;
+  const phases = gateTargets.map(angle => {
+    const phase = ((angle - elapsed) % turn + turn) % turn;
+    return Math.floor(phase / turn * 0x100000000);
+  });
   vi.stubGlobal('window', globalThis);
   vi.stubGlobal('matchMedia', () => ({ matches: reducedMotion }));
   vi.stubGlobal('crypto', { getRandomValues: (buffer: Uint32Array) => {

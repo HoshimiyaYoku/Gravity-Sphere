@@ -64,7 +64,10 @@ describe('single-hole Rapier draw', () => {
       const center = world.castRay(rayFrom(0, 0), 2, true);
       expect(center).toBeNull();
       // Equal radial intervals rise faster at the outer rim of the curved bowl.
-      const heights = [0.5, 1.05, 1.6].map(radius => 2 - world.castRay(rayFrom(radius, 0), 2, true)!.timeOfImpact);
+      const heights = [0.3, 0.6, 0.9].map(fraction => {
+        const ray = rayFrom(fraction * DRAW_LAYOUT.outerRadius, 0);
+        return 2 - world.castRay(ray, 2, true)!.timeOfImpact;
+      });
       expect(heights[2]! - heights[1]!).toBeGreaterThan(1.3 * (heights[1]! - heights[0]!));
       for (const phi of [0, 0.55, 1.2, 1.95, 2.6, 3.35, 4.12, 4.9, 5.75]) {
         const track = world.castRay(rayFrom(Math.cos(phi), Math.sin(phi)), 2, true);
