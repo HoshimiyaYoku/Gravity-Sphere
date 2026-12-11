@@ -45,26 +45,26 @@ export function castBrass(): HTMLCanvasElement {
 }
 
 export function observatoryPlate(): HTMLCanvasElement {
-  const c = surface(512, 128);
-  c.fillStyle = '#0d2028';
-  c.fillRect(0, 0, 512, 128);
-  c.strokeStyle = '#ccab6e';
+  const c = surface(1024, 100);
+  c.fillStyle = '#152f33';
+  c.fillRect(0, 0, 1024, 100);
+  c.strokeStyle = '#c9ad78';
   c.lineWidth = 2;
-  c.strokeRect(4, 4, 504, 120);
-  c.strokeRect(10, 10, 492, 108);
-  c.translate(74, 64);
-  circle(c, 0, 0, 35);
-  circle(c, 0, 0, 29);
-  c.fillStyle = '#eed095';
+  c.strokeRect(3, 4, 1018, 92);
+  c.save();
+  c.translate(84, 50);
+  circle(c, 0, 0, 34);
+  circle(c, 0, 0, 28);
+  c.fillStyle = '#f1ce84';
   star(c, 0, 0, 24);
-  for (let i = 0; i < 36; i++) {
-    c.fillRect(36, -1, i % 3 ? 3 : 7, 2);
-    c.rotate(turn / 36);
-  }
-  c.font = '34px Georgia, serif';
-  c.fillText('GRAVITY SPHERE', 56, 4);
-  c.fillStyle = '#7ab8ad';
-  c.fillRect(57, 18, 278, 2);
+  c.restore();
+  c.fillStyle = '#ffedc5';
+  c.font = 'bold 69px Georgia, serif';
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.fillText('GRAVITY SPHERE', 535, 53);
+  c.fillStyle = '#8bd7c5';
+  for (let i = 0; i < 3; i++) c.fillRect(897 + i * 18, 38 + i * 4, 9, 24 - i * 8);
   return c.canvas;
 }
 

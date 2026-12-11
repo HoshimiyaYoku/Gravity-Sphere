@@ -1,21 +1,36 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { EXPERIMENT_CONFIG } from '../config/experiment';
-import { backingRearZ, CATCH_FLOOR_Y, FRONT_CATCH_TRAY, TRAY_WINGS, UPPER_RAILS, upperRailGeometry } from '../experiment/tableLayout';
+import { backingRearZ, CATCH_FLOOR_Y, FRONT_CATCH_TRAY, TRAY_FRONT_Z, TRAY_WINGS, UPPER_RAILS, upperRailGeometry } from '../experiment/tableLayout';
 import { castBrass, observatoryPlate } from './observatory';
 
 // World-space mount shared by the glass and the casting that supports it.
 export const SCREEN_MOUNT = { y: 6.15, z: -7.66, scale: 2.86, rake: -0.085 } as const;
+
+export const CABINET_FLOOR_Y = CATCH_FLOOR_Y - 3.4;
+const halfWidth = 6.72;
+const rearZ = SCREEN_MOUNT.z - 1.24;
+const windowZ = TRAY_FRONT_Z - 2.0;
+const crownY = 11.0;
+const wingX = 4.64;
+export const MECHANISM_MOUNTS = {
+  ring: { x: -wingX, y: 2.68, z: -1.07, scale: 1.04 },
+  ember: { x: wingX, y: 1.14, z: 1.62, scale: 0.68 },
+  star: { x: wingX, y: 1.99, z: -2.52, scale: 0.68 },
+} as const;
 
 export function createObservatoryCabinet() {
   const group = new THREE.Group();
   const brassMap = new THREE.CanvasTexture(castBrass());
   brassMap.colorSpace = THREE.SRGBColorSpace;
   const brass = new THREE.MeshStandardMaterial({ color: 0xf0c582, map: brassMap, metalness: 0.52, roughness: 0.42 });
-  const enamel = new THREE.MeshStandardMaterial({ color: 0x254451, metalness: 0.46, roughness: 0.31 });
+  const enamel = new THREE.MeshStandardMaterial({ color: 0x386568, metalness: 0.32, roughness: 0.31 });
   const iron = new THREE.MeshStandardMaterial({ color: 0x25323f, metalness: 0.35, roughness: 0.57 });
   const copper = new THREE.MeshStandardMaterial({ color: 0xaa6746, metalness: 0.5, roughness: 0.4 });
   const glass = new THREE.MeshStandardMaterial({ color: 0x9ce4cf, emissive: 0x43ad91, emissiveIntensity: 0.6, roughness: 0.32 });
+  const porcelain = new THREE.MeshStandardMaterial({ color: 0xd4c6a7, roughness: 0.39, metalness: 0.23 });
+  const windowGlass = new THREE.MeshBasicMaterial({ color: 0xafe4e3, transparent: true, opacity: 0.048, depthWrite: false, side: THREE.DoubleSide });
+  windowGlass.forceSinglePass = true;
   const castings = new Map<THREE.Material, THREE.BufferGeometry[]>();
   const pose = new THREE.Object3D();
 
@@ -31,31 +46,13 @@ export function createObservatoryCabinet() {
   function box(mat: THREE.Material, x: number, y: number, z: number, w: number, h: number, d: number, rz = 0) {
     part(new THREE.BoxGeometry(w, h, d), mat, x, y, z, rz);
   }
-  function drum(mat: THREE.Material, x: number, y: number, z: number, top: number, foot: number, h: number, sides = 10) {
-    part(new THREE.CylinderGeometry(top, foot, h, sides), mat, x, y, z);
-  }
 
-  // Twin stepped pylons carry the screen. The illuminated sight glasses sit
-  // in the outer columns, well behind all four feed/return rails.
   const { z } = SCREEN_MOUNT;
   const { upper, lower, sideOpening } = EXPERIMENT_CONFIG.table;
   const cheekRear = backingRearZ(0);
   const cheekFront = sideOpening.rearZ - 0.3;
   const cheekLength = cheekFront - cheekRear;
   for (const side of [-1, 1]) {
-    const x = side * 6.45;
-    box(iron, x, -1.83, z, 1.27, 0.55, 1.45);
-    drum(brass, x, -1.26, z, 0.54, 0.68, 0.59);
-    drum(enamel, x, 1.77, z, 0.36, 0.54, 5.5);
-    drum(copper, x, 5.66, z, 0.34, 0.43, 2.4);
-    drum(glass, x, 7.44, z, 0.23, 0.25, 1.12);
-    for (const y of [6.89, 7.45, 7.99]) drum(brass, x, y, z, 0.32, 0.34, 0.12);
-    for (const dx of [-0.225, 0.225]) box(iron, x + dx, 7.45, z + 0.11, 0.045, 1.08, 0.06);
-    drum(enamel, x, 8.26, z, 0.13, 0.41, 0.5);
-    drum(brass, x, 8.6, z, 0.04, 0.16, 0.24);
-    for (const y of [-0.64, 2.24, 4.53, 6.67]) drum(brass, x, y, z, 0.45, 0.5, 0.15);
-    box(enamel, side * 3.42, 0.39, z, 0.38, 5.36, 0.53, -side * 0.66);
-    box(brass, side * 3.42, 0.39, z + 0.29, 0.055, 5.36, 0.04, -side * 0.66);
     // Stepped cheek casting under the playfield, ending before the side chute.
     const cheek = new THREE.Shape();
     cheek.moveTo(cheekRear, CATCH_FLOOR_Y);
@@ -92,38 +89,85 @@ export function createObservatoryCabinet() {
     box(enamel, x, (y + 2.55) / 2, z + 0.39, 0.25, y - 2.45, 0.29);
   }
 
-  // An open meridian arch rises out of the cornice. Its pierced silhouette is
-  // visible above the display, without running any bars across the glass.
-  const cornice = 9.50;
-  for (const side of [-1, 1]) {
-    // Stepped, feather-shaped counterweights frame the central meridian.
-    for (let i = 0; i < 3; i++) {
-      const span = 4.83 - i * 1.02;
-      const x = side * (0.82 + span / 2);
-      const y = cornice + 0.28 + i * 0.17;
-      box(enamel, x, y, z - 0.68, span, 0.26, 0.48, -side * 0.06);
-      box(brass, x, y + 0.1, z - 0.42, span, 0.042, 0.045, -side * 0.06);
-    }
-  }
-  part(new THREE.TorusGeometry(1.07, 0.105, 5, 32, Math.PI), brass, 0, cornice, z - 0.58);
-  part(new THREE.TorusGeometry(0.83, 0.055, 5, 28, Math.PI), copper, 0, cornice, z - 0.58);
-  for (let i = 0; i <= 12; i++) {
-    const a = i * Math.PI / 12;
-    box(brass, 1.18 * Math.cos(a), cornice + 1.18 * Math.sin(a), z - 0.58,
-      i % 3 ? 0.21 : 0.38, i % 3 ? 0.055 : 0.10, 0.13, a);
-  }
-  drum(brass, 0, cornice + 0.24, z - 0.57, 0.09, 0.2, 0.52);
-  drum(glass, 0, cornice + 0.44, z - 0.57, 0.28, 0, 0.32, 6);
-  drum(glass, 0, cornice + 0.74, z - 0.57, 0, 0.28, 0.28, 6);
+  // One closed lower body runs beneath the catch tray and both side stations.
+  const front = TRAY_FRONT_Z + 0.28;
+  const width = 2 * halfWidth;
+  const midZ = (rearZ + front) / 2;
+  const depth = front - rearZ;
+  const sill = CATCH_FLOOR_Y - 0.31;
+  box(iron, 0, CABINET_FLOOR_Y + 0.14, midZ, width - 0.45, 0.28, depth - 0.35);
+  const bottom = CABINET_FLOOR_Y + 0.28;
+  box(enamel, 0, (bottom + sill) / 2, midZ, width, sill - bottom, depth);
+  box(brass, 0, bottom + 0.14, midZ, width + 0.06, 0.07, depth + 0.06);
+  box(porcelain, 0, sill - 0.10, midZ, width + 0.10, 0.20, depth + 0.10);
 
-  // Bearing pedestals under the side machines keep the mouth of each bowl open.
-  for (const [x, zz, top] of [[-5.12, -1.95, 0.29], [3.94, 0.08, 0.04], [4.06, -3.51, 0.9]] as const) {
-    const h = top + 1.91;
-    drum(iron, x, -1.97, zz, 1.08, 1.26, 0.24, 12);
-    drum(enamel, x, top - h / 2, zz, 0.72, 0.9, h, 12);
-    drum(copper, x, top - 0.44, zz, 0.77, 0.81, 0.12, 12);
-    drum(brass, x, top - 0.14, zz, 1.02, 0.75, 0.26, 12);
+  // Solid backbox, canopy and four corner stiles. Glazing occupies the
+  // outside faces only, clear of every moving part and the return tray.
+  const ceilingDepth = windowZ - rearZ + 0.42;
+  const ceilingZ = (rearZ + windowZ) / 2;
+  box(enamel, 0, (crownY + sill) / 2, rearZ, width, crownY - sill, 0.36);
+  box(iron, 0, SCREEN_MOUNT.y, (rearZ + z - 0.38) / 2, 12.46, 6.72, z - 0.38 - rearZ);
+  const doorY = (sill + bottom) / 2;
+  const doorHeight = sill - bottom - 0.64;
+  box(iron, 0, doorY, front + 0.03, 5.33, doorHeight, 0.07);
+  box(enamel, 0, doorY, front + 0.072, 5.22, doorHeight - 0.10, 0.04);
+  box(iron, 0, doorY + 0.46, front + 0.10, 1.46, 0.23, 0.04);
+  box(brass, 0, doorY + 0.55, front + 0.13, 1.46, 0.08, 0.09);
+  box(iron, 0, crownY - 0.22, ceilingZ, width, 0.22, ceilingDepth);
+  box(enamel, 0, crownY + 0.12, ceilingZ, width + 0.24, 0.49, ceilingDepth + 0.08);
+  box(porcelain, 0, crownY + 0.39, ceilingZ, width + 0.26, 0.11, ceilingDepth + 0.10);
+  box(enamel, 0, crownY - 0.10, windowZ + 0.13, width, 0.92, 0.35);
+  box(brass, 0, crownY - 0.54, windowZ + 0.16, width, 0.08, 0.38);
+  for (const side of [-1, 1]) {
+    const x = side * halfWidth;
+    for (const zz of [rearZ, windowZ]) {
+      box(porcelain, x, (crownY + sill) / 2, zz, 0.21, crownY - sill, 0.28);
+      box(brass, x - side * 0.13, (crownY + sill) / 2, zz, 0.06, crownY - sill, 0.18);
+    }
+    box(glass, x, (crownY + sill) / 2, windowZ + 0.15, 0.055, crownY - sill - 0.95, 0.03);
+    for (let i = 0; i < 5; i++) {
+      box(glass, side * (3.94 + 0.41 * i), crownY - 0.08, windowZ + 0.315, 0.24, 0.10, 0.034);
+    }
+    const pane = new THREE.PlaneGeometry(windowZ - rearZ, crownY - sill - 0.5);
+    pane.rotateY(Math.PI / 2);
+    part(pane, windowGlass, x, (crownY + sill - 0.5) / 2, ceilingZ);
+    // Opaque lower flanks conceal the cabinet internals. The glazing above
+    // them keeps all three draws visible when looking across the playfield.
+    box(enamel, x, sill + 1.05, ceilingZ, 0.20, 2.10, ceilingDepth);
+    box(brass, x, sill + 2.12, ceilingZ, 0.22, 0.055, ceilingDepth);
+    box(enamel, x, (sill + crownY) / 2, rearZ + 0.76, 0.23, crownY - sill, 1.54);
+    box(porcelain, x, crownY - 0.40, ceilingZ, 0.22, 0.68, ceilingDepth);
+    box(iron, side * (halfWidth - 0.29), 5.0, z + 0.05, 0.33, 4.80, 0.40);
+    for (let j = 0; j < 7; j++) {
+      box(copper, side * (halfWidth - 0.29), 3.32 + j * 0.48, z + 0.27, 0.24, 0.085, 0.04);
+    }
+    // Inset service doors and louvres on the operator's side of the cabinet.
+    box(iron, side * 4.65, doorY, front + 0.025, 3.12, doorHeight, 0.065);
+    box(enamel, side * 4.65, doorY, front + 0.066, 3.03, doorHeight - 0.08, 0.04);
+    for (let j = 0; j < 3; j++) box(iron, side * 4.65, doorY + 0.32 - 0.17 * j, front + 0.09, 1.67, 0.065, 0.032);
+    box(brass, side * 5.94, doorY + 0.10, front + 0.096, 0.095, 0.16, 0.04);
+    // Shoulders enclose both outer bays down to the common chassis.
+    const wingWidth = 3.82;
+    const deckFront = TRAY_FRONT_Z + 0.1;
+    box(enamel, side * wingX, sill + 0.25, (rearZ + deckFront) / 2, wingWidth, 0.5, deckFront - rearZ);
+    box(porcelain, side * wingX, sill + 0.49, (windowZ + deckFront) / 2, wingWidth + 0.04, 0.12, deckFront - windowZ);
+    box(enamel, side * wingX, sill + 0.56, (windowZ + deckFront) / 2, 2.92, 0.04, 1.24);
+    for (let j = 0; j < 3; j++) box(brass, side * wingX, sill + 0.59, windowZ + 0.68 + j * 0.24, 1.69, 0.025, 0.032);
   }
+  part(new THREE.PlaneGeometry(width - 0.22, crownY - sill - 0.56), windowGlass,
+    0, (crownY + sill - 0.56) / 2, windowZ);
+  // Each mechanism sits on an inset shelf with room around its visible rails.
+  function shelf(x: number, back: number, end: number, top: number) {
+    const lowerDeck = sill + 0.5;
+    box(enamel, x, (lowerDeck + top) / 2, (back + end) / 2, 3.82, top - lowerDeck, end - back);
+    box(iron, x, top - 0.085, (back + end) / 2, 3.86, 0.17, end - back + 0.04);
+    box(brass, x, top - 0.17, end + 0.02, 3.82, 0.045, 0.05);
+  }
+  const { ring, ember, star } = MECHANISM_MOUNTS;
+  shelf(ring.x, rearZ + 0.18, ring.z + 3.95, ring.y - 2.32 * ring.scale);
+  shelf(ember.x, star.z + 1.76, ember.z + 1.78, ember.y - 1.10 * ember.scale);
+  shelf(star.x, rearZ + 0.18, star.z + 1.76, star.y - 1.10 * star.scale);
+
   // Flush inlay in the receiving basin, visible between actual falling balls.
   // A hairline brass bevel picks out the low V at the collection bay.
   for (const { face } of TRAY_WINGS) {
@@ -158,9 +202,9 @@ export function createObservatoryCabinet() {
   }
   const plaqueMap = new THREE.CanvasTexture(observatoryPlate());
   plaqueMap.colorSpace = THREE.SRGBColorSpace;
-  const plaque = new THREE.Mesh(new THREE.PlaneGeometry(1.96, 0.49),
-    new THREE.MeshStandardMaterial({ map: plaqueMap, metalness: 0.22, roughness: 0.55 }));
-  plaque.position.set(0, fasciaY, trayFront + 0.14);
+  const plaque = new THREE.Mesh(new THREE.PlaneGeometry(7.72, 0.76),
+    new THREE.MeshBasicMaterial({ map: plaqueMap, toneMapped: false }));
+  plaque.position.set(0, crownY - 0.075, windowZ + 0.33);
   group.add(plaque);
   return { group, disposeTextures() { brassMap.dispose(); plaqueMap.dispose(); } };
 }

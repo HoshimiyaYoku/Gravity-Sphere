@@ -24,23 +24,27 @@
         <button id="cabinet-sound" class="view-switch sound-switch" type="button" aria-label="机台音效" aria-pressed="true">音效 开</button>
         <button id="screen-focus" class="view-switch" type="button" aria-controls="scene" aria-pressed="false">主屏近景</button>
       </div>
-      <div class="metrics" role="group" aria-label="实时机台读数">
-        <div class="metric">
-          <span>FPS</span>
-          <strong id="fps">--</strong>
+      <div class="player-deck" role="group" aria-label="机台正面操纵台">
+        <button id="spawn-left" class="feed-key" type="button">左侧投球</button>
+        <div class="metrics" role="group" aria-label="实时机台读数">
+          <div class="metric">
+            <span>FPS</span>
+            <strong id="fps">--</strong>
+          </div>
+          <div class="metric">
+            <span>台面物件</span>
+            <strong id="active-balls">--</strong>
+          </div>
+          <div class="metric">
+            <span>正面出球</span>
+            <strong id="settled-balls">0</strong>
+          </div>
+          <div class="metric">
+            <span>侧漏 <span id="side-rate" class="side-rate"></span></span>
+            <strong id="side-balls">0</strong>
+          </div>
         </div>
-        <div class="metric">
-          <span>台面物件</span>
-          <strong id="active-balls">--</strong>
-        </div>
-        <div class="metric">
-          <span>正面出球</span>
-          <strong id="settled-balls">0</strong>
-        </div>
-        <div class="metric">
-          <span>侧漏 <span id="side-rate" class="side-rate"></span></span>
-          <strong id="side-balls">0</strong>
-        </div>
+        <button id="spawn-right" class="feed-key" type="button">右侧投球</button>
       </div>
 
       <section class="lab-panel" aria-label="星仪操纵台">
@@ -75,8 +79,6 @@
           </label>
         </div>
         <div class="controls feed-controls" aria-label="普通投球">
-          <button id="spawn-left" class="button" type="button">左侧投球</button>
-          <button id="spawn-right" class="button" type="button">右侧投球</button>
           <button id="auto-feed" class="button" type="button" aria-pressed="false" title="启动推块，按所选数量从左右轨交替投球">自动投球 · 左右交替</button>
         </div>
         <p id="feed-status" class="debug-note" hidden></p>

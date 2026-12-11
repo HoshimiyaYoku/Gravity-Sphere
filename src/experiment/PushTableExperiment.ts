@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
 
-import { createObservatoryCabinet, SCREEN_MOUNT } from '../art/ObservatoryCabinet';
+import { CABINET_FLOOR_Y, createObservatoryCabinet, MECHANISM_MOUNTS, SCREEN_MOUNT } from '../art/ObservatoryCabinet';
 import { DEFAULT_TUNING, EXPERIMENT_CONFIG } from '../config/experiment';
 import { FixedStepRunner } from '../core/FixedStepRunner';
 import { MINI_GAME_BALLS, type MiniGameBall } from '../draw/miniGameDraw';
@@ -119,9 +119,9 @@ export class PushTableExperiment {
     this.pixelRatio = Math.min(window.devicePixelRatio, window.innerWidth <= 760 ? 1 : 1.25);
     this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.camera.position.set(4, 10, TRAY_FRONT_Z + 16.65);
+    this.camera.position.set(3.55, 10.35, TRAY_FRONT_Z + 22.8);
     this.controls = new OrbitControls(this.camera, canvas);
-    this.controls.target.set(0, 1.92, THREE.MathUtils.lerp(SCREEN_MOUNT.z, TRAY_FRONT_Z, 0.425));
+    this.controls.target.set(0, 2.15, 1.8);
     this.controls.rotateSpeed = 0.78;
     this.controls.zoomSpeed = 0.82;
     this.controls.enableDamping = !this.reducedMotion.matches;
@@ -130,7 +130,7 @@ export class PushTableExperiment {
     this.controls.maxPolarAngle = Math.PI * 0.48;
 
     this.scene.background = new THREE.Color(0x111e2b);
-    this.scene.fog = new THREE.FogExp2(0x111e2b, 0.022);
+    this.scene.fog = new THREE.FogExp2(0x111e2b, 0.012);
     const key = new THREE.DirectionalLight(0xffe0ad, 3.05);
     key.position.set(-5, 9, 6);
     this.scene.add(new THREE.HemisphereLight(0xc5dfee, 0x564239, 1.58), key);
@@ -142,18 +142,18 @@ export class PushTableExperiment {
     this.createTable();
     this.createBallTower();
     this.scene.add(...UPPER_RAILS.map((rail) => this.createFeedRailView(rail)));
-    this.cabinet.group.scale.setScalar(0.92);
-    this.cabinet.group.position.set(-5.12, 2.42, -1.95);
-    this.cabinet.group.rotation.y = -Math.PI / 10;
+    const { ember, star } = this.jackpotBoards;
+    for (const [view, mount] of [
+      [this.cabinet.group, MECHANISM_MOUNTS.ring],
+      [ember.group, MECHANISM_MOUNTS.ember],
+      [star.group, MECHANISM_MOUNTS.star],
+    ] as const) {
+      view.position.set(mount.x, mount.y, mount.z);
+      view.scale.setScalar(mount.scale);
+    }
     this.cabinet.displayGroup.scale.setScalar(SCREEN_MOUNT.scale);
     this.cabinet.displayGroup.position.set(0, SCREEN_MOUNT.y, SCREEN_MOUNT.z);
     this.cabinet.displayGroup.rotation.x = SCREEN_MOUNT.rake;
-    const { ember, star } = this.jackpotBoards;
-    ember.group.position.set(3.94, 0.77, 0.08);
-    star.group.position.set(4.06, 1.70, -3.51);
-    for (const view of [ember, star]) {
-      view.group.scale.setScalar(0.61);
-    }
     this.scene.add(this.cabinet.group, this.cabinet.displayGroup, ember.group, star.group);
     this.scene.add(this.housing.group);
     const material = new THREE.MeshStandardMaterial({ metalness: 0.32, roughness: 0.38 });
@@ -345,20 +345,6 @@ export class PushTableExperiment {
     pool.addColorStop(1, '#111e2b');
     ctx.fillStyle = pool;
     ctx.fillRect(-256, -256, 512, 512);
-    ctx.strokeStyle = '#596260';
-    ctx.lineWidth = 1;
-    for (const radius of [132, 136, 176]) {
-      ctx.beginPath();
-      ctx.arc(0, 0, radius, 0, 2 * Math.PI);
-      ctx.stroke();
-    }
-    for (let i = 0; i < 72; i++) {
-      ctx.beginPath();
-      ctx.moveTo(136, 0);
-      ctx.lineTo(i % 6 === 0 ? 145 : 139, 0);
-      ctx.stroke();
-      ctx.rotate(Math.PI / 36);
-    }
     ctx.scale(0.8, 1.35);
     const shade = ctx.createRadialGradient(0, 0, 22, 0, 0, 100);
     shade.addColorStop(0, '#070e12');
@@ -391,7 +377,7 @@ export class PushTableExperiment {
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(36, 36),
       new THREE.MeshBasicMaterial({ map: this.floorMap, toneMapped: false }));
     floor.rotation.x = -Math.PI / 2;
-    floor.position.set(0, CATCH_FLOOR_Y - 0.46, baseCenter);
+    floor.position.set(0, CABINET_FLOOR_Y - 0.01, baseCenter);
     this.scene.add(floor);
     const plinth = this.boxMesh({ size: [table.width + 0.30, 0.43, baseDepth], center: [0, CATCH_FLOOR_Y - 0.22, baseCenter] }, materials.rail!);
     this.scene.add(plinth);
