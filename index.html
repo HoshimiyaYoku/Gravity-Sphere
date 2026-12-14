@@ -22,6 +22,17 @@
       <div class="stage">
         <canvas id="scene" aria-label="遗迹星仪推台、观测屏与实体抽选轮盘"></canvas>
         <button id="cabinet-sound" class="view-switch sound-switch" type="button" aria-label="机台音效" aria-pressed="true">音效 开</button>
+        <details class="graphics">
+          <summary>画质</summary>
+          <div class="graphics-panel">
+            <label for="render-quality">首选画质</label>
+            <select id="render-quality">
+              <option value="low">流畅</option><option value="medium" selected>均衡</option><option value="high">精细</option>
+            </select>
+            <label class="graphics-auto"><input type="checkbox" id="auto-quality" checked /> 球多卡顿时自动降级</label>
+            <span id="effective-quality" role="status">当前画质 · 均衡</span>
+          </div>
+        </details>
         <button id="screen-focus" class="view-switch" type="button" aria-controls="scene" aria-pressed="false">主屏近景</button>
       </div>
       <div class="player-deck" role="group" aria-label="机台正面操纵台">

@@ -1,4 +1,5 @@
 import { rewardIcons, supplyIcon, type SupplyReward } from './draw/rewardArt';
+import { isQuality, qualityProfiles, RenderQuality } from './config/renderQuality';
 import { BallAccount, BALL_TOP_UP } from './core/BallAccount';
 import { CabinetAudio } from './audio/CabinetAudio';
 import { STAR_TOWER_RELEASE_BALLS, towerLevels } from './config/ballTower';
@@ -41,6 +42,23 @@ async function boot(): Promise<void> {
   const accountBalance = element('tower-account');
   let storage: Storage | undefined;
   try { storage = window.localStorage; } catch { /* Storage is optional. */ }
+  const quality = new RenderQuality(storage);
+  const qualitySelect = element<HTMLSelectElement>('render-quality');
+  const autoQuality = element<HTMLInputElement>('auto-quality');
+  const effectiveQuality = element('effective-quality');
+  qualitySelect.value = quality.preferred;
+  autoQuality.checked = quality.automatic;
+  function showQuality(): void {
+    const text = '当前画质 · ' + qualityProfiles[quality.current].label + (quality.current === quality.preferred ? '' : '（已自动降级）');
+    if (effectiveQuality.textContent !== text) effectiveQuality.textContent = text;
+  }
+  function configureQuality(): void {
+    if (isQuality(qualitySelect.value)) quality.configure(qualitySelect.value, autoQuality.checked);
+    showQuality();
+  }
+  qualitySelect.addEventListener('change', configureQuality);
+  autoQuality.addEventListener('change', configureQuality);
+  showQuality();
   const account = new BallAccount(storage);
   const audio = new CabinetAudio(storage);
   const soundButton = element<HTMLButtonElement>('cabinet-sound');
@@ -183,6 +201,7 @@ async function boot(): Promise<void> {
   }
 
   const updatePanel = (snapshot: ExperimentSnapshot): void => {
+    showQuality();
     const autoActive = experiment.autoFeeding;
     if ((autoButton.getAttribute('aria-pressed') === 'true') !== autoActive) {
       autoButton.setAttribute('aria-pressed', String(autoActive));
@@ -301,7 +320,7 @@ async function boot(): Promise<void> {
       }
       showCharge(Math.min(miniCharge, MINI_DRAW_CHARGE), Math.ceil(miniCooldown));
     },
-  });
+  }, quality);
   const screenFocus = element<HTMLButtonElement>('screen-focus');
   screenFocus.addEventListener('click', () => {
     const closeUp = screenFocus.getAttribute('aria-pressed') !== 'true';
@@ -496,7 +515,7 @@ async function boot(): Promise<void> {
     if (!stressMode && jpc.idle) jpc.open('mini');
   });
   qualify.addEventListener('click', () => { qualificationReport = ''; experiment.requestQualification(); });
-  const onVisibilityChange = () => { if (document.hidden) stopAutoFeed(); };
+  const onVisibilityChange = () => { quality.resetSample(); if (document.hidden) stopAutoFeed(); };
   document.addEventListener('visibilitychange', onVisibilityChange);
   window.addEventListener('pagehide', (event) => {
     stopAutoFeed();

@@ -27,6 +27,7 @@ export function createObservatoryCabinet() {
   const enamel = new THREE.MeshStandardMaterial({ color: 0x386568, metalness: 0.32, roughness: 0.31 });
   const iron = new THREE.MeshStandardMaterial({ color: 0x25323f, metalness: 0.35, roughness: 0.57 });
   const copper = new THREE.MeshStandardMaterial({ color: 0xaa6746, metalness: 0.5, roughness: 0.4 });
+  const emberLight = new THREE.MeshStandardMaterial({ color: 0xffbf80, emissive: 0xd06a28, emissiveIntensity: 0.68, roughness: 0.39 });
   const glass = new THREE.MeshStandardMaterial({ color: 0x9ce4cf, emissive: 0x43ad91, emissiveIntensity: 0.6, roughness: 0.32 });
   const porcelain = new THREE.MeshStandardMaterial({ color: 0xd4c6a7, roughness: 0.39, metalness: 0.23 });
   const windowGlass = new THREE.MeshBasicMaterial({ color: 0xafe4e3, transparent: true, opacity: 0.048, depthWrite: false, side: THREE.DoubleSide });
@@ -97,7 +98,7 @@ export function createObservatoryCabinet() {
   const sill = CATCH_FLOOR_Y - 0.31;
   box(iron, 0, CABINET_FLOOR_Y + 0.14, midZ, width - 0.45, 0.28, depth - 0.35);
   const bottom = CABINET_FLOOR_Y + 0.28;
-  box(enamel, 0, (bottom + sill) / 2, midZ, width, sill - bottom, depth);
+  box(enamel, 0, (bottom + sill - 0.20) / 2, midZ, width, sill - 0.20 - bottom, depth);
   box(brass, 0, bottom + 0.14, midZ, width + 0.06, 0.07, depth + 0.06);
   box(porcelain, 0, sill - 0.10, midZ, width + 0.10, 0.20, depth + 0.10);
 
@@ -157,16 +158,21 @@ export function createObservatoryCabinet() {
   part(new THREE.PlaneGeometry(width - 0.22, crownY - sill - 0.56), windowGlass,
     0, (crownY + sill - 0.56) / 2, windowZ);
   // Each mechanism sits on an inset shelf with room around its visible rails.
-  function shelf(x: number, back: number, end: number, top: number) {
+  function shelf(x: number, back: number, end: number, top: number, light: THREE.Material) {
     const lowerDeck = sill + 0.5;
-    box(enamel, x, (lowerDeck + top) / 2, (back + end) / 2, 3.82, top - lowerDeck, end - back);
+    const capBottom = top - 0.17;
+    box(enamel, x, (lowerDeck + capBottom) / 2, (back + end) / 2, 3.82, capBottom - lowerDeck, end - back);
     box(iron, x, top - 0.085, (back + end) / 2, 3.86, 0.17, end - back + 0.04);
-    box(brass, x, top - 0.17, end + 0.02, 3.82, 0.045, 0.05);
+    box(brass, x, capBottom, end + 0.035, 3.82, 0.055, 0.065);
+    box(light, x, top - 0.082, end + 0.035, 2.78, 0.054, 0.04);
+    for (const side of [-1, 1]) {
+      box(porcelain, x + side * 1.69, top - 0.082, end + 0.035, 0.18, 0.068, 0.04);
+    }
   }
   const { ring, ember, star } = MECHANISM_MOUNTS;
-  shelf(ring.x, rearZ + 0.18, ring.z + 3.95, ring.y - 2.32 * ring.scale);
-  shelf(ember.x, star.z + 1.76, ember.z + 1.78, ember.y - 1.10 * ember.scale);
-  shelf(star.x, rearZ + 0.18, star.z + 1.76, star.y - 1.10 * star.scale);
+  shelf(ring.x, rearZ + 0.18, ring.z + 3.95, ring.y - 2.32 * ring.scale, glass);
+  shelf(ember.x, star.z + 1.76, ember.z + 1.78, ember.y - 1.10 * ember.scale, emberLight);
+  shelf(star.x, rearZ + 0.18, star.z + 1.76, star.y - 1.10 * star.scale, glass);
 
   // Flush inlay in the receiving basin, visible between actual falling balls.
   // A hairline brass bevel picks out the low V at the collection bay.

@@ -44,6 +44,31 @@ export function castBrass(): HTMLCanvasElement {
   return c.canvas;
 }
 
+export function returnTrackPlate(): HTMLCanvasElement {
+  const c = surface(256, 512);
+  c.fillStyle = '#bb9967';
+  c.fillRect(0, 0, 256, 512);
+  const enamel = c.createLinearGradient(0, 0, 256, 512);
+  enamel.addColorStop(0, '#48706a');
+  enamel.addColorStop(1, '#294348');
+  c.fillStyle = enamel;
+  c.fillRect(7, 7, 242, 498);
+  c.strokeStyle = '#b9ad82';
+  c.lineWidth = 4;
+  circle(c, 128, 124, 92);
+  circle(c, 128, 124, 78);
+  c.fillStyle = '#e1c38b';
+  star(c, 128, 124, 43);
+  for (const y of [326, 380, 434]) {
+    c.beginPath();
+    c.moveTo(88, y);
+    c.lineTo(128, y + 18);
+    c.lineTo(168, y);
+    c.stroke();
+  }
+  return c.canvas;
+}
+
 export function observatoryPlate(): HTMLCanvasElement {
   const c = surface(1024, 100);
   c.fillStyle = '#152f33';

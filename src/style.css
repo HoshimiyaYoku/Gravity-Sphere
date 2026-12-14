@@ -89,6 +89,13 @@ button, select, input { font: inherit; }
   font-size: 13px;
   cursor: pointer;
 }
+.graphics { position: absolute; top: 12px; left: 108px; z-index: 2; color: #efdbb0; font-size: 13px; }
+.graphics summary { width: fit-content; cursor: pointer; padding: 7px 10px; border: 1px solid #9d8b68; border-radius: 2px; background: #101e2bf5; }
+.graphics-panel { position: absolute; left: -58px; top: calc(100% + 6px); display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 12px; width: 205px; padding: 12px; background: #172c32; border: 1px solid #ac956d; border-radius: 4px; box-shadow: 0 4px 14px #07101670; }
+.graphics-auto, #effective-quality { grid-column: 1 / -1; }
+.graphics-auto { display: flex; align-items: center; min-height: 32px; gap: 8px; cursor: pointer; }
+.graphics-auto input { width: 18px; height: 18px; accent-color: #6ab4a1; }
+#effective-quality { color: #b1d4c8; font-size: 12px; }
 .view-switch:hover, .view-switch[aria-pressed="true"] { background: #30454b; }
 .view-switch:focus-visible { outline-color: #eed197; }
 /* Cabinet engravings inherit each key's label color and keep the text accessible. */

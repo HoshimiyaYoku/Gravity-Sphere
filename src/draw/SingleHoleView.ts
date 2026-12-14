@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { returnTrackPlate } from '../art/observatory';
 
 import { dialSectors, loadRewardIcon, type DialSector } from './rewardArt';
 import { type JpId } from './JpTypeDraw';
@@ -109,6 +110,7 @@ export class SingleHoleView {
   readonly group = new THREE.Group();
   readonly displayGroup = new THREE.Group();
   private readonly feedRails = new THREE.Group();
+  private readonly baseMap = new THREE.CanvasTexture(returnTrackPlate());
   private readonly ball: THREE.Mesh<THREE.SphereGeometry, THREE.MeshStandardMaterial>;
   readonly screen = new ObservatoryScreen({
     mini: dialTexture(dialSectors.mini),
@@ -138,7 +140,16 @@ export class SingleHoleView {
     const outerTrim = new THREE.Mesh(new THREE.TorusGeometry(outerRadius + 0.025, 0.023, 4, 48), brass);
     outerTrim.rotation.x = Math.PI / 2;
     outerTrim.position.y = wallTopY - 0.018;
-    const base = new THREE.Mesh(new THREE.BoxGeometry(2 * outerRadius + 0.48, 0.30, DRAW_RAIL.endZ + outerRadius + 0.40), brass);
+    const baseGeometry = new THREE.BoxGeometry(2 * outerRadius + 0.48, 0.30, DRAW_RAIL.endZ + outerRadius + 0.40);
+    // The sides sample the brass rim of the same texture as the engraved top.
+    const { normal, uv } = baseGeometry.attributes;
+    for (let i = 0; i < normal!.count; i++) {
+      if (normal!.getY(i) < 0.9) uv!.setXY(i, 0.01, 0.5);
+    }
+    this.baseMap.colorSpace = THREE.SRGBColorSpace;
+    const base = new THREE.Mesh(baseGeometry, new THREE.MeshStandardMaterial({
+      map: this.baseMap, roughness: 0.46, metalness: 0.29,
+    }));
     base.position.set(0, -2.17, (DRAW_RAIL.endZ - outerRadius) / 2);
     const baseTop = base.position.y + 0.15;
     const postGeometry = new THREE.BoxGeometry(0.15, wallTopY - baseTop, 0.15);
@@ -256,5 +267,5 @@ export class SingleHoleView {
     }
   }
 
-  dispose(): void { this.screen.dispose(); }
+  dispose(): void { this.baseMap.dispose(); this.screen.dispose(); }
 }

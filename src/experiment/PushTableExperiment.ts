@@ -5,6 +5,7 @@ import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
 
 import { CABINET_FLOOR_Y, createObservatoryCabinet, MECHANISM_MOUNTS, SCREEN_MOUNT } from '../art/ObservatoryCabinet';
 import { DEFAULT_TUNING, EXPERIMENT_CONFIG } from '../config/experiment';
+import { qualityProfiles, RenderQuality, type Quality } from '../config/renderQuality';
 import { FixedStepRunner } from '../core/FixedStepRunner';
 import { MINI_GAME_BALLS, type MiniGameBall } from '../draw/miniGameDraw';
 import { SCREEN_HEIGHT, SCREEN_WIDTH } from '../draw/ObservatoryScreen';
@@ -58,7 +59,7 @@ const ordinaryColor = new THREE.Color(0xd4dccc);
 const qualificationColor = new THREE.Color(0xffcd45);
 const miniGameColors = { wheel: new THREE.Color(MINI_GAME_BALLS.wheel.color), gate: new THREE.Color(MINI_GAME_BALLS.gate.color), balance: new THREE.Color(MINI_GAME_BALLS.balance.color) };
 
-function pieceGeometry(shape: PieceShape): THREE.BufferGeometry {
+function pieceGeometry(shape: PieceShape, quality: Quality): THREE.BufferGeometry {
   const vertices = PIECES[shape].vertices;
   if (vertices) {
     const points: THREE.Vector3[] = [];
@@ -70,7 +71,8 @@ function pieceGeometry(shape: PieceShape): THREE.BufferGeometry {
 
   const key = shape === 'qualification';
   const radius = PIECES[shape].clearance;
-  return new THREE.SphereGeometry(radius, key ? 18 : 10, key ? 12 : 8);
+  const profile = qualityProfiles[quality];
+  return new THREE.SphereGeometry(radius, key ? Math.max(16, profile.segments) : profile.segments, key ? Math.max(10, profile.rings) : profile.rings);
 }
 
 export class PushTableExperiment {
@@ -78,7 +80,7 @@ export class PushTableExperiment {
   readonly jackpotBoards = { ember: new JackpotWheelView('ember'), star: new JackpotWheelView('star') };
   private readonly scene = new THREE.Scene();
   private readonly renderer: THREE.WebGLRenderer;
-  private readonly camera = new THREE.PerspectiveCamera(cabinetFov, 1, 0.1, 100);
+  private readonly camera = new THREE.PerspectiveCamera(cabinetFov, 1, 0.45, 100);
   private readonly controls: OrbitControls;
   private readonly resizeObserver: ResizeObserver;
   private readonly stepRunner = new FixedStepRunner(physics.fixedStepSeconds, physics.maxSubSteps);
@@ -110,14 +112,14 @@ export class PushTableExperiment {
   private lastDebugFrame = -Infinity;
   private droppedSeconds = 0;
   private fps = 0;
-  private pixelRatio = 1;
+  private renderedQuality: Quality;
   private physicsStepMilliseconds = 0;
   private normalCapacity: number | undefined;
 
-  constructor(canvas: HTMLCanvasElement, private readonly callbacks: ExperimentCallbacks) {
+  constructor(canvas: HTMLCanvasElement, private readonly callbacks: ExperimentCallbacks, private readonly quality: RenderQuality) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
-    this.pixelRatio = Math.min(window.devicePixelRatio, window.innerWidth <= 760 ? 1 : 1.25);
-    this.renderer.setPixelRatio(this.pixelRatio);
+    this.renderedQuality = quality.current;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, qualityProfiles[quality.current].pixelRatio));
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.camera.position.set(3.55, 10.35, TRAY_FRONT_Z + 22.8);
     this.controls = new OrbitControls(this.camera, canvas);
@@ -158,7 +160,7 @@ export class PushTableExperiment {
     this.scene.add(this.housing.group);
     const material = new THREE.MeshStandardMaterial({ metalness: 0.32, roughness: 0.38 });
     for (const shape of [...PIECE_SHAPES, 'reward', 'qualification'] as const) {
-      const instances = new THREE.InstancedMesh(pieceGeometry(shape), material, shape === 'qualification' ? 1 : ball.hardLimit);
+      const instances = new THREE.InstancedMesh(pieceGeometry(shape, quality.current), material, shape === 'qualification' ? 1 : ball.hardLimit);
       instances.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       instances.frustumCulled = false;
       instances.count = 0;
@@ -434,13 +436,13 @@ export class PushTableExperiment {
     const inlays = new THREE.MeshStandardMaterial({ color: 0x37504e, metalness: 0.45, roughness: 0.43 });
     const xEdge = PUSHER_BOX.size[0] / 2;
     const zEdge = PUSHER_BOX.size[2] / 2;
-    const yTop = PUSHER_BOX.size[1] / 2 + 0.002;
+    const yTop = PUSHER_BOX.size[1] / 2 + 0.006;
     STAGES.forEach(() => {
       const pusher = this.boxMesh(PUSHER_BOX, this.pusherMaterial);
       const trim = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), inlays, 6);
       for (const [i, side] of [-1, 1].entries()) {
-        trim.setMatrixAt(i, transform.makeScale(0.028, 0.006, 2 * zEdge - 0.16).setPosition(side * (xEdge - 0.09), yTop, 0));
-        trim.setMatrixAt(i + 2, transform.makeScale(0.55, 0.006, 0.032).setPosition(side * (xEdge - 0.35), yTop, zEdge - 0.09));
+        trim.setMatrixAt(i, transform.makeScale(0.048, 0.012, 2 * zEdge - 0.30).setPosition(side * (xEdge - 0.09), yTop, 0));
+        trim.setMatrixAt(i + 2, transform.makeScale(0.55, 0.012, 0.052).setPosition(side * (xEdge - 0.35), yTop, zEdge - 0.09));
         trim.setMatrixAt(i + 4, transform.makeScale(0.55, 0.025, 0.018).setPosition(side * (xEdge - 0.35), 0.06, zEdge));
       }
       pusher.add(trim);
@@ -506,6 +508,9 @@ export class PushTableExperiment {
       this.jackpotBoards.star.tickPresentation(frameSeconds, this.reducedMotion.matches);
     }
     if (frameSeconds > 0) this.fps = this.fps === 0 ? 1 / frameSeconds : THREE.MathUtils.lerp(this.fps, 1 / frameSeconds, 0.08);
+    if (!this.paused && !document.hidden) this.quality.sample(frameSeconds, this.simulation.pieces.size);
+    else this.quality.resetSample();
+    if (this.renderedQuality !== this.quality.current) this.applyQuality();
     this.syncVisuals();
     this.debugLines.visible = this.showDebug && this.simulation.pieces.size <= debugLineLimit;
     if (this.debugLines.visible && time - this.lastDebugFrame >= 80) {
@@ -525,14 +530,19 @@ export class PushTableExperiment {
     this.renderer.render(this.scene, this.camera);
     if (time - this.lastSnapshot >= 250) {
       this.lastSnapshot = time;
-      const targetRatio = Math.min(window.devicePixelRatio, window.innerWidth <= 760 ? 1 : 1.25,
-        this.simulation.pieces.size >= 240 && this.fps < 44 ? 0.85 : Infinity);
-      if (Math.abs(targetRatio - this.pixelRatio) > 0.01 && (targetRatio < this.pixelRatio || this.fps > 56)) {
-        this.pixelRatio = targetRatio;
-        this.renderer.setPixelRatio(targetRatio);
-      }
       this.emitSnapshot();
     }
+  }
+
+  private applyQuality(): void {
+    this.renderedQuality = this.quality.current;
+    for (const [shape, mesh] of this.instances) {
+      if (PIECES[shape].vertices) continue;
+      const previous = mesh.geometry;
+      mesh.geometry = pieceGeometry(shape, this.renderedQuality);
+      previous.dispose();
+    }
+    this.resize();
   }
 
   private syncVisuals(): void {
@@ -633,7 +643,8 @@ export class PushTableExperiment {
     const canvas = this.renderer.domElement;
     const width = Math.max(canvas.clientWidth, 1);
     const height = Math.max(canvas.clientHeight, 1);
-    this.renderer.setSize(width, height, false);
+    const ratio = Math.min(window.devicePixelRatio, qualityProfiles[this.renderedQuality].pixelRatio);
+    this.renderer.setDrawingBufferSize(width, height, ratio);
     this.camera.aspect = width / height;
     const widthFov = 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(cabinetFov / 2)) / this.camera.aspect) * 180 / Math.PI;
     this.camera.fov = Math.min(95, Math.max(cabinetFov, widthFov));
