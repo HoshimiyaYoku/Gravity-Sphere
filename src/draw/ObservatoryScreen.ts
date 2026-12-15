@@ -10,6 +10,8 @@ import { indexAtWheelAngle, MINI_DRAW_CHARGE, type MiniDrawOption } from './mini
 import { dialSectors, type SupplyReward } from './rewardArt';
 import { SupplyReceipt } from './SupplyReceipt';
 import { FrontDropBanner } from './FrontDropBanner';
+import { TIDE, type TideMaze, type TideRound } from './TideMaze';
+import { TideMazeView, paintTide } from './TideMazeView';
 import { EXPEDITIONS, expeditionSample, GOLD_AWARD, type Expedition, type Trip } from './Expedition';
 
 export const SCREEN_WIDTH = 4.18;
@@ -20,7 +22,7 @@ const glyphY = (H / 2 - 198) * pixel;
 const turn = 2 * Math.PI;
 
 export type Dial = 'mini' | 'balance' | 'jp';
-type Page = 'idle' | 'dial' | 'result' | 'challenge' | 'jp-result' | 'fault';
+type Page = 'idle' | 'dial' | 'result' | 'challenge' | 'jp-result' | 'fault' | 'maze';
 type TowerPhase = TableSimulation['towerPhase'];
 type Qualification = TableSimulation['qualification'];
 const phaseNames: Record<TowerPhase, string> = {
@@ -78,6 +80,10 @@ export class ObservatoryScreen {
   private readonly atlas = canvasMap(sealAtlas());
   private readonly wheel: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   private readonly supply = new SupplyReceipt(pixel);
+  private readonly notifications = new THREE.Group();
+  private maze?: TideMazeView;
+  private mazeRound?: TideRound;
+  private mazeSlot?: number;
   private trip?: Trip;
   private tripResult = false;
   private tripAngle = 0;
@@ -193,8 +199,9 @@ export class ObservatoryScreen {
       this.companions.push({ wheel, pointer, face, outline });
       this.group.add(wheel, pointer);
     }
-    this.group.add(glass, this.ring, this.seal, this.wheel, this.pointer, this.motes, this.supply.group);
-    this.group.add(this.corona, this.sparks, this.frontDrop.panel);
+    this.notifications.add(this.supply.group, this.frontDrop.panel);
+    this.group.add(glass, this.ring, this.seal, this.wheel, this.pointer, this.motes, this.notifications);
+    this.group.add(this.corona, this.sparks);
     this.renderIfDirty();
   }
 
@@ -314,6 +321,26 @@ export class ObservatoryScreen {
     this.showResult('core');
   }
 
+  updateTide(state: TideRound, maze: TideMaze) {
+    if (!this.maze) {
+      this.maze = new TideMazeView(pixel);
+      this.group.add(this.maze.group);
+    }
+    if (this.page !== 'maze' || this.mazeRound !== state || this.mazeSlot !== maze.slot) {
+      this.page = 'maze';
+      this.mazeRound = state;
+      this.mazeSlot = maze.slot;
+      this.dirty = true;
+    }
+    this.maze.update(maze, this.reducedMotion.matches);
+  }
+
+  showTideResult(total: number) {
+    this.win(TIDE.name + (this.mazeRound?.multiplier === 2 ? ' ×2' : ''), total);
+    this.tripResult = true;
+    this.showResult('core');
+  }
+
   setRepairCaption(value: string) {
     if (this.repairCaption === value) return;
     this.repairCaption = value;
@@ -381,7 +408,7 @@ export class ObservatoryScreen {
 
   tick(seconds: number) {
     const dt = Math.min(seconds, 0.1);
-    this.frontDrop.tick(dt, this.reducedMotion.matches);
+    if (this.page !== 'maze') this.frontDrop.tick(dt, this.reducedMotion.matches);
     const showingSupply = this.supply.visible;
     this.supply.tick(dt, this.reducedMotion.matches, this.idleChest, this.charge,
       this.page === 'dial' || this.page === 'challenge' || this.page === 'jp-result',
@@ -404,6 +431,7 @@ export class ObservatoryScreen {
   }
 
   private showMode(): ShowMode {
+    if (this.page === 'maze') return this.mazeSlot === undefined ? 'draw' : 'locked';
     if (this.page === 'challenge') return this.jp;
     if (this.page === 'dial') {
       if (this.locked) return 'locked';
@@ -440,6 +468,7 @@ export class ObservatoryScreen {
   }
 
   private animateGlass() {
+    if (this.page === 'maze') return;
     const still = this.reducedMotion.matches;
     const t = still ? 0 : this.show.time;
     this.animateSparks(still);
@@ -486,6 +515,16 @@ export class ObservatoryScreen {
     this.dirty = false;
     const ctx = this.ctx;
     ctx.drawImage(this.back, 0, 0);
+    if (this.maze) this.maze.group.visible = this.page === 'maze';
+    this.notifications.visible = this.page !== 'maze';
+    if (this.page === 'maze' && this.mazeRound) {
+      this.ring.visible = this.seal.visible = this.wheel.visible = this.pointer.visible = false;
+      this.motes.visible = this.sparks.visible = this.corona.visible = false;
+      for (const lane of this.companions) lane.pointer.visible = lane.wheel.visible = false;
+      paintTide(ctx, this.mazeRound, this.mazeSlot, this.pending, this.paused);
+      this.textMap.needsUpdate = true;
+      return;
+    }
     const challenge = this.page === 'challenge' || this.page === 'jp-result';
     let title = this.title;
     let status = this.status;
@@ -664,6 +703,7 @@ export class ObservatoryScreen {
   dispose() {
     for (const { wheel } of this.companions) (wheel.material as THREE.Material).dispose();
     this.frontDrop.dispose();
+    this.maze?.dispose();
     this.coronaMap.dispose();
     this.supply.dispose();
     for (const wedge of this.wedges.values()) wedge.dispose();

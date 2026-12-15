@@ -1,5 +1,6 @@
 import { STAR_BALLS_PER_LEVEL, STAR_TOWER_RELEASE_BALLS, type BallTowerReward } from '../config/ballTower';
 import { FixedStepRunner } from '../core/FixedStepRunner';
+import { beginTide, TIDE, TideMaze, tideLanding, type TideRound } from '../draw/TideMaze';
 import { StarTowerDraw, STAR_POCKET_INCREMENT, EMBER_JACKPOT, EMBER_STAGE_AWARDS, JP_TYPES, RED_TARGETS, redAdvances, jpTypeAtWheelAngle, type JpType, type JpId } from '../draw/JpTypeDraw';
 import { BALANCE_DRAW_OPTIONS, MINI_DRAW_OPTIONS, indexAtWheelAngle, miniDrawIndexAtWheelAngle, type MiniDrawOption } from '../draw/miniGameDraw';
 import { DRAW_LAYOUT, DRAW_FEED_RAIL, DRAW_RAIL, isNearDrawMouth, SingleHolePhysics } from '../draw/SingleHolePhysics';
@@ -20,13 +21,14 @@ interface Callbacks {
   onTypeLocked: (label: string) => void;
   onMiniResult: (result: MiniDrawOption) => void;
   onExpedition: (game: Expedition, amount: number, multiplier: Trip['multiplier']) => void;
+  onTidePrize: (amount: number, multiplier: TideRound['multiplier']) => void;
   onPrize: (payout: number) => void;
   onJackpotTower: (reward: BallTowerReward) => void;
   onReport: (message: string, settled: boolean) => void;
 }
 
 type Mode = Dial | Trip;
-type Phase = 'idle' | 'rolling' | 'revealing' | 'between' | 'challenge' | 'complete' | 'error';
+type Phase = 'idle' | 'rolling' | 'revealing' | 'between' | 'challenge' | 'maze' | 'complete' | 'error';
 
 export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, boards: Record<JpId, JackpotWheelView>, callbacks: Callbacks) {
   function get<T extends HTMLElement>(id: string): T {
@@ -41,6 +43,9 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const stepRunner = new FixedStepRunner(DRAW_LAYOUT.stepSeconds, 8);
   const boardRunner = new FixedStepRunner(JACKPOT_WHEEL.stepSeconds, 8);
+  const tideRunner = new FixedStepRunner(TIDE.step, 8);
+  let maze: TideMaze | undefined;
+  let tideRound: TideRound | undefined;
 
   let mode: Mode = 'mini';
   let phase: Phase = 'idle';
@@ -85,6 +90,9 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
   }
 
   function reset(): void {
+    maze?.dispose();
+    maze = undefined;
+    tideRound = undefined;
     disposePhysics();
     board?.dispose();
     board = undefined;
@@ -210,7 +218,70 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     revealElapsed = 0;
   }
 
+  function launchTide(state: TideRound) {
+    maze?.dispose();
+    maze = undefined;
+    tideRound = state;
+    tideRunner.reset();
+    retry.hidden = true;
+    revealElapsed = 0;
+    phase = 'maze';
+    try {
+      maze = new TideMaze(crypto.getRandomValues(new Uint32Array(1))[0]!);
+      cabinet.screen.updateTide(state, maze);
+      callbacks.onCue?.('launch');
+      status.textContent = TIDE.name + (state.multiplier === 2 ? ' ×2' : '') +
+        ' · 第 ' + state.round + ' 轮 · 已攒 ' + state.bank * state.multiplier + ' 球 · ' +
+        (state.round < 3 ? '落入中央金槽续轮' : '最后一轮');
+    } catch (error) {
+      console.error(error);
+      phase = 'error';
+      status.textContent = '潮汐迷宫未能启动，可以复位本轮。';
+      cabinet.setDisplay(TIDE.name, status.textContent, true);
+      retry.hidden = false;
+    }
+  }
+
+  function tickTide(seconds: number) {
+    if (!maze || !tideRound) return;
+    const live = maze;
+    if (live.slot === undefined) {
+      const previousY = live.position.y;
+      tideRunner.advance(seconds, () => live.step());
+      cabinet.screen.updateTide(tideRound, live);
+      if (live.slot === undefined) {
+        if ([4.55, 2.95, 1.45].some(y => previousY > y && live.position.y <= y)) callbacks.onCue?.('rim');
+        if (live.seconds >= 45 && retry.hidden) {
+          retry.hidden = false;
+          status.textContent = '仍未落槽，可复位本轮。保留已攒球数和倍率。';
+        }
+        return;
+      }
+      retry.hidden = true;
+      callbacks.onCue?.('pocket');
+      const hit = tideLanding(tideRound, live.slot);
+      status.textContent = TIDE.name + ' · ' + (live.slot + 1) + ' 号槽 +' + hit.value * tideRound.multiplier +
+        ' 球' + (hit.next ? ' · 水门开启，继续下一轮' : ' · 合计 ' + hit.total + ' 球');
+      return;
+    }
+    revealElapsed += Math.min(seconds, 0.1);
+    if (revealElapsed < 1.65) return;
+    const { total, next } = tideLanding(tideRound, live.slot);
+    if (next) return launchTide(next);
+    const multiplier = tideRound.multiplier;
+    live.dispose();
+    maze = undefined;
+    tideRound = undefined;
+    holdResult();
+    status.textContent = TIDE.name + (multiplier === 2 ? ' ×2' : '') + ' · WIN ' + total + ' 球 · 上轨发放';
+    cabinet.setDisplay(TIDE.name, status.textContent);
+    cabinet.screen.showTideResult(total);
+    callbacks.onTidePrize(total, multiplier);
+    updateControls();
+  }
+
   function tick(seconds: number): void {
+    if (phase === 'maze') return tickTide(seconds);
     if (phase === 'between') {
       nextBallIn = Math.max(0, nextBallIn - Math.min(seconds, 0.1));
       if (!nextBallIn) start();
@@ -394,12 +465,19 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
 
   retry.addEventListener('click', () => {
     if (retry.hidden) return;
-    if (mode === 'jp' && activeJp) launchChallengeBall(activeJp);
+    if (tideRound) launchTide(tideRound);
+    else if (mode === 'jp' && activeJp) launchChallengeBall(activeJp);
     else start();
   });
   close.addEventListener('click', reset);
 
   return {
+    get playingTide() { return phase === 'maze'; },
+    previewTide(): void {
+      if (phase !== 'idle') return;
+      reset();
+      launchTide(beginTide(crypto.getRandomValues(new Uint32Array(1))[0]! / 0x100000000));
+    },
     previewChallenge(id: JpId): void {
       if (phase !== 'idle') return;
       reset();

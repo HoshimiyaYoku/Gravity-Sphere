@@ -8,6 +8,7 @@
       content="启动遗迹星仪，将探索球推入正面接球槽，点亮炉芯并挑战余烬与星轨 JP。"
     />
     <title>GRAVITY SPHERE · 遗迹星仪</title>
+    <link rel="icon" href="./src/art/icons/sphere.svg" type="image/svg+xml" />
   </head>
   <body>
     <main id="app">
@@ -112,6 +113,13 @@
           <span id="auto-interval"></span>
         </label>
         <p id="feed-status" class="debug-note" hidden></p>
+
+        <section class="tide-trial" aria-label="新机械试玩">
+          <button class="button" type="button" id="test-maze" aria-describedby="maze-hint">
+            <strong>潮汐迷宫</strong><span id="maze-action">启动试玩</span>
+          </button>
+          <p id="maze-hint">金槽可续轮，最多三轮。试玩奖球从上轨回台，正面落下计入余额。</p>
+        </section>
 
         <section class="ball-account" aria-label="球账户与输赢">
           <div class="account-heading">

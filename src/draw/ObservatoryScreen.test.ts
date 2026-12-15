@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { ObservatoryScreen } from './ObservatoryScreen';
 import { StarTowerDraw } from './JpTypeDraw';
 import { beginTrip, CHEST_DURATION } from './Expedition';
+import { beginTide, type TideMaze } from './TideMaze';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -23,6 +24,35 @@ function instrument(reducedMotion = false) {
   labels.length = 0;
   return { screen, labels };
 }
+
+it('moves the maze ball independently of the readout and clears the board on a new draw', () => {
+  const { screen, labels } = instrument();
+  const state = beginTide(0.5);
+  const board = { position: { x: 0, y: 6 }, angles: [0, 0, 0, 0, 0] } as TideMaze;
+  screen.updateTide(state, board);
+  screen.renderIfDirty();
+  expect(labels).toContain('金槽续轮');
+  expect(labels.some(text => text.includes('×2'))).toBe(false);
+  const plate = screen.group.children[0] as THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  const version = plate.material.map!.version;
+  const ball = screen.group.getObjectByName('潮汐抽选球')!;
+  const y = ball.position.y;
+  Object.assign(board, { position: { x: 2, y: 4 } });
+  screen.updateTide(state, board);
+  screen.tick(1 / 60);
+  screen.renderIfDirty();
+  expect(ball.position.y).toBeLessThan(y);
+  expect(plate.material.map!.version).toBe(version);
+  board.slot = 3;
+  screen.updateTide(state, board);
+  screen.renderIfDirty();
+  expect(labels).toContain('水门开启');
+  screen.setDial('mini');
+  screen.renderIfDirty();
+  expect(screen.group.getObjectByName('潮汐迷宫')!.visible).toBe(false);
+  expect(screen.group.getObjectByName('单孔轮盘')!.visible).toBe(true);
+  screen.dispose();
+});
 
 it('follows physical draw cues and lets a grand award decay back to the current JP board', () => {
   const { screen } = instrument();
