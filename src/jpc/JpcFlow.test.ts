@@ -22,7 +22,7 @@ function collectionSeconds(seed: number): number {
   return steps * DRAW_LAYOUT.stepSeconds;
 }
 
-function runDraw(mode: 'gate' | 'jp' | 'balance' | 'star' | 'ember', seed: number, target: number, reducedMotion = true, boardSeeds: number[] = [], gateTargets = [target]) {
+function runDraw(mode: 'gate' | 'jp' | 'balance' | 'star' | 'ember' | 'bridge' | 'resonance', seed: number, target: number, reducedMotion = true, boardSeeds: number[] = [], gateTargets = [target]) {
   const elapsed = collectionSeconds(seed);
   const turn = 2 * Math.PI;
   const phases = gateTargets.map(angle => {
@@ -56,7 +56,7 @@ function runDraw(mode: 'gate' | 'jp' | 'balance' | 'star' | 'ember', seed: numbe
   } as unknown as SingleHoleView;
   const landings = vi.fn<(pocket: number, angle: number) => void>();
   const board = { update() {}, settle: landings, setLayers() {}, setPocketAwards() {} } as unknown as JackpotWheelView;
-  const callbacks = { onCue: vi.fn(), onGateResult: vi.fn(), onPrize: vi.fn(), onJackpotTower: vi.fn(), onReport: vi.fn(), onTypeLocked: vi.fn(), onMiniResult: vi.fn() };
+  const callbacks = { onCue: vi.fn(), onGateResult: vi.fn(), onPrize: vi.fn(), onJackpotTower: vi.fn(), onReport: vi.fn(), onTypeLocked: vi.fn(), onMiniResult: vi.fn(), onExpedition: vi.fn() };
   const flow = createJpcFlow(panel, display, { ember: board, star: board }, callbacks);
   for (const _ of gateTargets) {
     if (mode === 'star' || mode === 'ember') flow.previewChallenge(mode);
@@ -72,6 +72,15 @@ it.each([[0, true], [Math.PI / 3, false]] as const)('resolves the automatic gate
   expect(callbacks.onGateResult.mock.calls).toEqual([[passed, false, passed ? 0 : 50]]);
   expect(callbacks.onTypeLocked).not.toHaveBeenCalled();
 });
+
+it.each([['bridge', Math.PI / 2, 40], ['resonance', Math.PI / 2, 10], ['resonance', Math.PI, 50]] as const)(
+  'freezes %s at the physical crossing and delivers once', (mode, angle, amount) => {
+    const { callbacks, wheelAngles } = runDraw(mode, 1, angle, mode === 'resonance');
+    expect(wheelAngles.at(-1)).toBeCloseTo(angle);
+    expect(callbacks.onExpedition.mock.calls).toEqual([[mode, amount]]);
+    expect(callbacks.onMiniResult).not.toHaveBeenCalled();
+    expect(callbacks.onPrize).not.toHaveBeenCalled();
+  });
 
 it('starts the physical type draw directly', () => {
   const win = runDraw('jp', 1, 0);

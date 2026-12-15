@@ -145,6 +145,7 @@ export class PushTableExperiment {
     this.scene.add(this.accent);
 
     this.simulation = new TableSimulation(DEFAULT_TUNING, this.shape, true, callbacks.onEvent, true, callbacks.onPlayerLaunch);
+    this.simulation.onRewardLaunch = this.cabinet.screen.onRewardLaunch;
     this.createTable();
     this.createBallTower();
     this.scene.add(...UPPER_RAILS.map((rail) => this.createFeedRailView(rail)));
@@ -329,6 +330,7 @@ export class PushTableExperiment {
     if (crowdCapacity !== undefined) tuning.activeLimit = crowdCapacity;
     this.simulation.dispose();
     this.simulation = new TableSimulation(tuning, this.shape, crowdCapacity === undefined, this.callbacks.onEvent, crowdCapacity === undefined, this.callbacks.onPlayerLaunch);
+    this.simulation.onRewardLaunch = this.cabinet.screen.onRewardLaunch;
     if (crowdCapacity === undefined) this.simulation.setBallImpactListener(this.onBallImpact);
     this.towerView.visible = false;
     for (const slots of this.renderedPieces.values()) slots.length = 0;

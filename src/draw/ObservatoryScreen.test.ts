@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 
 import { ObservatoryScreen } from './ObservatoryScreen';
 import { StarTowerDraw } from './JpTypeDraw';
+import { CHEST_DURATION } from './Expedition';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -144,11 +145,34 @@ it('presents consecutive full-charge supplies in order alongside the live dial',
   screen.setDial('mini');
   screen.showSupply('wheel');
   for (const amount of [3, 6, 10, 50] as const) screen.showSupply(amount);
-  for (let i = 0; i < 100; i++) screen.tick(0.1);
+  for (let i = 0; i < 5 * Math.ceil(CHEST_DURATION / 0.1); i++) screen.tick(0.1);
   screen.renderIfDirty();
   expect(labels.filter(label => label === '紫色转盘球' || label.startsWith('补给球 ×'))).toEqual([
     '紫色转盘球', '补给球 × 3', '补给球 × 6', '补给球 × 10', '补给球 × 50',
   ]);
   expect(labels).toContain('救援补给');
+  expect(labels.filter(label => label.startsWith('WIN'))).toEqual(['WIN ×1', 'WIN 3', 'WIN 6', 'WIN 10', 'WIN 50']);
+  expect(screen.revealingPrize).toBe(false);
   expect(screen.group.getObjectByName('单孔轮盘')!.visible).toBe(true);
+});
+
+it('retains the trip and charge feedback during a delivery, then clears the overlays on reset', () => {
+  const { screen, labels } = instrument();
+  screen.setDial('bridge');
+  screen.setWheelAngle(Math.PI / 2, true);
+  screen.catchBall(4);
+  screen.onRewardLaunch(1200, 91);
+  screen.showSupply('wheel');
+  screen.tick(0.05);
+  screen.renderIfDirty();
+  expect(screen.group.getObjectByName('遗迹星窗')!.visible).toBe(true);
+  expect(screen.group.getObjectByName('单孔轮盘')!.visible).toBe(false);
+  expect(labels).toContain('上轨发放  91 / 1200');
+  expect(labels).toContain('40');
+  expect(labels).not.toContain('秘藏  0 / 3');
+  expect(labels).not.toContain('穿孔时，获得光球下方桥墩的球数');
+  screen.setEnergyResult('');
+  screen.renderIfDirty();
+  expect(labels).toContain('秘藏  0 / 3');
+  for (const name of ['炉芯星火', '秘藏揭晓', '上轨派彩']) expect(screen.group.getObjectByName(name)!.visible).toBe(false);
 });

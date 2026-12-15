@@ -11,6 +11,7 @@ import { indexAtWheelAngle, MINI_DRAW_CHARGE, type MiniDrawOption } from './mini
 import { dialSectors, type SupplyReward } from './rewardArt';
 import { SupplyReceipt } from './SupplyReceipt';
 import { FrontDropBanner } from './FrontDropBanner';
+import { CHESTS_PER_TRIP, EXPEDITIONS, expeditionSample, type Expedition } from './Expedition';
 
 export const SCREEN_WIDTH = 4.18;
 export const SCREEN_HEIGHT = SCREEN_WIDTH * H / W;
@@ -78,8 +79,18 @@ export class ObservatoryScreen {
   private readonly atlas = canvasMap(sealAtlas());
   private readonly wheel: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   private readonly supply = new SupplyReceipt(pixel);
+  private trip?: Expedition;
+  private tripResult = false;
+  private tripAngle = 0;
+  private nextTrip: Expedition = 'bridge';
+  private fragments = 0;
+  readonly onRewardLaunch = this.supply.launch.bind(this.supply);
+  readonly catchBall = this.supply.catchBall.bind(this.supply);
+  readonly win = this.supply.win.bind(this.supply);
+  get revealingPrize() { return this.supply.visible; }
   readonly frontDrop = new FrontDropBanner(pixel);
   private captionHidden = false;
+  private progressHidden = false;
   private readonly highlight = new THREE.Group();
   private readonly face = new THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>();
   private readonly outline = new THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>();
@@ -150,7 +161,6 @@ export class ObservatoryScreen {
     this.highlight.scale.setScalar(1.12);
     this.highlight.visible = false;
     this.wheel.add(this.highlight);
-    this.supply.panel.position.set(288 * pixel, (H / 2 - 350) * pixel, 0.031);
     this.pointer = new THREE.Mesh(new THREE.CircleGeometry(11 * pixel, 3, -Math.PI / 2),
       new THREE.MeshBasicMaterial({ color: 0xfff0be, fog: false, toneMapped: false }));
     this.pointer.name = '停盘指针';
@@ -166,7 +176,7 @@ export class ObservatoryScreen {
     this.sparks.name = '星屑光雨';
     this.sparks.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.sparks.frustumCulled = false;
-    this.group.add(glass, this.ring, this.seal, this.wheel, this.pointer, this.motes, this.supply.panel);
+    this.group.add(glass, this.ring, this.seal, this.wheel, this.pointer, this.motes, this.supply.group);
     this.group.add(this.corona, this.sparks, this.frontDrop.panel);
     this.renderIfDirty();
   }
@@ -175,6 +185,13 @@ export class ObservatoryScreen {
     this.wheel.rotation.z = radians;
     this.locked = locked;
     if (this.page !== 'dial') return;
+    if (this.trip) {
+      this.tripAngle = radians;
+      const index = expeditionSample(this.trip, radians).index;
+      if (this.sectorIndex !== undefined && index !== this.sectorIndex) this.onSectorChange?.();
+      this.sectorIndex = index;
+      return;
+    }
     const count = dialSectors[this.dial].length;
     const index = indexAtWheelAngle(radians, count);
     if (index === this.sectorIndex) return;
@@ -197,7 +214,7 @@ export class ObservatoryScreen {
     this.highlight.visible = true;
   }
 
-  setDial(mode: Dial | 'idle') {
+  setDial(mode: Dial | Expedition | 'idle') {
     this.show.nearMouth = false;
     if (mode === 'idle') this.show.reset();
     this.hold = 0;
@@ -205,7 +222,12 @@ export class ObservatoryScreen {
     this.highlight.visible = false;
     this.page = mode === 'idle' ? 'idle' : 'dial';
     this.locked = false;
-    if (mode !== 'idle') {
+    this.trip = undefined;
+    this.tripResult = false;
+    this.tripAngle = 0;
+    if (mode === 'bridge' || mode === 'resonance') {
+      this.trip = mode;
+    } else if (mode !== 'idle') {
       this.dial = mode;
       this.wheel.material.map = this.dials[mode];
     }
@@ -245,7 +267,22 @@ export class ObservatoryScreen {
   }
 
   showMiniResult(result: MiniDrawOption) {
+    this.win(dialNames[this.dial], result.kind === 'mini' ? result.ball : result.amount, result.kind === 'tower');
     this.showResult(result.kind === 'tower' ? 'tower' : this.dial === 'balance' ? 'balance' : 'core');
+  }
+
+  showTripResult(game: Expedition, amount: number) {
+    this.win(EXPEDITIONS[game], amount);
+    this.trip = undefined;
+    this.tripResult = true;
+    this.showResult('core');
+  }
+
+  setTripProgress(next: Expedition, fragments: number) {
+    if (this.nextTrip === next && this.fragments === fragments) return;
+    this.nextTrip = next;
+    this.fragments = fragments;
+    this.dirty = true;
   }
 
   private showResult(seal: Seal) {
@@ -310,9 +347,11 @@ export class ObservatoryScreen {
   tick(seconds: number) {
     const dt = Math.min(seconds, 0.1);
     this.frontDrop.tick(dt, this.reducedMotion.matches);
-    const showingSupply = this.supply.panel.visible;
-    this.supply.tick(dt, this.reducedMotion.matches);
-    if (showingSupply !== this.supply.panel.visible) this.dirty = true;
+    const showingSupply = this.supply.visible;
+    this.supply.tick(dt, this.reducedMotion.matches, this.idleChest, this.charge,
+      this.page === 'dial' || this.page === 'challenge' || this.page === 'jp-result',
+      this.page === 'dial' ? this.trip : undefined, this.tripAngle, this.locked);
+    if (showingSupply !== this.supply.visible) this.dirty = true;
     if (this.hold > 0) {
       this.hold = Math.max(0, this.hold - dt);
       if (this.hold === 0) { this.page = 'idle'; this.dirty = true; }
@@ -323,6 +362,10 @@ export class ObservatoryScreen {
     }
     this.show.tick(dt, this.showMode(), this.reducedMotion.matches);
     this.animateGlass();
+  }
+
+  private get idleChest() {
+    return this.page === 'idle' && !this.stress && !this.tower && !this.credit && this.qualification === 'idle';
   }
 
   private showMode(): ShowMode {
@@ -368,7 +411,7 @@ export class ObservatoryScreen {
     const settling = this.page === 'idle' && this.creditTime > 0;
     const age = settling ? 6 - this.creditTime : 5 - this.hold;
     const burst = settling || this.page === 'result' || this.page === 'jp-result';
-    this.pointer.visible = this.page === 'dial' && (!still || this.locked);
+    this.pointer.visible = !this.trip && this.page === 'dial' && (!still || this.locked);
     this.ring.rotation.z = still ? 0 : -this.show.sweep * 0.85;
     this.seal.position.y = glyphY;
     if (!still && this.page === 'idle' && this.towerPhase === 'lifting') {
@@ -402,8 +445,9 @@ export class ObservatoryScreen {
   }
 
   renderIfDirty() {
-    if (!this.dirty && this.captionHidden === this.frontDrop.panel.visible) return;
+    if (!this.dirty && this.captionHidden === this.frontDrop.panel.visible && this.progressHidden === this.supply.dispensing) return;
     this.captionHidden = this.frontDrop.panel.visible;
+    this.progressHidden = this.supply.dispensing;
     this.dirty = false;
     const ctx = this.ctx;
     ctx.drawImage(this.back, 0, 0);
@@ -415,7 +459,7 @@ export class ObservatoryScreen {
     let note = this.credit || this.energy;
     if (this.page === 'idle') {
       caption = this.paused ? '机台暂停' : '主推台';
-      title = '遗迹星仪'; status = '把蓝色火种球推落正面，尝试点亮炉芯'; glyph = 'core';
+      title = '遗迹星仪'; status = '正面落球，有机会点亮星石。集齐八颗，开启秘藏'; glyph = 'core';
       if (this.credit) {
         title = '球塔入账'; status = '金球从正面落下'; glyph = 'tower';
       } else if (this.tower) {
@@ -434,16 +478,17 @@ export class ObservatoryScreen {
     } else if (this.page === 'fault') {
       caption = '机台维护'; glyph = 'cool';
     } else if (this.page === 'dial') {
-      caption = this.dial === 'jp' ? '遗迹航向 · 入孔确定 JP' : '星仪观测 · 入孔停盘';
+      caption = this.trip ? '遗迹远征 · 穿孔锁定' : this.dial === 'jp' ? '遗迹航向 · 入孔确定 JP' : '星仪观测 · 入孔停盘';
+      if (this.trip && !this.locked) status = this.trip === 'bridge' ? '穿孔时，获得光球下方桥墩的球数' : '穿孔时，两星越近奖励越高。重合可得 50 球';
     } else {
-      caption += ' · 揭晓';
+      caption = (this.tripResult ? '遗迹远征' : caption) + ' · 揭晓';
     }
     if (this.paused && this.page !== 'idle') caption += ' · 暂停';
     if (this.tower && !this.credit) note = `${towerLevels(this.tower)} 层圆柱塔 · 面值 ${this.tower.payout} 球`;
     const showStarPockets = challenge && this.jp === 'star';
-    this.seal.visible = this.page !== 'dial' && !showStarPockets;
-    this.ring.visible = !showStarPockets;
-    this.wheel.visible = this.page === 'dial';
+    this.seal.visible = this.page !== 'dial' && !showStarPockets && !this.idleChest;
+    this.ring.visible = !showStarPockets && !this.trip && !this.idleChest;
+    this.wheel.visible = this.page === 'dial' && !this.trip;
     if (this.activeSeal !== glyph) {
       this.activeSeal = glyph;
       selectSeal(this.seal.geometry, glyph);
@@ -456,12 +501,14 @@ export class ObservatoryScreen {
       ctx.font = `bold 24px ${sans}`;
       ctx.fillText(caption, 77, 54);
     }
-    ctx.fillStyle = '#fff0ce';
-    ctx.font = `bold 68px ${serif}`;
-    ctx.fillText(title, 39, 150, 558);
-    ctx.font = `500 36px ${sans}`;
-    ctx.fillStyle = '#f6e8ce';
-    fitLines(ctx, status, 43, 217, 546, 44);
+    if (!this.supply.visible) {
+      ctx.fillStyle = '#fff0ce';
+      ctx.font = `bold 68px ${serif}`;
+      ctx.fillText(title, 39, 150, 558);
+      ctx.font = `500 36px ${sans}`;
+      ctx.fillStyle = '#f6e8ce';
+      fitLines(ctx, status, 43, 217, 546, 44);
+    }
     if (challenge) {
       ctx.fillStyle = accent; ctx.font = `bold 26px ${sans}`;
       if (this.jp === 'star') {
@@ -479,9 +526,9 @@ export class ObservatoryScreen {
       const award = this.gained === undefined ? '' : this.gained ? ` · +${this.gained} 球` : ' · 收塔';
       ctx.fillText(this.pocket === undefined ? stage : `${stage}　落入 ${this.pocket + 1} 号孔${award}`, 43, 312, 545);
     }
-    if (note && (!this.supply.panel.visible || note !== this.energy)) {
+    if (note && (!this.supply.visible || note !== this.energy)) {
       ctx.fillStyle = this.credit ? gold : '#c5d7d6'; ctx.font = `24px ${sans}`;
-      ctx.fillText(note, 43, 357, this.supply.panel.visible ? 545 : 930);
+      ctx.fillText(note, 43, 357, 545);
     }
     this.meter(42, 207, '蓄能', this.charge, MINI_DRAW_CHARGE, '#91dbc9');
     this.meter(282, 173, '点火', this.ignition, 3, '#ffba77');
@@ -493,8 +540,19 @@ export class ObservatoryScreen {
     ctx.font = `24px ${sans}`; ctx.fillStyle = '#deeaeb';
     const entries = this.pending ? this.pending.split(' · ') : ['暂无'];
     const split = entries.length > 4 ? Math.ceil(entries.length / 2) : entries.length;
-    ctx.fillText(entries.slice(0, split).join(' · '), 152, 508, 822);
-    if (split < entries.length) ctx.fillText(entries.slice(split).join(' · '), 152, 541, 822);
+    ctx.fillText(entries.slice(0, split).join(' · '), 152, 508, 513);
+    if (split < entries.length) ctx.fillText(entries.slice(split).join(' · '), 152, 541, 513);
+    if (!this.progressHidden) {
+      ctx.fillStyle = gold;
+      ctx.font = `bold 25px ${sans}`;
+      ctx.fillText(EXPEDITIONS[this.nextTrip], 706, 506);
+      ctx.fillStyle = '#a6e8d8';
+      ctx.fillText(`秘藏  ${this.fragments} / ${CHESTS_PER_TRIP}`, 706, 539);
+      for (let i = 0; i < CHESTS_PER_TRIP; i++) {
+        ctx.fillStyle = i < this.fragments ? '#78ffce' : '#41596c';
+        ctx.fillRect(871 + i * 36, 516, 26, 22);
+      }
+    }
     this.textMap.needsUpdate = true;
     this.animateGlass();
   }

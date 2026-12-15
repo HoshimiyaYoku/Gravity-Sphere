@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { returnTrackPlate } from '../art/observatory';
 import { OrbitLights } from '../art/CabinetShow';
+import type { Expedition } from './Expedition';
 
 import { dialSectors, loadRewardIcon, type DialSector } from './rewardArt';
 import { type JpId } from './JpTypeDraw';
@@ -239,7 +240,7 @@ export class SingleHoleView {
     this.screen.setStarPockets(amounts, lastPocket);
   }
 
-  setDial(mode: Dial | 'idle'): void {
+  setDial(mode: Dial | Expedition | 'idle'): void {
     this.screen.setDial(mode);
   }
 

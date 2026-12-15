@@ -29,6 +29,8 @@
 | 遗迹地平线星图 | 同上，程序绘制山脊、柱廊、穹顶、星点与分度线 | 主屏底图 |
 | 七枚印记与活动分度环 | 同上，单张八格透明图集 | 待机、复燃、冷却、配重、球塔与双 JP 演出 |
 | 特殊球推出提示、星环球标 | 本仓库 `src/draw/FrontDropBanner.ts`，Canvas 2D 绘制 | 主屏左上角的正面回收提示 |
+| 翼形机械宝箱、发光星石与锁芯、七座星桥和双星轨道 | 本仓库 `src/art/relics.ts`，自绘 Canvas 几何与渐变 | 待机、落球、蓄能、开盖、实体抽选指示 |
+| WIN 立体字、派彩进度条、奖励星芒 | 本仓库 `src/draw/SupplyReceipt.ts`，Canvas 2D 与系统字体，复用项目原创 SVG | 补给揭晓与上轨真实出球计数 |
 | 抽选碗和 JP 追光、孔沿色环、推台灯带 | 本仓库 `src/art/CabinetShow.ts`、`src/jpc/JackpotWheelView.ts`，共享光晕贴图和实例化几何 | 指示实体球位置、当段目标孔与抽选进度 |
 | 抽选乐段与合成鼓组 | 本仓库 `src/audio/ObservatoryScore.ts`，Web Audio 合成铜管、贝斯、琶音及鼓组 | 八小节原创旋律，按贴孔、JP 类型和机械制动变化，无外部采样 |
 

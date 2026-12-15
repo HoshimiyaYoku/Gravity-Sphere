@@ -5,6 +5,7 @@ import { StarTowerDraw, STAR_POCKET_INCREMENT, EMBER_JACKPOT, EMBER_STAGE_AWARDS
 import { BALANCE_DRAW_OPTIONS, MINI_DRAW_OPTIONS, indexAtWheelAngle, miniDrawIndexAtWheelAngle, type MiniDrawOption } from '../draw/miniGameDraw';
 import { DRAW_LAYOUT, DRAW_FEED_RAIL, DRAW_RAIL, isNearDrawMouth, SingleHolePhysics } from '../draw/SingleHolePhysics';
 import type { SingleHoleView } from '../draw/SingleHoleView';
+import { EXPEDITIONS, expeditionSample, type Expedition } from '../draw/Expedition';
 import { JACKPOT_WHEEL, JackpotWheelPhysics } from './JackpotWheelPhysics';
 import type { JackpotWheelView } from './JackpotWheelView';
 
@@ -18,12 +19,13 @@ interface Callbacks {
   onGateResult: (passed: boolean, completed: boolean, supplyBalls: number) => void;
   onTypeLocked: (label: string) => void;
   onMiniResult: (result: MiniDrawOption) => void;
+  onExpedition: (game: Expedition, amount: number) => void;
   onPrize: (payout: number) => void;
   onJackpotTower: (reward: BallTowerReward) => void;
   onReport: (message: string, settled: boolean) => void;
 }
 
-type Mode = 'mini' | 'balance' | ChanceMode | 'jp';
+type Mode = 'mini' | 'balance' | ChanceMode | 'jp' | Expedition;
 type Phase = 'idle' | 'rolling' | 'revealing' | 'challenge' | 'complete' | 'error';
 
 export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, boards: Record<JpId, JackpotWheelView>, callbacks: Callbacks) {
@@ -54,7 +56,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
   let simulatedSeconds = 0;
   let entering = false;
   let nearMouth = false;
-  let result: { passed?: boolean; mini?: MiniDrawOption; jp?: JpType } | undefined;
+  let result: { passed?: boolean; mini?: MiniDrawOption; jp?: JpType; trip?: { game: Expedition; amount: number } } | undefined;
   let revealElapsed = 0;
   let wheelStartAngle = 0;
 
@@ -63,7 +65,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
   }
 
   function drawTitle(): string {
-    return { mini: '星图轮盘', balance: '配重星盘', gate: `遗迹复燃 · ${lights}/3`, jp: '遗迹航向' }[mode];
+    return { ...EXPEDITIONS, mini: '星图轮盘', balance: '配重星盘', gate: `遗迹复燃 · ${lights}/3`, jp: '遗迹航向' }[mode];
   }
 
   function disposePhysics(): void {
@@ -120,9 +122,14 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
 
   function finishReveal(): void {
     if (!result) return;
-    const { mini, jp, passed } = result;
+    const { mini, jp, passed, trip } = result;
     disposePhysics();
-    if (mini) {
+    if (trip) {
+      status.textContent = `${drawTitle()} · WIN ${trip.amount} 球 · 上轨发放`;
+      cabinet.setDisplay(drawTitle(), `WIN ${trip.amount} 球`);
+      holdResult();
+      callbacks.onExpedition(trip.game, trip.amount);
+    } else if (mini) {
       cabinet.setDisplay(drawTitle(), mini.label);
       const detail = { mini: '沿上轨送入推台', balls: '补给球分批沿上轨入台', tower: '塔基已增加储量' }[mini.kind];
       status.textContent = `抽到 ${mini.label} · ${detail}。`;
@@ -147,7 +154,9 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
 
   function capture(angle: number): void {
     retry.hidden = true;
-    if (mode === 'mini') {
+    if (mode === 'bridge' || mode === 'resonance') {
+      result = { trip: { game: mode, amount: expeditionSample(mode, angle).amount } };
+    } else if (mode === 'mini') {
       const index = miniDrawIndexAtWheelAngle(angle);
       result = { mini: MINI_DRAW_OPTIONS[index]! };
     } else if (mode === 'balance') {
@@ -161,8 +170,8 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     cabinet.setWheelAngle(angle, true);
     callbacks.onCue?.('lock');
     phase = 'revealing';
-    status.textContent = '轮盘已停止 · 看球沿双钢轨落下。';
-    cabinet.setDisplay(drawTitle(), '双轨接球');
+    status.textContent = result.trip ? `${drawTitle()} · 已锁定 ${result.trip.amount} 球` : '轮盘已停止 · 看球沿双钢轨落下。';
+    cabinet.setDisplay(drawTitle(), result.trip ? `穿孔锁定 · ${result.trip.amount} 球` : '双轨接球');
   }
 
   function spinningAngle(): number {

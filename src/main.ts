@@ -9,6 +9,7 @@ import './style.css';
 import { DEFAULT_TUNING, EXPERIMENT_CONFIG } from './config/experiment';
 import { SeededRandom } from './core/SeededRandom';
 import { EMBER_JACKPOT } from './draw/JpTypeDraw';
+import { CHESTS_PER_TRIP, EXPEDITIONS, RelicVault } from './draw/Expedition';
 import { earnsCharge, energyDraw, FRONT_CHARGE_CHANCE, MINI_DRAW_CHARGE, MINI_DRAW_INTERVAL, MINI_GAME_BALLS, SUPPLY_RELIEF_LOSS } from './draw/miniGameDraw';
 import { PushTableExperiment, type ExperimentEvent, type ExperimentSnapshot } from './experiment/PushTableExperiment';
 import { PIECE_SHAPES } from './experiment/pieces';
@@ -112,6 +113,7 @@ async function boot(): Promise<void> {
   element('mini-charge-slots').replaceChildren(...chargeSlots);
   chargeMeter.max = MINI_DRAW_CHARGE;
   let miniCharge = 0;
+  const vault = new RelicVault();
   let wheelBallsOutstanding = 0;
   let pendingWheels = 0;
   let miniCooldown = 0;
@@ -164,9 +166,13 @@ async function boot(): Promise<void> {
         pendingJpc += 1;
         experiment.cabinet.screen.frontDrop.show('qualification', 'JP 航向 +1');
         qualificationReport = '资格球已从正面落下，等待机台抽选。';
-      } else if (earnsCharge(event, () => chargeRandom.next())) {
-        miniCharge += 1;
-        if (miniCharge < MINI_DRAW_CHARGE) void audio.play('spark');
+      } else if (event.outlet === 'front' && !event.miniGame) {
+        const charged = earnsCharge(event, () => chargeRandom.next());
+        if (charged) {
+          miniCharge += 1;
+          if (miniCharge % MINI_DRAW_CHARGE !== 0) void audio.play('spark');
+        }
+        experiment.cabinet.screen.catchBall(charged ? (miniCharge - 1) % MINI_DRAW_CHARGE + 1 : 0);
       }
       const name = event.qualified ? 'JPC 资格球' : event.miniGame ? MINI_GAME_BALLS[event.miniGame].label : event.id;
       appendLog(`${time}  ${name} · ${outlet}`);
@@ -253,7 +259,10 @@ async function boot(): Promise<void> {
     const waiting = queued ? `普通待投 ${queued}` : '';
     feed.textContent = [stress, waiting, snapshot.rewardQueued ? `上层奖励待放 ${snapshot.rewardQueued}` : ''].filter(Boolean).join(' · ');
     feed.hidden = !feed.textContent;
-    element<HTMLButtonElement>('test-ring').disabled = stressMode || !jpc.idle;
+    for (const id of ['test-ring', 'test-bridge', 'test-resonance']) {
+      element<HTMLButtonElement>(id).disabled = stressMode || !jpc.idle;
+    }
+    element<HTMLButtonElement>('test-chest').disabled = stressMode || vault.opening;
     qualify.disabled = snapshot.qualification !== 'idle' || snapshot.stressTotal > 0 || pendingJpc > 0 || !jpc.idle || earnedQualifications > 0;
     qualificationState.textContent = snapshot.stressTotal ? '重置推台后可投放 JPC 测试资格球。'
       : snapshot.qualification === 'queued' ? '金色资格球在共用投球轨排队。'
@@ -267,6 +276,10 @@ async function boot(): Promise<void> {
     add('转盘球待推出', wheelBallsOutstanding);
     add('星图轮盘待抽', pendingWheels);
     add('配重星盘待抽', Math.floor(balanceStock / 3));
+    add('遗迹远征待抽', vault.pending);
+    experiment.cabinet.screen.setTripProgress(vault.next, vault.progress);
+    const next = `开箱 ${vault.progress}/${CHESTS_PER_TRIP} · 下次远征「${EXPEDITIONS[vault.next]}」`;
+    if (tripProgress.textContent !== next) tripProgress.textContent = next;
     add('JP 塔待升', snapshot.jackpotTowersQueued);
     add('普通塔待升', snapshot.towerQueued - snapshot.jackpotTowersQueued);
     const reward = snapshot.activeTowerReward;
@@ -292,6 +305,7 @@ async function boot(): Promise<void> {
     stats.textContent = `左侧 ${snapshot.left} · 右侧 ${snapshot.right} · 峰值 ${snapshot.peak} · 越界 ${snapshot.recovered} · 物理步 ${snapshot.physicsStepMilliseconds.toFixed(1)} ms · 追帧丢弃 ${snapshot.droppedSeconds.toFixed(1)} s${lineNote}`;
   };
 
+  const tripProgress = element('trip-progress');
   const experiment = new PushTableExperiment(element<HTMLCanvasElement>('scene'), {
     onSnapshot: updatePanel,
     onEvent: appendEvent,
@@ -313,18 +327,9 @@ async function boot(): Promise<void> {
       jpc.tick(seconds);
       while (!stressMode && miniCharge >= MINI_DRAW_CHARGE) {
         miniCharge -= MINI_DRAW_CHARGE;
-        void audio.play('charge');
-        const result = energyDraw(chargeRandom.next(), account.net);
-        experiment.cabinet.screen.showSupply(result);
-        if (result === 'wheel') {
-          wheelBallsOutstanding += 1;
-          experiment.awardMiniGameBall('wheel');
-          reportEnergyDraw('炉芯送出紫色转盘球 · 推落正面可启动星图轮盘', result);
-        } else {
-          experiment.awardBalls(result);
-          reportEnergyDraw(`${result === 50 ? '救援补给' : '炉芯补给'} · ${result} 球正从上轨发放`, result);
-        }
+        vault.add(energyDraw(chargeRandom.next(), account.net));
       }
+      vault.tick(seconds, beginChest, deliverSupply, experiment.cabinet.screen.revealingPrize);
       if (!stressMode && jpc.idle) {
         if (pendingJpc) {
           pendingJpc -= 1;
@@ -339,6 +344,8 @@ async function boot(): Promise<void> {
         } else if (balanceStock >= 3 && miniCooldown === 0) {
           balanceStock -= 3;
           jpc.open('balance');
+        } else if (vault.pending && !vault.opening && miniCooldown === 0) {
+          jpc.open(vault.take()!);
         } else if (pendingWheels > 0 && miniCooldown === 0) {
           pendingWheels -= 1;
           jpc.open('mini');
@@ -366,8 +373,14 @@ async function boot(): Promise<void> {
     onGateResult: (passed, completed, supplyBalls) => {
       void audio.play(completed ? 'award' : 'reveal');
       experiment.cabinet.screen.showIgnition(passed, completed);
-      if (completed) earnedQualifications += 1;
-      if (supplyBalls) experiment.awardBalls(supplyBalls);
+      if (completed) {
+        earnedQualifications += 1;
+        experiment.cabinet.screen.win('核心复燃', 'qualification');
+      }
+      if (supplyBalls) {
+        experiment.cabinet.screen.win('火种补给', supplyBalls);
+        experiment.awardBalls(supplyBalls);
+      }
       appendLog(completed ? '遗迹复燃 · 获得实体金色资格球'
         : passed ? `点火成功 · ${jpc.ignitionProgress}/3` : `炉温回落 · 上轨补给 ${supplyBalls} 球 · 点火进度保留`);
       miniCooldown = MINI_DRAW_INTERVAL;
@@ -393,12 +406,20 @@ async function boot(): Promise<void> {
       }
       appendLog(`星仪奖格 · ${result.label}`);
     },
+    onExpedition: (game, amount) => {
+      playPrize(false);
+      miniCooldown = MINI_DRAW_INTERVAL;
+      experiment.cabinet.screen.showTripResult(game, amount);
+      experiment.awardBalls(amount);
+      appendLog(`${EXPEDITIONS[game]} · WIN ${amount} 球`);
+    },
     onJackpotTower: (reward) => {
       playPrize(reward.payout >= STAR_TOWER_RELEASE_BALLS);
       experiment.requestTower(reward);
     },
     onPrize: (payout) => {
       playPrize(payout === EMBER_JACKPOT);
+      experiment.cabinet.screen.win('余烬 JP', payout);
       experiment.awardBalls(payout);
     },
     onReport: (message) => {
@@ -406,6 +427,24 @@ async function boot(): Promise<void> {
       appendLog(`JPC · ${message}`);
     },
   });
+
+  function beginChest(result: SupplyReward) {
+    void audio.play('charge');
+    experiment.cabinet.screen.showSupply(result);
+  }
+
+  function deliverSupply(result: SupplyReward) {
+    void audio.play('reveal');
+    experiment.cabinet.screen.show.celebrate();
+    if (result === 'wheel') {
+      wheelBallsOutstanding += 1;
+      experiment.awardMiniGameBall('wheel');
+      reportEnergyDraw('炉芯送出紫色转盘球 · 推落正面可启动星图轮盘', result);
+    } else {
+      experiment.awardBalls(result);
+      reportEnergyDraw(`${result === 50 ? '救援补给' : '炉芯补给'} · ${result} 球从上轨发放`, result);
+    }
+  }
 
   function playPrize(grand: boolean) {
     experiment.cabinet.screen.show.celebrate(grand);
@@ -426,6 +465,7 @@ async function boot(): Promise<void> {
   }
 
   function clearPending(): void {
+    vault.reset();
     experiment.cabinet.screen.frontDrop.clear();
     experiment.cabinet.screen.clearCredit();
     jpc.clearIgnitionProgress();
@@ -552,6 +592,16 @@ async function boot(): Promise<void> {
   }
   element('test-ring').addEventListener('click', () => {
     if (!stressMode && jpc.idle) jpc.open('mini');
+  });
+  for (const game of ['bridge', 'resonance'] as const) {
+    element('test-' + game).addEventListener('click', () => {
+      if (!stressMode && jpc.idle) jpc.open(game);
+    });
+  }
+  element('test-chest').addEventListener('click', () => {
+    if (stressMode || vault.opening) return;
+    vault.add(energyDraw(crypto.getRandomValues(new Uint32Array(1))[0]! / 0x100000000, account.net));
+    appendLog('测试开箱 · 使用当前补给表，发放实体奖球并计入远征进度');
   });
   qualify.addEventListener('click', () => { qualificationReport = ''; experiment.requestQualification(); });
   const onVisibilityChange = () => {
