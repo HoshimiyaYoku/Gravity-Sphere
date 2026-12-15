@@ -73,6 +73,17 @@ async function boot(): Promise<void> {
   const repairStatus = element('repair-status');
   const repairProgress = element<HTMLProgressElement>('repair-progress');
   const repairGuide = element('repair-guide');
+  const routePart = element('route-part');
+  const routeCount = element('route-count');
+  const routeStory = element('route-story');
+  const routeSteps = REPAIR_PARTS.map(() => document.createElement('i'));
+  element('route-circuit').replaceChildren(...routeSteps);
+  const story = [
+    '接通地下水道，让沉睡的水轮重新转动。',
+    '水轮已经转动。接上铜轴，唤醒穹顶的齿轮。',
+    '穹顶缓缓开启。校准星环，定位失落的星座。',
+    '让晨光照进核心，铸出金色 JPC 资格球。',
+  ];
   repairProgress.max = CORE_COST;
   let coreInPlay = false;
   const audio = new CabinetAudio(storage);
@@ -233,6 +244,15 @@ async function boot(): Promise<void> {
   };
 
   function updateAccount(): void {
+    const partIndex = Math.floor(account.repair / PART_COST);
+    routePart.textContent = `修复${account.part}`;
+    routeCount.textContent = `${account.repair % PART_COST}/${PART_COST}`;
+    routeStory.textContent = story[partIndex]!;
+    routeSteps.forEach((step, i) => {
+      const filled = Math.min(1, Math.max(0, account.repair / PART_COST - i));
+      step.style.setProperty('--done', `${100 * filled}%`);
+      step.classList.toggle('lit', filled === 1);
+    });
     repairStatus.textContent = `核心 ${account.restored + 1} · 修复${account.part}　${account.repair} / ${CORE_COST}`;
     repairProgress.value = account.repair;
     repairGuide.textContent = account.coresDue

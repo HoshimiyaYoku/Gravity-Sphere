@@ -56,17 +56,22 @@ button, select, input { font: inherit; }
 .eyebrow { margin: 0 0 3px; color: #b5c6ba; font-size: 11px; letter-spacing: 0.21em; }
 .brand h1 { margin: 0; font: 500 clamp(22px, 2.2vw, 34px)/1 Georgia, 'Times New Roman', serif; letter-spacing: 0.055em; }
 .brand h1 span { color: var(--brass); }
-.experiment-note {
+.repair-route {
   grid-area: brand;
   justify-self: end;
   align-self: center;
+  width: min(39%, 295px);
   margin-right: clamp(16px, 2.7vw, 46px);
-  color: #a9b9b2;
+  color: #bcd3cc;
   font-size: 11px;
-  line-height: 1.6;
-  text-align: right;
+  line-height: 1.4;
 }
-.experiment-note span { display: block; color: var(--brass); letter-spacing: 0.1em; }
+.route-title { display: flex; justify-content: space-between; color: #ffdb96; font-size: 13px; }
+#route-count { font: 12px/1.5 var(--dial-font); color: #a2dfd2; }
+.route-circuit { display: flex; gap: 9px; margin: 8px 0; }
+.route-circuit i { position: relative; height: 4px; flex: 1; background: linear-gradient(to right, #76e1c5 var(--done), #365252 var(--done)); }
+.route-circuit i::after { content: ''; position: absolute; right: 0; top: -2px; width: 6px; height: 6px; transform: rotate(45deg); border: 1px solid #728783; background: #162529; }
+.route-circuit .lit::after { background: #ffe09f; border-color: #ffd576; box-shadow: 0 0 8px #ffce6caa; }
 .stage { grid-area: scene; min-height: 0; min-width: 0; position: relative; }
 .stage::after {
   position: absolute;
@@ -270,10 +275,14 @@ select { min-width: 0; padding: 6px; color: var(--ink); background: #f6f3e8; bor
 .loading--failed .loading__core { border-color: #df9174; animation: none; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
-@media (min-width: 761px) and (max-width: 1040px) {
-  .experiment-note { align-self: start; margin-top: 7px; font-size: 10px; }
-  .experiment-note span { display: inline; }
-  .brand { padding-top: 27px; }
+@media (max-width: 1040px) {
+  #route-story { display: none; }
+  .route-title, #route-count { font-size: 11px; }
+  .route-circuit { margin: 6px 0 1px; }
+  .brand h1 { font-size: 18px; }
+  .brand { gap: 8px; }
+  .brand__mark { width: 30px; }
+  .repair-route { width: min(34%, 200px); }
 }
 @media (max-width: 760px) and (orientation: portrait) {
   .stage { padding-top: 28px; background: #111e2b; }
@@ -283,7 +292,8 @@ select { min-width: 0; padding: 6px; color: var(--ink); background: #f6f3e8; bor
   .brand__mark { width: 32px; }
   .brand h1 { font-size: 19px; }
   .eyebrow { font-size: 9px; }
-  .experiment-note { margin-right: 12px; max-width: 100px; font-size: 10px; }
+  .repair-route { margin-right: 12px; }
+  .route-title, #route-count { font-size: 10px; }
   .player-deck { grid-template-columns: auto minmax(0, 1fr) auto; padding: 5px; gap: 3px; }
   .feed-key { min-height: 44px; padding-inline: 7px; font-size: 12px; }
   .metrics { padding: 3px 0; }
@@ -299,10 +309,15 @@ select { min-width: 0; padding: 6px; color: var(--ink); background: #f6f3e8; bor
   .brand { padding: 6px 12px; gap: 8px; }
   .brand__mark { width: 28px; }
   .brand h1 { font-size: 18px; }
-  .eyebrow, .experiment-note { display: none; }
+  .eyebrow, .repair-route { display: none; }
   .metrics { padding: 4px 8px; }
   .metric strong { font-size: 17px; }
   .lab-panel { padding: 12px; }
+}
+@media (max-width: 389px) {
+  .brand__mark { display: none; }
+  .brand h1 { font-size: 16px; }
+  .repair-route { width: 39%; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .button {
