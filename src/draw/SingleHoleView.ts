@@ -119,8 +119,6 @@ export class SingleHoleView {
     jp: dialTexture(dialSectors.jp),
   });
   private readonly lamps = new THREE.MeshBasicMaterial({ color: 0x8bbfb3, toneMapped: false });
-  private lampMode: 'idle' | 'drawing' | 'prize' = 'idle';
-  private lampTime = 0;
   private ballCollected = false;
   private readonly mouthLight = new THREE.MeshStandardMaterial({ color: 0xf1cc8c, emissive: 0xffb35c, emissiveIntensity: 0.35 });
   private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -217,6 +215,7 @@ export class SingleHoleView {
     this.ball.visible = physics !== undefined;
     this.ballCollected = !!physics?.collectionPoint;
     if (!physics) {
+      this.screen.show.proximity = 0;
       this.mouthLight.emissiveIntensity = 0.35;
       this.ball.material.emissiveIntensity = 0.48;
       return;
@@ -224,6 +223,7 @@ export class SingleHoleView {
     const position = physics.ballPosition;
     const radius = Math.hypot(position.x, position.z);
     const nearLip = 1 - THREE.MathUtils.smoothstep(radius, DRAW_LAYOUT.innerRadius, DRAW_LAYOUT.innerTrackRadius);
+    this.screen.show.proximity = 1 - THREE.MathUtils.smoothstep(radius, DRAW_LAYOUT.innerRadius, DRAW_LAYOUT.innerRadius + DRAW_LAYOUT.ballRadius);
     this.mouthLight.emissiveIntensity = 0.35 + (this.ballCollected ? 0 : nearLip * 0.85);
     this.feedRails.rotation.y = physics.feedYaw;
     this.ball.position.set(position.x, position.y, position.z);
@@ -245,21 +245,11 @@ export class SingleHoleView {
 
   setDisplay(title: string, status: string, fault = false): void { this.screen.setDisplay(title, status, fault); }
 
-  setPresentation(mode: typeof this.lampMode): void {
-    this.lampMode = mode;
-    this.lampTime = 0;
-    this.lamps.color.setHex(mode === 'prize' ? 0xffce7e : mode === 'drawing' ? 0x97dfd3 : 0x638c91);
-    if (mode === 'prize') this.screen.showJpResult();
-  }
-
   tickPresentation(seconds: number): void {
     this.screen.tick(seconds);
-    if (this.lampMode !== 'idle') {
-      this.lampTime += Math.min(seconds, 0.1);
-      this.lamps.color.setHex(this.lampMode === 'prize' ? 0xffce7e : 0x97dfd3);
-      if (!this.reducedMotion.matches) this.lamps.color.multiplyScalar(0.84 + 0.16 * Math.cos(this.lampTime * 2));
-      if (this.lampMode === 'prize' && this.lampTime >= 5) this.setPresentation('idle');
-    }
+    const show = this.screen.show;
+    this.lamps.color.copy(show.tint);
+    if (!this.reducedMotion.matches) this.lamps.color.multiplyScalar(0.88 + 0.15 * Math.cos(show.time * 2) + show.burst);
     if (this.ball.visible) {
       const glow = this.ballCollected ? 1.35 : 0.48;
       this.ball.material.emissiveIntensity = this.reducedMotion.matches ? glow

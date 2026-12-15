@@ -14,6 +14,7 @@ const DISPLAY_WHEEL_SPEED = 1; // radians per second
 const FULL_TURN = 2 * Math.PI;
 
 interface Callbacks {
+  onCue?: (cue: 'launch' | 'rim' | 'lock' | 'pocket') => void;
   onGateResult: (passed: boolean, completed: boolean, supplyBalls: number) => void;
   onTypeLocked: (label: string) => void;
   onMiniResult: (result: MiniDrawOption) => void;
@@ -83,7 +84,6 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     phase = 'idle';
     retry.hidden = true;
     status.textContent = '';
-    cabinet.setPresentation('idle');
     cabinet.setDisplay('星图轮盘', '等待转盘球从正面落下');
     cabinet.setDial('idle');
     cabinet.setWheelAngle(0);
@@ -98,13 +98,13 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     result = undefined;
     revealElapsed = 0;
     retry.hidden = true;
-    cabinet.setPresentation('drawing');
     cabinet.setDial(mode);
     status.textContent = '星仪发球 · 沿双轨驶入环道。';
     cabinet.setDisplay(drawTitle(), '上轨发球');
     try {
       const seeds = crypto.getRandomValues(new Uint32Array(2));
       physics = new SingleHolePhysics(seeds[0]!);
+      callbacks.onCue?.('launch');
       wheelStartAngle = seeds[1]! / 0x100000000 * FULL_TURN;
       if (!reducedMotion.matches) cabinet.setWheelAngle(wheelStartAngle);
       phase = 'rolling';
@@ -123,7 +123,6 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     const { mini, jp, passed } = result;
     disposePhysics();
     if (mini) {
-      cabinet.setPresentation('idle');
       cabinet.setDisplay(drawTitle(), mini.label);
       const detail = { mini: '沿上轨送入推台', balls: '补给球分批沿上轨入台', tower: '塔基已增加储量' }[mini.kind];
       status.textContent = `抽到 ${mini.label} · ${detail}。`;
@@ -135,7 +134,6 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
       const supplyBalls = passed ? 0 : IGNITION_MISS_BALLS;
       const label = completed ? '核心复燃 · 发出金色资格球' : passed ? '火种点亮 · 火光已留存' : `炉温回落 · 上轨补给 ${supplyBalls} 球，火光保留`;
       cabinet.setDisplay(`遗迹复燃 · ${lights}/3 已点亮`, label);
-      cabinet.setPresentation('idle');
       status.textContent = label;
       if (completed) lights = 0;
       callbacks.onGateResult(passed, completed, supplyBalls);
@@ -161,6 +159,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
       result = { jp };
     }
     cabinet.setWheelAngle(angle, true);
+    callbacks.onCue?.('lock');
     phase = 'revealing';
     status.textContent = '轮盘已停止 · 看球沿双钢轨落下。';
     cabinet.setDisplay(drawTitle(), '双轨接球');
@@ -210,6 +209,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
       const { x, y, z } = draw.ballPosition;
       if (isNearDrawMouth(Math.hypot(x, z), y)) {
         nearMouth = true;
+        callbacks.onCue?.('rim');
         status.textContent = drawTitle() + ' · 贴孔绕行';
         cabinet.setDisplay(drawTitle(), '贴孔绕行');
       }
@@ -256,7 +256,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     try {
       board = new JackpotWheelPhysics(crypto.getRandomValues(new Uint32Array(1))[0]!, jp.id);
       boards[jp.id].update(board);
-      cabinet.setPresentation('drawing');
+      callbacks.onCue?.('launch');
       cabinet.setDisplay(jp.label, challengeGoal(jp));
       if (jp.id === 'star') boards.star.setLayers(star.balls / STAR_BALLS_PER_LEVEL);
       cabinet.setChallengeProgress(jp.id, jp.id === 'star' ? star.balls : round - 1);
@@ -305,6 +305,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
   }
 
   function settleChallenge(jp: JpType, slot: number): void {
+    callbacks.onCue?.('pocket');
     board?.dispose();
     board = undefined;
     retry.hidden = true;
@@ -347,7 +348,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     cabinet.setDisplay(jp.label, message);
     if (!nextBallIn) {
       holdResult();
-      cabinet.setPresentation('prize');
+      cabinet.screen.showJpResult();
       callbacks.onReport(message, true);
     }
     updateControls();

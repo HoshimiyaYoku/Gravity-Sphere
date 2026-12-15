@@ -207,7 +207,10 @@ button, select, input { font: inherit; }
 .feed-settings .select-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
 select { min-width: 0; padding: 6px; color: var(--ink); background: #f6f3e8; border: 1px solid #a8ac9c; border-radius: 2px; }
 .feed-controls .button { background: #dae4d8; border-color: #9bab99; }
-#auto-feed { grid-column: 1 / -1; --engraving: url('./art/icons/play.svg'); }
+.feed-controls { grid-template-columns: 1fr auto; }
+#cabinet-music::before { content: '♫'; mask: none; background: none; vertical-align: baseline; }
+#cabinet-music[aria-pressed="true"] { background: #2a4b50; color: #ffdc99; }
+#auto-feed { --engraving: url('./art/icons/play.svg'); }
 #auto-feed[aria-pressed="true"] { --engraving: url('./art/icons/pause.svg'); background: #31574e; color: #fff0c8; }
 .ball-account { margin-top: 18px; padding: 12px; background: #213a36; color: #e5eade; border-top: 2px solid #bb9b60; }
 .account-heading { flex-wrap: wrap; }
@@ -263,6 +266,8 @@ select { min-width: 0; padding: 6px; color: var(--ink); background: #f6f3e8; bor
   .brand { padding-top: 27px; }
 }
 @media (max-width: 760px) and (orientation: portrait) {
+  .stage { padding-top: 28px; background: #111e2b; }
+  .view-switch, .graphics { top: 4px; }
   #app { grid-template: 'brand' auto 'scene' minmax(0, 1fr) 'meters' auto 'panel' minmax(0, 42%) / minmax(0, 1fr); }
   .brand { gap: 9px; padding: 9px 14px; }
   .brand__mark { width: 32px; }

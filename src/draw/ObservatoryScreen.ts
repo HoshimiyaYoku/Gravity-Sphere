@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
-import { PANEL_HEIGHT as H, PANEL_WIDTH as W, sealAtlas, seals, starChart, type Seal } from '../art/observatory';
+import { PANEL_HEIGHT as H, PANEL_WIDTH as W, coronaPlate, sealAtlas, seals, starChart, type Seal } from '../art/observatory';
+import { CabinetShow, type ShowMode } from '../art/CabinetShow';
 import { STAR_TOWER_RELEASE_BALLS, towerLevels, type BallTowerReward } from '../config/ballTower';
 import type { TableSimulation } from '../experiment/TableSimulation';
 import type { ChanceMode } from './GateChallenge';
@@ -64,6 +65,11 @@ function fitLines(ctx: CanvasRenderingContext2D, value: string, x: number, y: nu
 /** A passive instrument. The only clocks here control painted light and result holds. */
 export class ObservatoryScreen {
   readonly group = new THREE.Group();
+  readonly show = new CabinetShow();
+  private readonly coronaMap = canvasMap(coronaPlate());
+  private readonly corona = new THREE.Mesh(new THREE.PlaneGeometry(382 * pixel, 382 * pixel), ink(this.coronaMap, true));
+  private readonly sparks = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 4),
+    new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, fog: false }), 48);
   private readonly back = starChart();
   private readonly canvas = document.createElement('canvas');
   private readonly ctx: CanvasRenderingContext2D;
@@ -111,7 +117,6 @@ export class ObservatoryScreen {
   private credit = '';
   private creditTime = 0;
   private hold = 0;
-  private time = 0;
   private dirty = true;
   private activeSeal: Seal = 'core';
 
@@ -152,7 +157,14 @@ export class ObservatoryScreen {
       new THREE.MeshBasicMaterial({ color: 0xffdf99, fog: false, toneMapped: false }), 8);
     this.motes.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.motes.frustumCulled = false;
+    this.corona.material.blending = THREE.AdditiveBlending;
+    this.corona.position.set(glyphX, glyphY, 0.006);
+    this.corona.name = '星仪光冠';
+    this.sparks.name = '星屑光雨';
+    this.sparks.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.sparks.frustumCulled = false;
     this.group.add(glass, this.ring, this.seal, this.wheel, this.pointer, this.motes, this.supply.panel);
+    this.group.add(this.corona, this.sparks);
     this.renderIfDirty();
   }
 
@@ -183,6 +195,8 @@ export class ObservatoryScreen {
   }
 
   setDial(mode: Dial | 'idle') {
+    this.show.nearMouth = false;
+    if (mode === 'idle') this.show.reset();
     this.hold = 0;
     this.sectorIndex = undefined;
     this.highlight.visible = false;
@@ -217,6 +231,7 @@ export class ObservatoryScreen {
   }
 
   showJpResult() {
+    this.show.celebrate();
     this.page = 'jp-result';
     this.hold = 5;
     this.dirty = true;
@@ -231,6 +246,7 @@ export class ObservatoryScreen {
   }
 
   private showResult(seal: Seal) {
+    this.show.celebrate();
     this.resultSeal = seal;
     this.page = 'result';
     this.hold = 5;
@@ -263,7 +279,11 @@ export class ObservatoryScreen {
     this.dirty = true;
   }
 
-  showSupply(reward: SupplyReward) { this.supply.show(reward); this.dirty = true; }
+  showSupply(reward: SupplyReward) {
+    this.show.pulse = 1;
+    this.supply.show(reward);
+    this.dirty = true;
+  }
 
   setEnergyResult(value: string) {
     if (!value) this.supply.clear();
@@ -297,18 +317,55 @@ export class ObservatoryScreen {
       this.creditTime = Math.max(0, this.creditTime - dt);
       if (this.creditTime === 0) this.clearCredit();
     }
-    if (!this.reducedMotion.matches) this.time += dt;
+    this.show.tick(dt, this.showMode(), this.reducedMotion.matches);
     this.animateGlass();
+  }
+
+  private showMode(): ShowMode {
+    if (this.page === 'challenge') return this.jp;
+    if (this.page === 'dial') {
+      if (this.locked) return 'locked';
+      return this.show.nearMouth ? 'rim' : 'draw';
+    }
+    if (this.page === 'jp-result' || this.page === 'result' || this.towerPhase === 'lifting') return 'reward';
+    return 'idle';
+  }
+
+  private animateSparks(still: boolean) {
+    const show = this.show;
+    const flash = still ? 0 : Math.max(show.burst, show.pulse * 0.45);
+    const grand = show.mode === 'grand';
+    this.corona.visible = this.ring.visible && this.page !== 'fault';
+    this.corona.material.color.copy(show.tint);
+    this.corona.rotation.z = still ? 0 : show.sweep * 1.9;
+    this.corona.material.opacity = (show.mode === 'idle' ? 0.67 : 0.97) + flash * 0.6;
+    this.corona.scale.setScalar(1 - 0.12 * flash);
+    this.sparks.visible = !still && (flash > 0 || grand || show.mode === 'ember' || show.mode === 'star');
+    if (!this.sparks.visible) return;
+    this.sparks.material.color.copy(show.tint);
+    this.sparks.material.opacity = Math.min(1, flash + (grand ? 1 : this.page === 'challenge' ? 0.7 : 0));
+    // Keep the centre clear for the winning amount and the pocket readout.
+    for (let i = 0; i < this.sparks.count; i++) {
+      const phase = (show.time * (0.34 + i % 5 * 0.08) + i * 0.618) % 1;
+      const lane = 17 + (i * 37 % 94);
+      const x = (i % 2 ? 1 : -1) * (W / 2 - lane + 7 * Math.sin(phase * turn + i));
+      const y = (phase - 0.5) * (H - 42) * (show.mode === 'star' || grand ? -1 : 1);
+      const size = (grand ? 4 : 2.5) * pixel * Math.sin(phase * Math.PI);
+      this.pose.makeScale(size, size * (2 + i % 4), 1).setPosition(x * pixel, y * pixel, 0.024);
+      this.sparks.setMatrixAt(i, this.pose);
+    }
+    this.sparks.instanceMatrix.needsUpdate = true;
   }
 
   private animateGlass() {
     const still = this.reducedMotion.matches;
-    const t = still ? 0 : this.time;
+    const t = still ? 0 : this.show.time;
+    this.animateSparks(still);
     const settling = this.page === 'idle' && this.creditTime > 0;
     const age = settling ? 6 - this.creditTime : 5 - this.hold;
     const burst = settling || this.page === 'result' || this.page === 'jp-result';
     this.pointer.visible = this.page === 'dial' && (!still || this.locked);
-    this.ring.rotation.z = t * (this.page === 'challenge' ? -0.12 : 0.09);
+    this.ring.rotation.z = still ? 0 : -this.show.sweep * 0.85;
     this.seal.position.y = glyphY;
     if (!still && this.page === 'idle' && this.towerPhase === 'lifting') {
       this.seal.position.y -= 12 * pixel * (1 + Math.cos(t * 2));
@@ -469,6 +526,7 @@ export class ObservatoryScreen {
   }
 
   dispose() {
+    this.coronaMap.dispose();
     this.supply.dispose();
     for (const wedge of this.wedges.values()) wedge.dispose();
     this.textMap.dispose();

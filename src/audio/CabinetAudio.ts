@@ -4,8 +4,22 @@ import charge from './clips/charge.wav';
 import sector from './clips/sector.wav';
 import rail from './clips/rail.wav';
 import reveal from './clips/reveal.wav';
+import spark from './clips/spark.wav';
+import launch from './clips/launch.wav';
+import rim from './clips/rim.wav';
+import lock from './clips/lock.wav';
+import cascade from './clips/cascade.wav';
+import grand from './clips/grand.wav';
+import { ObservatoryScore } from './ObservatoryScore';
+import type { ShowMode } from '../art/CabinetShow';
 
 const clips = {
+  spark: { url: spark, spacing: 180 },
+  launch: { url: launch, spacing: 500 },
+  rim: { url: rim, spacing: 800 },
+  lock: { url: lock, spacing: 350 },
+  cascade: { url: cascade, spacing: 700 },
+  grand: { url: grand, spacing: 2000 },
   sector: { url: sector, spacing: 45 },
   rail: { url: rail, spacing: 75 },
   catch: { url: collect, spacing: 130 },
@@ -15,11 +29,15 @@ const clips = {
 };
 type Cue = keyof typeof clips;
 const muteKey = 'gravity-sphere:muted';
+const musicKey = 'gravity-sphere:music';
 const volume = 0.34;
 
 export class CabinetAudio {
   readonly supported = typeof window.AudioContext === 'function';
   muted = false;
+  music = true;
+  private paused = false;
+  private score?: ObservatoryScore;
   private context?: AudioContext;
   private output?: GainNode;
   private resuming?: Promise<void>;
@@ -28,18 +46,23 @@ export class CabinetAudio {
   private nextAllowed = new Map<Cue, number>();
 
   constructor(private readonly storage?: Pick<Storage, 'getItem' | 'setItem'>) {
-    try { this.muted = storage?.getItem(muteKey) === 'true'; } catch { /* Session setting still works. */ }
+    try {
+      this.muted = storage?.getItem(muteKey) === 'true';
+      const saved = storage?.getItem(musicKey);
+      this.music = saved == null ? !this.muted : saved === 'true';
+    } catch { /* Session setting still works. */ }
   }
 
   // Call from a user gesture so mobile browsers can activate their audio device.
   unlock(): void {
-    if (!this.supported || this.muted) return;
+    if (!this.supported || (this.muted && !this.music)) return;
     try {
       if (!this.context) {
         this.context = new AudioContext();
         this.output = this.context.createGain();
-        this.output.gain.value = volume;
         this.output.connect(this.context.destination);
+        this.score = new ObservatoryScore(this.context);
+        this.updateMix();
       }
       if (this.context.state !== 'running' && !this.resuming) {
         this.resuming = this.context.resume().catch(() => {}).finally(() => { this.resuming = undefined; });
@@ -49,16 +72,42 @@ export class CabinetAudio {
 
   toggleMute(): void {
     this.muted = !this.muted;
-    try { this.storage?.setItem(muteKey, String(this.muted)); } catch { /* Storage is optional. */ }
+    try {
+      this.storage?.setItem(muteKey, String(this.muted));
+      this.storage?.setItem(musicKey, String(this.music));
+    } catch { /* Storage is optional. */ }
     if (!this.muted) this.unlock();
-    if (this.context) this.output?.gain.setTargetAtTime(this.muted ? 0 : volume, this.context.currentTime, 0.008);
+    this.updateMix();
+  }
+
+  toggleMusic(): void {
+    this.music = !this.music;
+    try { this.storage?.setItem(musicKey, String(this.music)); } catch { /* Session setting still works. */ }
+    if (this.music) this.unlock();
+    this.updateMix();
+  }
+
+  setPaused(paused: boolean): void {
+    if (this.paused === paused) return;
+    this.paused = paused;
+    this.updateMix();
+  }
+
+  private updateMix(): void {
+    if (!this.context) return;
+    this.output?.gain.setTargetAtTime(this.muted || this.paused ? 0 : volume, this.context.currentTime, 0.008);
+    this.score?.setPlaying(this.music && !this.paused);
+  }
+
+  tick(mode: ShowMode): void {
+    this.score?.tick(mode);
   }
 
   async play(cue: Cue): Promise<void> {
     const ctx = this.context;
     const output = this.output;
     const now = performance.now();
-    if (!ctx || !output || this.muted || document.hidden || this.loading.has(cue)
+    if (!ctx || !output || this.muted || this.paused || document.hidden || this.loading.has(cue)
       || now < (this.nextAllowed.get(cue) ?? 0) || (ctx.state !== 'running' && !this.resuming)) return;
     try {
       let buffer = this.buffers.get(cue);
@@ -70,7 +119,7 @@ export class CabinetAudio {
         this.buffers.set(cue, buffer);
         if (this.resuming) await this.resuming;
       }
-      if (ctx.state !== 'running' || this.muted || document.hidden || performance.now() - now > 400) return;
+      if (ctx.state !== 'running' || this.muted || this.paused || document.hidden || performance.now() - now > 400) return;
       this.nextAllowed.set(cue, performance.now() + clips[cue].spacing);
       const voice = ctx.createBufferSource();
       voice.buffer = buffer;

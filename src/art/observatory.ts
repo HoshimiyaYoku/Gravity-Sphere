@@ -93,6 +93,44 @@ export function observatoryPlate(): HTMLCanvasElement {
   return c.canvas;
 }
 
+// Twin comets and the rays of the instrument's rotating corona.
+export function coronaPlate(): HTMLCanvasElement {
+  const c = surface(512, 512);
+  c.translate(256, 256);
+  const halo = c.createRadialGradient(0, 0, 20, 0, 0, 252);
+  halo.addColorStop(0, '#ffffff28');
+  halo.addColorStop(0.64, '#ffffff05');
+  halo.addColorStop(0.81, '#ffffff49');
+  halo.addColorStop(1, '#ffffff00');
+  c.fillStyle = halo;
+  c.fillRect(-256, -256, 512, 512);
+  for (let i = 0; i < 48; i++) {
+    c.fillStyle = i % 4 === 0 ? '#ffffff99' : '#ffffff48';
+    c.beginPath();
+    c.moveTo(184, -3);
+    c.lineTo(i % 4 === 0 ? 248 : 219, 0);
+    c.lineTo(184, 3);
+    c.fill();
+    c.rotate(turn / 48);
+  }
+  for (let i = 0; i < 2; i++) {
+    for (let j = 0; j < 48; j++) {
+      c.strokeStyle = 'rgba(255,255,255,' + (1 - j / 48) + ')';
+      c.lineWidth = 6 - j / 10;
+      c.beginPath();
+      c.arc(0, 0, 212, j * 0.05, j * 0.05 + 0.055);
+      c.stroke();
+    }
+    c.shadowColor = '#fff';
+    c.shadowBlur = 13;
+    c.fillStyle = '#fff';
+    star(c, 212, 0, 26);
+    c.shadowBlur = 0;
+    c.rotate(Math.PI);
+  }
+  return c.canvas;
+}
+
 export function starChart(): HTMLCanvasElement {
   const c = surface(PANEL_WIDTH, PANEL_HEIGHT);
   const sky = c.createLinearGradient(0, 0, 920, 520);
@@ -101,6 +139,12 @@ export function starChart(): HTMLCanvasElement {
   sky.addColorStop(1, '#326166');
   c.fillStyle = sky;
   c.fillRect(0, 0, PANEL_WIDTH, PANEL_HEIGHT);
+  const nebula = c.createRadialGradient(790, 183, 26, 790, 183, 308);
+  nebula.addColorStop(0, '#42588b');
+  nebula.addColorStop(0.55, '#126880aa');
+  nebula.addColorStop(1, '#101e3100');
+  c.fillStyle = nebula;
+  c.fillRect(440, 0, 584, 382);
   c.strokeStyle = '#bdd7c611';
   c.lineWidth = 1;
   for (let x = 32; x < PANEL_WIDTH; x += 40) {

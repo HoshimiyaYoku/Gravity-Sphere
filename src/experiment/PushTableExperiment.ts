@@ -98,6 +98,7 @@ export class PushTableExperiment {
   private readonly towerViews: THREE.Group[] = [];
   private readonly pusherMaterial = new THREE.MeshStandardMaterial({ color: 0xb99060, metalness: 0.56, roughness: 0.32 });
   private readonly housing = createObservatoryCabinet();
+  private readonly accent = new THREE.DirectionalLight(0x80c4ff, 2.35);
   private readonly floorMap = this.createFloorMap();
   private simulation: TableSimulation;
   private onBallImpact?: () => void;
@@ -136,9 +137,8 @@ export class PushTableExperiment {
     const key = new THREE.DirectionalLight(0xffe0ad, 3.05);
     key.position.set(-5, 9, 6);
     this.scene.add(new THREE.HemisphereLight(0xc5dfee, 0x564239, 1.58), key);
-    const accent = new THREE.DirectionalLight(0x80c4ff, 2.35);
-    accent.position.set(5, 5, -7);
-    this.scene.add(accent);
+    this.accent.position.set(5, 5, -7);
+    this.scene.add(this.accent);
 
     this.simulation = new TableSimulation(DEFAULT_TUNING, this.shape, true, callbacks.onEvent, true, callbacks.onPlayerLaunch);
     this.createTable();
@@ -504,6 +504,10 @@ export class PushTableExperiment {
       this.droppedSeconds += report.droppedSeconds;
       this.callbacks.onFrame(frameSeconds);
       this.cabinet.tickPresentation(frameSeconds);
+      const show = this.cabinet.screen.show;
+      this.housing.updateLights(show, this.reducedMotion.matches);
+      this.accent.color.setHex(0x80c4ff).lerp(show.tint, show.mode === 'idle' ? 0.12 : 0.52);
+      this.accent.intensity = 2.35 + (this.reducedMotion.matches ? 0 : show.burst * 1.25);
       this.jackpotBoards.ember.tickPresentation(frameSeconds, this.reducedMotion.matches);
       this.jackpotBoards.star.tickPresentation(frameSeconds, this.reducedMotion.matches);
     }

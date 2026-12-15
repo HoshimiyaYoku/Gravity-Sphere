@@ -8,6 +8,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import './style.css';
 import { DEFAULT_TUNING, EXPERIMENT_CONFIG } from './config/experiment';
 import { SeededRandom } from './core/SeededRandom';
+import { EMBER_JACKPOT } from './draw/JpTypeDraw';
 import { earnsCharge, energyDraw, FRONT_CHARGE_CHANCE, MINI_DRAW_CHARGE, MINI_DRAW_INTERVAL, MINI_GAME_BALLS, SUPPLY_RELIEF_LOSS } from './draw/miniGameDraw';
 import { PushTableExperiment, type ExperimentEvent, type ExperimentSnapshot } from './experiment/PushTableExperiment';
 import { PIECE_SHAPES } from './experiment/pieces';
@@ -62,16 +63,25 @@ async function boot(): Promise<void> {
   const account = new BallAccount(storage);
   const audio = new CabinetAudio(storage);
   const soundButton = element<HTMLButtonElement>('cabinet-sound');
+  const musicButton = element<HTMLButtonElement>('cabinet-music');
+  let cabinetPaused = false;
   const showSoundSetting = () => {
+    musicButton.disabled = !audio.supported;
+    musicButton.textContent = !audio.supported ? '音乐不可用' : audio.music ? '音乐 开' : '音乐 关';
+    musicButton.setAttribute('aria-pressed', String(audio.supported && audio.music));
     soundButton.disabled = !audio.supported;
     soundButton.textContent = !audio.supported ? '音效不可用' : audio.muted ? '音效 关' : '音效 开';
     soundButton.setAttribute('aria-pressed', String(audio.supported && !audio.muted));
   };
   const unlockAudio = (event: MouseEvent) => {
-    if (event.target === soundButton) return;
+    if (event.target === soundButton || event.target === musicButton) return;
     audio.unlock();
   };
   document.addEventListener('click', unlockAudio, true);
+  musicButton.addEventListener('click', () => {
+    audio.toggleMusic();
+    showSoundSetting();
+  });
   soundButton.addEventListener('click', () => {
     audio.toggleMute();
     showSoundSetting();
@@ -128,13 +138,17 @@ async function boot(): Promise<void> {
     if (stressMode) return;
     const time = `${event.simulationSeconds.toFixed(2)}s`;
     if (event.type === 'tower-scattered') {
-      void audio.play('award');
+      void audio.play('cascade');
+      experiment.cabinet.screen.show.celebrate();
       const label = event.reward.kind === 'jackpot' ? 'JP 球塔' : '球塔';
       appendLog(`${time}  ${label}散开 · 金球从正面落下后逐颗入账`);
       return;
     }
     if (event.type === 'settled') {
-      if (event.outlet === 'front') void audio.play('catch');
+      if (event.outlet === 'front') {
+        void audio.play('catch');
+        experiment.cabinet.screen.show.pulse = 1;
+      }
       if (event.towerValue !== undefined) {
         if (event.outlet === 'front' && event.towerValue > 0) {
           collectedGoldThisFrame += event.towerValue;
@@ -151,6 +165,7 @@ async function boot(): Promise<void> {
         qualificationReport = '资格球已从正面落下，等待机台抽选。';
       } else if (earnsCharge(event, () => chargeRandom.next())) {
         miniCharge += 1;
+        if (miniCharge < MINI_DRAW_CHARGE) void audio.play('spark');
       }
       const name = event.qualified ? 'JPC 资格球' : event.miniGame ? MINI_GAME_BALLS[event.miniGame].label : event.id;
       appendLog(`${time}  ${name} · ${outlet}`);
@@ -201,6 +216,8 @@ async function boot(): Promise<void> {
   }
 
   const updatePanel = (snapshot: ExperimentSnapshot): void => {
+    cabinetPaused = snapshot.paused;
+    audio.setPaused(cabinetPaused || document.hidden);
     showQuality();
     const autoActive = experiment.autoFeeding;
     if ((autoButton.getAttribute('aria-pressed') === 'true') !== autoActive) {
@@ -273,10 +290,12 @@ async function boot(): Promise<void> {
     onEvent: appendEvent,
     onPlayerLaunch: () => {
       void audio.play('rail');
+      experiment.cabinet.screen.show.pulse = 1;
       account.launch();
       updateAccount();
     },
     onFrame: (seconds) => {
+      audio.tick(experiment.cabinet.screen.show.mode);
       if (collectedGoldThisFrame > 0) {
         account.record('towerAwards', collectedGoldThisFrame);
         updateAccount();
@@ -330,6 +349,13 @@ async function boot(): Promise<void> {
   });
   experiment.cabinet.screen.onSectorChange = () => { void audio.play('sector'); };
   const jpc = createJpcFlow(element('jpc-controls'), experiment.cabinet, experiment.jackpotBoards, {
+    onCue: (cue) => {
+      const show = experiment.cabinet.screen.show;
+      if (cue === 'rim') show.nearMouth = true;
+      if (cue === 'lock' || cue === 'pocket') show.celebrate();
+      else show.pulse = 1;
+      void audio.play(cue === 'pocket' ? 'lock' : cue);
+    },
     onGateResult: (passed, completed, supplyBalls) => {
       void audio.play(completed ? 'award' : 'reveal');
       experiment.cabinet.screen.showIgnition(passed, completed);
@@ -361,11 +387,11 @@ async function boot(): Promise<void> {
       appendLog(`星仪奖格 · ${result.label}`);
     },
     onJackpotTower: (reward) => {
-      void audio.play('award');
+      playPrize(reward.payout >= STAR_TOWER_RELEASE_BALLS);
       experiment.requestTower(reward);
     },
     onPrize: (payout) => {
-      void audio.play('award');
+      playPrize(payout === EMBER_JACKPOT);
       experiment.awardBalls(payout);
     },
     onReport: (message) => {
@@ -373,6 +399,11 @@ async function boot(): Promise<void> {
       appendLog(`JPC · ${message}`);
     },
   });
+
+  function playPrize(grand: boolean) {
+    experiment.cabinet.screen.show.celebrate(grand);
+    void audio.play(grand ? 'grand' : 'award');
+  }
 
   function reportEnergyDraw(message: string, reward?: SupplyReward): void {
     energyResult.textContent = message;
@@ -515,7 +546,11 @@ async function boot(): Promise<void> {
     if (!stressMode && jpc.idle) jpc.open('mini');
   });
   qualify.addEventListener('click', () => { qualificationReport = ''; experiment.requestQualification(); });
-  const onVisibilityChange = () => { quality.resetSample(); if (document.hidden) stopAutoFeed(); };
+  const onVisibilityChange = () => {
+    quality.resetSample();
+    audio.setPaused(cabinetPaused || document.hidden);
+    if (document.hidden) stopAutoFeed();
+  };
   document.addEventListener('visibilitychange', onVisibilityChange);
   window.addEventListener('pagehide', (event) => {
     stopAutoFeed();

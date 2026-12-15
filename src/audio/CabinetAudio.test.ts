@@ -5,21 +5,48 @@ afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 function fixture() {
   const start = vi.fn();
+  const note = vi.fn();
   const decode = vi.fn(async () => ({}));
   const fetchClip = vi.fn(async () => new Response(new Uint8Array(8)));
   class Device {
     state = 'running';
     currentTime = 1;
     decodeAudioData = decode;
-    createGain() { return { gain: { setTargetAtTime() {} }, connect() {} }; }
+    createGain() {
+      return { gain: { setTargetAtTime() {}, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {} };
+    }
+    createOscillator() { return { frequency: { value: 0 }, start: note, stop() {}, connect() {} }; }
     createBufferSource() { return { connect() {}, start }; }
   }
   vi.stubGlobal('AudioContext', Device);
   vi.stubGlobal('window', { AudioContext: Device });
   vi.stubGlobal('document', { hidden: false });
   vi.stubGlobal('fetch', fetchClip);
-  return { start, fetchClip, decode };
+  return { start, note, fetchClip, decode };
 }
+
+it('keeps music independent of effects and schedules nothing while paused', async () => {
+  const { start, note } = fixture();
+  const saved = new Map<string, string>();
+  const storage = { setItem: (k: string, v: string) => saved.set(k, v), getItem: (k: string) => saved.get(k) ?? null };
+  const cabinet = new CabinetAudio(storage);
+  cabinet.unlock();
+  cabinet.toggleMute();
+  cabinet.setPaused(true);
+  cabinet.tick('star');
+  expect(note).not.toHaveBeenCalled();
+  cabinet.setPaused(false);
+  cabinet.tick('star');
+  expect(note).toHaveBeenCalled();
+  await cabinet.play('rim');
+  expect(start).not.toHaveBeenCalled();
+  expect(new CabinetAudio(storage)).toMatchObject({ muted: true, music: true });
+  cabinet.toggleMusic();
+  cabinet.toggleMute();
+  await cabinet.play('lock');
+  expect(start).toHaveBeenCalledOnce();
+  expect(new CabinetAudio(storage)).toMatchObject({ muted: false, music: false });
+});
 
 it('coalesces a burst of front drops during loading and playback, and reuses the decoded clip', async () => {
   const { start, fetchClip, decode } = fixture();

@@ -23,6 +23,28 @@ function instrument(reducedMotion = false) {
   return { screen, labels };
 }
 
+it('follows physical draw cues and lets a grand award decay back to the current JP board', () => {
+  const { screen } = instrument();
+  screen.setDial('mini');
+  screen.tick(0.1);
+  expect(screen.show.mode).toBe('draw');
+  screen.show.nearMouth = true;
+  screen.tick(0.1);
+  expect(screen.show.mode).toBe('rim');
+  screen.setWheelAngle(0.5, true);
+  screen.tick(0.1);
+  expect(screen.show.mode).toBe('locked');
+  screen.setChallengeProgress('star', 375);
+  screen.show.celebrate(true);
+  screen.tick(0.1);
+  expect(screen.show.mode).toBe('grand');
+  for (let i = 0; i < 26; i++) screen.tick(0.1);
+  expect(screen.show.mode).toBe('star');
+  screen.setDial('idle');
+  screen.tick(0.1);
+  expect(screen.show.mode).toBe('idle');
+});
+
 it('shows the captured sector in reduced motion and animates without uploading the readout every frame', () => {
   const { screen } = instrument(true);
   screen.setDial('balance');
@@ -38,6 +60,8 @@ it('shows the captured sector in reduced motion and animates without uploading t
   screen.tick(1 / 60);
   screen.renderIfDirty();
   expect(pointer.visible).toBe(true);
+  expect(screen.group.getObjectByName('星仪光冠')!.rotation.z).toBe(0);
+  expect(screen.group.getObjectByName('星屑光雨')!.visible).toBe(false);
   expect(wheel.rotation.z).toBe(2.78);
   expect(texture.version).toBe(version);
 });

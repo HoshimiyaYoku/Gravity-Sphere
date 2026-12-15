@@ -48,7 +48,7 @@ function runDraw(mode: 'gate' | 'jp' | 'balance' | 'star' | 'ember', seed: numbe
     setChallengeProgress() {}, setStarPockets() {},
     setDial(name: string) { dials.push(name); }, setDisplay() {},
     setWheelAngle(angle: number) { wheelAngles.push(angle); },
-    setPresentation() {},
+    screen: { showJpResult() {} },
     updateBall(physics?: { collectionPoint?: { x: number; z: number } }) {
       const point = physics?.collectionPoint;
       if (point) crossingAngle = Math.atan2(point.z, point.x);
@@ -56,7 +56,7 @@ function runDraw(mode: 'gate' | 'jp' | 'balance' | 'star' | 'ember', seed: numbe
   } as unknown as SingleHoleView;
   const landings = vi.fn<(pocket: number, angle: number) => void>();
   const board = { update() {}, settle: landings, setLayers() {}, setPocketAwards() {} } as unknown as JackpotWheelView;
-  const callbacks = { onGateResult: vi.fn(), onPrize: vi.fn(), onJackpotTower: vi.fn(), onReport: vi.fn(), onTypeLocked: vi.fn(), onMiniResult: vi.fn() };
+  const callbacks = { onCue: vi.fn(), onGateResult: vi.fn(), onPrize: vi.fn(), onJackpotTower: vi.fn(), onReport: vi.fn(), onTypeLocked: vi.fn(), onMiniResult: vi.fn() };
   const flow = createJpcFlow(panel, display, { ember: board, star: board }, callbacks);
   for (const _ of gateTargets) {
     if (mode === 'star' || mode === 'ember') flow.previewChallenge(mode);
@@ -78,6 +78,8 @@ it('starts the physical type draw directly', () => {
   expect(win.dials).toEqual(['jp']);
   expect(win.callbacks.onTypeLocked).toHaveBeenCalledTimes(1);
   expect(win.callbacks.onPrize).toHaveBeenCalledTimes(1);
+  expect(win.callbacks.onCue.mock.calls.slice(0, 4)).toEqual([['launch'], ['rim'], ['lock'], ['launch']]);
+  expect(win.callbacks.onCue.mock.calls.filter(([cue]) => cue === 'pocket')).toHaveLength(win.landings.mock.calls.length);
 });
 
 it('spins at a steady speed and freezes on the displayed angle independently of the ball bearing', () => {

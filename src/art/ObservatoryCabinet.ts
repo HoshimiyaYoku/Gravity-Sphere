@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { EXPERIMENT_CONFIG } from '../config/experiment';
 import { backingRearZ, CATCH_FLOOR_Y, FRONT_CATCH_TRAY, TRAY_FRONT_Z, TRAY_WINGS, UPPER_RAILS, upperRailGeometry } from '../experiment/tableLayout';
 import { castBrass, observatoryPlate } from './observatory';
+import { cabinetLights } from './CabinetShow';
 
 // World-space mount shared by the glass and the casting that supports it.
 export const SCREEN_MOUNT = { y: 6.15, z: -7.66, scale: 2.86, rake: -0.085 } as const;
@@ -96,6 +97,8 @@ export function createObservatoryCabinet() {
   const midZ = (rearZ + front) / 2;
   const depth = front - rearZ;
   const sill = CATCH_FLOOR_Y - 0.31;
+  const lights = cabinetLights(halfWidth, sill, crownY, windowZ, front);
+  group.add(lights.lamps);
   box(iron, 0, CABINET_FLOOR_Y + 0.14, midZ, width - 0.45, 0.28, depth - 0.35);
   const bottom = CABINET_FLOOR_Y + 0.28;
   box(enamel, 0, (bottom + sill - 0.20) / 2, midZ, width, sill - 0.20 - bottom, depth);
@@ -125,9 +128,9 @@ export function createObservatoryCabinet() {
       box(porcelain, x, (crownY + sill) / 2, zz, 0.21, crownY - sill, 0.28);
       box(brass, x - side * 0.13, (crownY + sill) / 2, zz, 0.06, crownY - sill, 0.18);
     }
-    box(glass, x, (crownY + sill) / 2, windowZ + 0.15, 0.055, crownY - sill - 0.95, 0.03);
+    box(iron, x, (crownY + sill) / 2, windowZ + 0.15, 0.105, crownY - sill - 0.95, 0.03);
     for (let i = 0; i < 5; i++) {
-      box(glass, side * (3.94 + 0.41 * i), crownY - 0.08, windowZ + 0.315, 0.24, 0.10, 0.034);
+      box(iron, side * (3.94 + 0.41 * i), crownY - 0.08, windowZ + 0.315, 0.24, 0.10, 0.034);
     }
     const pane = new THREE.PlaneGeometry(windowZ - rearZ, crownY - sill - 0.5);
     pane.rotateY(Math.PI / 2);
@@ -212,5 +215,5 @@ export function createObservatoryCabinet() {
     new THREE.MeshBasicMaterial({ map: plaqueMap, toneMapped: false }));
   plaque.position.set(0, crownY - 0.075, windowZ + 0.33);
   group.add(plaque);
-  return { group, disposeTextures() { brassMap.dispose(); plaqueMap.dispose(); } };
+  return { group, updateLights: lights.update, disposeTextures() { brassMap.dispose(); plaqueMap.dispose(); lights.map.dispose(); } };
 }

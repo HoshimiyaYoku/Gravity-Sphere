@@ -44,6 +44,14 @@
 | `charge.wav` | 蓄能满格开奖 |
 | `reveal.wav` | 轮盘揭晓、火种抽选或 JP 类型锁定 |
 | `award.wav` | 核心复燃、JP 派奖或球塔入账 |
+| `spark.wav` | 单格蓄能 |
+| `launch.wav` | 抽选装置发球 |
+| `rim.wav` | 实体球首次贴近孔沿 |
+| `lock.wav` | 单孔停盘与 JP 落孔 |
+| `cascade.wav` | 塔身散开 |
+| `grand.wav` | 余烬大奖与星轨满塔的庆典乐句 |
+
+2026-12-15，本仓库 Codex 原创八小节星仪主题曲，音符、节奏与配器在 `src/audio/ObservatoryScore.ts`，以 Web Audio 实时合成。机柜灯阵、星云底图、双彗星光冠与星屑由 Canvas 和 Three.js 生成。沿用项目原创资源的授权状态。
 
 声音由谐振分音、敲击时序和衰减包络合成。全部波形由本项目生成，无第三方录音或署名要求。项目原创资源的最终许可证待决定。
 
