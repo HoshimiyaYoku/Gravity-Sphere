@@ -577,6 +577,25 @@ describe('push table physics', () => {
     } finally { sim.dispose(); }
   });
 
+  it('keeps an upright jackpot tower whole as it passes the side slots, with no credit yet', () => {
+    const sim = new TableSimulation(DEFAULT_TUNING, 'sphere', false);
+    try {
+      sim.requestTower({ kind: 'jackpot', shape: 'cylinder', payout: 3000 });
+      stepFor(sim, 7);
+      const tower = sim.tower!;
+      const start = EXPERIMENT_CONFIG.table.sideOpening.rearZ - 0.05;
+      tower.setTranslation({ x: 0, y: tower.translation().y, z: start }, true);
+      tower.setLinvel({ x: 0, y: 0, z: 0.95 }, true);
+      sim.running = true;
+      stepFor(sim, 4);
+      expect(tower.translation().z).toBeGreaterThan(EXPERIMENT_CONFIG.table.sideOpening.rearZ);
+      expect(sim.towers.has(tower)).toBe(true);
+      expect(sim.pieces.size).toBe(0);
+      expect(sim.recovery.star.onTable).toBe(3000);
+      expect(sim.towerCredits).toBe(0);
+    } finally { sim.dispose(); }
+  });
+
   it('catches an upright full tower that clears the front lip before it reaches the outer glass', () => {
     const sim = new TableSimulation(DEFAULT_TUNING, 'sphere', false);
     try {
