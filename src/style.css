@@ -227,6 +227,9 @@ select { min-width: 0; padding: 6px; color: var(--ink); background: #f6f3e8; bor
 .debug-note { margin: 7px 0 0; color: var(--muted); font-size: 12px; line-height: 1.55; }
 .debug-note:empty { display: none; }
 .ball-account .debug-note { color: #bacdc1; }
+.repair { margin-top: 12px; border-top: 1px solid #52665a; padding-top: 9px; font-size: 13px; color: #ffdfa0; }
+.repair progress { display: block; width: 100%; height: 9px; margin: 6px 0; accent-color: #79e4bc; }
+.repair p { margin: 0; color: #c3dad1; font-size: 12px; line-height: 1.5; }
 .pending-status { margin: 12px 0; padding: 7px 10px; border-left: 2px solid #99865a; background: #dedecf; font-size: 12px; line-height: 1.5; }
 .charge-meter { font-size: 13px; font-weight: 600; }
 .charge-meter span, .tuning-row output { color: #346452; font-family: var(--dial-font); }

@@ -132,6 +132,7 @@ export class ObservatoryScreen {
   private creditTime = 0;
   private hold = 0;
   private dirty = true;
+  private repairCaption = '';
   private activeSeal: Seal = 'core';
 
   constructor(private readonly dials: Record<Dial, THREE.CanvasTexture>) {
@@ -277,6 +278,12 @@ export class ObservatoryScreen {
     this.trip = undefined;
     this.tripResult = true;
     this.showResult('core');
+  }
+
+  setRepairCaption(value: string) {
+    if (this.repairCaption === value) return;
+    this.repairCaption = value;
+    this.dirty = true;
   }
 
   setTripProgress(next: Expedition, fragments: number) {
@@ -459,7 +466,7 @@ export class ObservatoryScreen {
     let glyph: Seal = this.resultSeal;
     let note = this.credit || this.energy;
     if (this.page === 'idle') {
-      caption = this.paused ? '机台暂停' : '主推台';
+      caption = this.paused ? '机台暂停' : this.stress ? '主推台' : this.repairCaption || '主推台';
       title = '遗迹星仪'; status = '正面落球，有机会点亮星石。集齐八颗，开启秘藏'; glyph = 'core';
       if (this.credit) {
         title = '球塔入账'; status = '金球从正面落下'; glyph = 'tower';
