@@ -215,5 +215,5 @@ export function createObservatoryCabinet() {
     new THREE.MeshBasicMaterial({ map: plaqueMap, toneMapped: false }));
   plaque.position.set(0, crownY - 0.075, windowZ + 0.33);
   group.add(plaque);
-  return { group, updateLights: lights.update, disposeTextures() { brassMap.dispose(); plaqueMap.dispose(); lights.map.dispose(); } };
+  return { group, lensMap: lights.map, updateLights: lights.update, disposeTextures() { brassMap.dispose(); plaqueMap.dispose(); lights.map.dispose(); } };
 }

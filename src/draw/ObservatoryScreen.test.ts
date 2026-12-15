@@ -117,6 +117,27 @@ it('sounds each displayed sector transition once, including wraparound, leaving 
   expect(hit).toHaveBeenCalledTimes(2);
 });
 
+it('queues front drops on the left across a dial transition and clears them on reset', () => {
+  const { screen, labels } = instrument();
+  screen.frontDrop.show('wheel', '星图轮盘 +1');
+  screen.frontDrop.show('gate', '点火抽选 +1');
+  screen.setDial('mini');
+  screen.setWheelAngle(1.75, false);
+  screen.renderIfDirty();
+  for (let i = 0; i < 4; i++) screen.tick(0.1);
+  expect(screen.frontDrop.panel.position.x).toBeLessThan(0);
+  expect(labels).toContain('转盘球推出');
+  expect(labels).not.toContain('星仪观测 · 入孔停盘');
+  expect(labels).not.toContain('火种球推出');
+  for (let i = 0; i < 20; i++) screen.tick(0.1);
+  expect(labels).toContain('火种球推出');
+  expect(screen.group.getObjectByName('单孔轮盘')!.rotation.z).toBe(1.75);
+  screen.frontDrop.clear();
+  screen.renderIfDirty();
+  expect(labels).toContain('星仪观测 · 入孔停盘');
+  expect(screen.frontDrop.panel.visible).toBe(false);
+});
+
 it('presents consecutive full-charge supplies in order alongside the live dial', () => {
   vi.stubGlobal('Image', class { set src(_: string) {} });
   const { screen, labels } = instrument(true);

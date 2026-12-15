@@ -76,8 +76,12 @@ function pieceGeometry(shape: PieceShape, quality: Quality): THREE.BufferGeometr
 }
 
 export class PushTableExperiment {
-  readonly cabinet = new SingleHoleView();
-  readonly jackpotBoards = { ember: new JackpotWheelView('ember'), star: new JackpotWheelView('star') };
+  private readonly housing = createObservatoryCabinet();
+  readonly cabinet = new SingleHoleView(this.housing.lensMap);
+  readonly jackpotBoards = {
+    ember: new JackpotWheelView('ember', this.housing.lensMap),
+    star: new JackpotWheelView('star', this.housing.lensMap),
+  };
   private readonly scene = new THREE.Scene();
   private readonly renderer: THREE.WebGLRenderer;
   private readonly camera = new THREE.PerspectiveCamera(cabinetFov, 1, 0.45, 100);
@@ -97,7 +101,7 @@ export class PushTableExperiment {
   private towerFoot!: THREE.Mesh;
   private readonly towerViews: THREE.Group[] = [];
   private readonly pusherMaterial = new THREE.MeshStandardMaterial({ color: 0xb99060, metalness: 0.56, roughness: 0.32 });
-  private readonly housing = createObservatoryCabinet();
+  private readonly pusherLights = new THREE.MeshBasicMaterial({ color: 0x54e6cb, toneMapped: false });
   private readonly accent = new THREE.DirectionalLight(0x80c4ff, 2.35);
   private readonly floorMap = this.createFloorMap();
   private simulation: TableSimulation;
@@ -433,17 +437,16 @@ export class PushTableExperiment {
     const transform = new THREE.Matrix4();
     trim.forEach(({ size, center }, i) => bands.setMatrixAt(i, transform.makeScale(...size).setPosition(...center)));
     this.scene.add(bands);
-    const inlays = new THREE.MeshStandardMaterial({ color: 0x37504e, metalness: 0.45, roughness: 0.43 });
     const xEdge = PUSHER_BOX.size[0] / 2;
     const zEdge = PUSHER_BOX.size[2] / 2;
     const yTop = PUSHER_BOX.size[1] / 2 + 0.006;
     STAGES.forEach(() => {
       const pusher = this.boxMesh(PUSHER_BOX, this.pusherMaterial);
-      const trim = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), inlays, 6);
+      const trim = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), this.pusherLights, 6);
       for (const [i, side] of [-1, 1].entries()) {
         trim.setMatrixAt(i, transform.makeScale(0.048, 0.012, 2 * zEdge - 0.30).setPosition(side * (xEdge - 0.09), yTop, 0));
         trim.setMatrixAt(i + 2, transform.makeScale(0.55, 0.012, 0.052).setPosition(side * (xEdge - 0.35), yTop, zEdge - 0.09));
-        trim.setMatrixAt(i + 4, transform.makeScale(0.55, 0.025, 0.018).setPosition(side * (xEdge - 0.35), 0.06, zEdge));
+        trim.setMatrixAt(i + 4, transform.makeScale(1.20, 0.056, 0.026).setPosition(side * (xEdge - 0.72), 0.06, zEdge));
       }
       pusher.add(trim);
       this.pusherViews.push(pusher);
@@ -508,8 +511,10 @@ export class PushTableExperiment {
       this.housing.updateLights(show, this.reducedMotion.matches);
       this.accent.color.setHex(0x80c4ff).lerp(show.tint, show.mode === 'idle' ? 0.12 : 0.52);
       this.accent.intensity = 2.35 + (this.reducedMotion.matches ? 0 : show.burst * 1.25);
-      this.jackpotBoards.ember.tickPresentation(frameSeconds, this.reducedMotion.matches);
-      this.jackpotBoards.star.tickPresentation(frameSeconds, this.reducedMotion.matches);
+      this.pusherLights.color.copy(show.tint);
+      if (!this.reducedMotion.matches) this.pusherLights.color.multiplyScalar(0.8 + show.pulse + show.burst);
+      this.jackpotBoards.ember.tickPresentation(frameSeconds, this.reducedMotion.matches, show);
+      this.jackpotBoards.star.tickPresentation(frameSeconds, this.reducedMotion.matches, show);
     }
     if (frameSeconds > 0) this.fps = this.fps === 0 ? 1 / frameSeconds : THREE.MathUtils.lerp(this.fps, 1 / frameSeconds, 0.08);
     if (!this.paused && !document.hidden) this.quality.sample(frameSeconds, this.simulation.pieces.size);

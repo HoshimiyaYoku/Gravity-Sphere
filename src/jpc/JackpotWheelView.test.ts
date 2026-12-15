@@ -10,7 +10,7 @@ it('paints upgraded ball counts on the existing dial and fills fractional previe
   const brush = { fillText: (label: string) => labels.push(label) };
   const context = new Proxy(brush, { get: (target, key) => Reflect.get(target, key) ?? (() => {}) });
   vi.stubGlobal('document', { createElement: () => ({ getContext: () => context }) });
-  const view = new JackpotWheelView('star');
+  const view = new JackpotWheelView('star', new THREE.Texture());
   expect(labels).toEqual(STAR_POCKET_AWARDS.map(award => award ? '+' + award : '收'));
   const awards: number[] = [...STAR_POCKET_AWARDS];
   labels.length = 0;

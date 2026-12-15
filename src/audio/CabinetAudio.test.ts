@@ -5,6 +5,7 @@ afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 function fixture() {
   const start = vi.fn();
+  const drum = vi.fn();
   const note = vi.fn();
   const decode = vi.fn(async () => ({}));
   const fetchClip = vi.fn(async () => new Response(new Uint8Array(8)));
@@ -15,18 +16,22 @@ function fixture() {
     createGain() {
       return { gain: { setTargetAtTime() {}, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {} };
     }
-    createOscillator() { return { frequency: { value: 0 }, start: note, stop() {}, connect() {} }; }
-    createBufferSource() { return { connect() {}, start }; }
+    createOscillator() { return { frequency: { value: 0 }, start: note, stop() {}, connect() {}, setPeriodicWave() {} }; }
+    createPeriodicWave() { return {}; }
+    createBuffer(_: number, length: number) { return { getChannelData: () => new Float32Array(length) }; }
+    createBufferSource() {
+      return { buffer: null, connect() {}, start(at?: number) { if (at === undefined) start(); else drum(at); } };
+    }
   }
   vi.stubGlobal('AudioContext', Device);
   vi.stubGlobal('window', { AudioContext: Device });
   vi.stubGlobal('document', { hidden: false });
   vi.stubGlobal('fetch', fetchClip);
-  return { start, note, fetchClip, decode };
+  return { start, note, drum, fetchClip, decode };
 }
 
 it('keeps music independent of effects and schedules nothing while paused', async () => {
-  const { start, note } = fixture();
+  const { start, note, drum } = fixture();
   const saved = new Map<string, string>();
   const storage = { setItem: (k: string, v: string) => saved.set(k, v), getItem: (k: string) => saved.get(k) ?? null };
   const cabinet = new CabinetAudio(storage);
@@ -35,9 +40,11 @@ it('keeps music independent of effects and schedules nothing while paused', asyn
   cabinet.setPaused(true);
   cabinet.tick('star');
   expect(note).not.toHaveBeenCalled();
+  expect(drum).not.toHaveBeenCalled();
   cabinet.setPaused(false);
   cabinet.tick('star');
   expect(note).toHaveBeenCalled();
+  expect(drum).toHaveBeenCalled();
   await cabinet.play('rim');
   expect(start).not.toHaveBeenCalled();
   expect(new CabinetAudio(storage)).toMatchObject({ muted: true, music: true });

@@ -10,6 +10,7 @@ import { indexAtWheelAngle, MINI_DRAW_CHARGE, type MiniDrawOption } from './mini
 
 import { dialSectors, type SupplyReward } from './rewardArt';
 import { SupplyReceipt } from './SupplyReceipt';
+import { FrontDropBanner } from './FrontDropBanner';
 
 export const SCREEN_WIDTH = 4.18;
 export const SCREEN_HEIGHT = SCREEN_WIDTH * H / W;
@@ -77,6 +78,8 @@ export class ObservatoryScreen {
   private readonly atlas = canvasMap(sealAtlas());
   private readonly wheel: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   private readonly supply = new SupplyReceipt(pixel);
+  readonly frontDrop = new FrontDropBanner(pixel);
+  private captionHidden = false;
   private readonly highlight = new THREE.Group();
   private readonly face = new THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>();
   private readonly outline = new THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>();
@@ -164,7 +167,7 @@ export class ObservatoryScreen {
     this.sparks.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.sparks.frustumCulled = false;
     this.group.add(glass, this.ring, this.seal, this.wheel, this.pointer, this.motes, this.supply.panel);
-    this.group.add(this.corona, this.sparks);
+    this.group.add(this.corona, this.sparks, this.frontDrop.panel);
     this.renderIfDirty();
   }
 
@@ -306,6 +309,7 @@ export class ObservatoryScreen {
 
   tick(seconds: number) {
     const dt = Math.min(seconds, 0.1);
+    this.frontDrop.tick(dt, this.reducedMotion.matches);
     const showingSupply = this.supply.panel.visible;
     this.supply.tick(dt, this.reducedMotion.matches);
     if (showingSupply !== this.supply.panel.visible) this.dirty = true;
@@ -398,7 +402,8 @@ export class ObservatoryScreen {
   }
 
   renderIfDirty() {
-    if (!this.dirty) return;
+    if (!this.dirty && this.captionHidden === this.frontDrop.panel.visible) return;
+    this.captionHidden = this.frontDrop.panel.visible;
     this.dirty = false;
     const ctx = this.ctx;
     ctx.drawImage(this.back, 0, 0);
@@ -445,10 +450,12 @@ export class ObservatoryScreen {
     }
     const gold = '#ffdf99';
     const accent = glyph === 'flame' || glyph === 'ember' || glyph === 'tower' ? '#ffb477' : '#91dbc9';
-    ctx.fillStyle = accent;
-    ctx.fillRect(42, 43, 22, 4);
-    ctx.font = `bold 24px ${sans}`;
-    ctx.fillText(caption, 77, 54);
+    if (!this.captionHidden) {
+      ctx.fillStyle = accent;
+      ctx.fillRect(42, 43, 22, 4);
+      ctx.font = `bold 24px ${sans}`;
+      ctx.fillText(caption, 77, 54);
+    }
     ctx.fillStyle = '#fff0ce';
     ctx.font = `bold 68px ${serif}`;
     ctx.fillText(title, 39, 150, 558);
@@ -526,6 +533,7 @@ export class ObservatoryScreen {
   }
 
   dispose() {
+    this.frontDrop.dispose();
     this.coronaMap.dispose();
     this.supply.dispose();
     for (const wedge of this.wedges.values()) wedge.dispose();

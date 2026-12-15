@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { returnTrackPlate } from '../art/observatory';
+import { OrbitLights } from '../art/CabinetShow';
 
 import { dialSectors, loadRewardIcon, type DialSector } from './rewardArt';
 import { type JpId } from './JpTypeDraw';
@@ -119,12 +120,15 @@ export class SingleHoleView {
     jp: dialTexture(dialSectors.jp),
   });
   private readonly lamps = new THREE.MeshBasicMaterial({ color: 0x8bbfb3, toneMapped: false });
+  private readonly rimLights: OrbitLights;
   private ballCollected = false;
   private readonly mouthLight = new THREE.MeshStandardMaterial({ color: 0xf1cc8c, emissive: 0xffb35c, emissiveIntensity: 0.35 });
   private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
-  constructor() {
+  constructor(lensMap: THREE.Texture) {
     const { outerRadius, wallTopY, ballRadius } = DRAW_LAYOUT;
+    this.rimLights = new OrbitLights(lensMap, outerRadius + 0.025, wallTopY + 0.02, 0xba75ff);
+    this.group.add(this.rimLights.lamps);
     const bowl = new THREE.Mesh(bowlGeometry(), new THREE.MeshStandardMaterial({
       vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide,
       forceSinglePass: true, metalness: 0.12, roughness: 0.38,
@@ -132,7 +136,7 @@ export class SingleHoleView {
     this.group.add(bowl);
 
     const brass = new THREE.MeshStandardMaterial({ color: 0xb99761, roughness: 0.33, metalness: 0.54 });
-    const openingTrim = new THREE.Mesh(new THREE.TorusGeometry(DRAW_LIP_JOIN.radius, 0.006, 8, DRAW_LAYOUT.segments), this.mouthLight);
+    const openingTrim = new THREE.Mesh(new THREE.TorusGeometry(DRAW_LIP_JOIN.radius, 0.014, 8, DRAW_LAYOUT.segments), this.mouthLight);
     openingTrim.rotation.x = Math.PI / 2;
     openingTrim.position.y = DRAW_LIP_JOIN.y;
     const outerTrim = new THREE.Mesh(new THREE.TorusGeometry(outerRadius + 0.025, 0.023, 4, 48), brass);
@@ -248,6 +252,7 @@ export class SingleHoleView {
   tickPresentation(seconds: number): void {
     this.screen.tick(seconds);
     const show = this.screen.show;
+    this.rimLights.update(show, this.reducedMotion.matches, this.ball.visible && !this.ballCollected, this.ball.position);
     this.lamps.color.copy(show.tint);
     if (!this.reducedMotion.matches) this.lamps.color.multiplyScalar(0.88 + 0.15 * Math.cos(show.time * 2) + show.burst);
     if (this.ball.visible) {

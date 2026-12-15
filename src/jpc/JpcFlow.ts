@@ -255,7 +255,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     boardRunner.reset();
     try {
       board = new JackpotWheelPhysics(crypto.getRandomValues(new Uint32Array(1))[0]!, jp.id);
-      boards[jp.id].update(board);
+      boards[jp.id].update(board, round);
       callbacks.onCue?.('launch');
       cabinet.setDisplay(jp.label, challengeGoal(jp));
       if (jp.id === 'star') boards.star.setLayers(star.balls / STAR_BALLS_PER_LEVEL);
@@ -371,6 +371,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     get ignitionProgress() { return lights; },
     clearIgnitionProgress(): void { lights = 0; },
     get idle() { return phase === 'idle'; },
+    get braking() { return board?.braking ?? false; },
     open(next: Mode): void {
       if (phase !== 'idle') return;
       if (activeJp) boards[activeJp.id].update();

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { STAGES, TABLE_BOXES } from '../experiment/tableLayout';
 
 export type ShowMode = 'idle' | 'draw' | 'rim' | 'locked' | 'ember' | 'star' | 'reward' | 'grand';
 
@@ -46,8 +47,8 @@ export class CabinetShow {
   }
 }
 
-// A shared soft lens with a bright central filament. All lenses use one draw.
-export function cabinetLights(halfWidth: number, sill: number, crown: number, windowZ: number, front: number) {
+// A shared soft lens with a bright central filament.
+function lensMap() {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 64;
   const c = canvas.getContext('2d')!;
@@ -59,15 +60,57 @@ export function cabinetLights(halfWidth: number, sill: number, crown: number, wi
   glow.addColorStop(1, '#ffffff00');
   c.fillStyle = glow;
   c.fillRect(0, 0, 64, 64);
-  const map = new THREE.CanvasTexture(canvas);
-  const material = new THREE.MeshBasicMaterial({
-    map, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false,
+  return new THREE.CanvasTexture(canvas);
+}
+
+function lensMaterial(map: THREE.Texture) {
+  return new THREE.MeshBasicMaterial({
+    map, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false, side: THREE.DoubleSide,
   });
-  const lamps = new THREE.InstancedMesh(new THREE.PlaneGeometry(), material, 88);
+}
+
+/** A brighter group of adjacent lamps follows the actual ball around the rim. */
+export class OrbitLights {
+  readonly lamps: THREE.InstancedMesh;
+  private readonly color = new THREE.Color();
+  private readonly white = new THREE.Color(0xfff5ce);
+  private readonly base: THREE.Color;
+
+  constructor(map: THREE.Texture, radius: number, height: number, tint: number) {
+    this.base = new THREE.Color(tint);
+    const count = 48;
+    const size = radius * 0.285;
+    this.lamps = new THREE.InstancedMesh(new THREE.PlaneGeometry(size, size * 0.78), lensMaterial(map), count);
+    const pose = new THREE.Matrix4().makeRotationX(-0.48);
+    for (let i = 0; i < count; i++) {
+      const angle = i * Math.PI * 2 / count;
+      this.lamps.setMatrixAt(i, pose.setPosition(radius * Math.cos(angle), height, radius * Math.sin(angle)));
+      this.lamps.setColorAt(i, this.base);
+    }
+    this.lamps.instanceColor!.setUsage(THREE.DynamicDrawUsage);
+  }
+
+  update(show: CabinetShow, still: boolean, active: boolean, target: THREE.Vector3) {
+    const bearing = active ? Math.atan2(target.z, target.x) : show.time * 0.65;
+    for (let i = 0; i < this.lamps.count; i++) {
+      const a = i * Math.PI * 2 / this.lamps.count;
+      const peak = still ? 0 : (0.5 + 0.5 * Math.cos(a - bearing)) ** 14;
+      const intensity = active ? 0.85 + peak * 1.6 : 0.3 + peak * 0.46;
+      this.color.copy(this.base).lerp(this.white, active ? peak : 0);
+      this.lamps.setColorAt(i, this.color.multiplyScalar(intensity));
+    }
+    this.lamps.instanceColor!.needsUpdate = true;
+  }
+}
+
+export function cabinetLights(halfWidth: number, sill: number, crown: number, windowZ: number, front: number) {
+  const map = lensMap();
   const positions: number[] = [];
-  const pose = new THREE.Matrix4();
-  function lens(x: number, y: number, z: number, w: number, h: number, phase: number) {
-    lamps.setMatrixAt(positions.length, pose.makeScale(w, h, 1).setPosition(x, y, z));
+  const matrices: THREE.Matrix4[] = [];
+  function lens(x: number, y: number, z: number, w: number, h: number, phase: number, horizontal = false) {
+    const pose = new THREE.Matrix4();
+    if (horizontal) pose.makeRotationX(-Math.PI / 2);
+    matrices.push(pose.scale(new THREE.Vector3(w, h, 1)).setPosition(x, y, z));
     positions.push(phase);
   }
   for (const side of [-1, 1]) {
@@ -82,6 +125,25 @@ export function cabinetLights(halfWidth: number, sill: number, crown: number, wi
       lens(side * (0.25 + i * 0.49), sill - 0.27, front + 0.16, 0.98, 0.38, i * 0.017);
     }
   }
+  const casingCount = positions.length;
+  for (const { box, material } of TABLE_BOXES) {
+    if (material !== 'rail' || box.size[0] > 0.2) continue;
+    const [x, y, z] = box.center;
+    const length = box.size[2];
+    const count = Math.ceil(length / 0.34);
+    for (let i = 0; i < count; i++) {
+      const along = z + length * ((i + 0.5) / count - 0.5);
+      const phase = (along - STAGES[0].rearZ) / (STAGES[1].frontZ - STAGES[0].rearZ);
+      lens(x, y + box.size[1] / 2 + 0.024, along, 0.32, 0.68, phase, true);
+    }
+  }
+  for (const stage of STAGES) {
+    for (let i = -7; i <= 7; i++) {
+      lens(i * 0.30, stage.topY - 0.105, stage.frontZ + 0.022, 0.56, 0.22, Math.abs(i) / 14);
+    }
+  }
+  const lamps = new THREE.InstancedMesh(new THREE.PlaneGeometry(), lensMaterial(map), positions.length);
+  matrices.forEach((matrix, i) => lamps.setMatrixAt(i, matrix));
   lamps.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(positions.length * 3), 3);
   lamps.instanceColor.setUsage(THREE.DynamicDrawUsage);
   const color = new THREE.Color();
@@ -91,9 +153,10 @@ export function cabinetLights(halfWidth: number, sill: number, crown: number, wi
     for (let i = 0; i < positions.length; i++) {
       const phase = positions[i]!;
       const wave = still ? 0 : (0.5 + 0.5 * Math.cos(2 * Math.PI * (show.sweep - phase))) ** 5;
-      const flare = still ? 0 : show.burst + (phase < 0.23 ? show.pulse : 0);
+      const inside = i >= casingCount;
+      const flare = still ? 0 : show.burst + (inside || phase < 0.23 ? show.pulse : 0);
       color.copy(show.tint).lerp(gold, Math.min(1, wave * 0.45 + flare * 0.55));
-      color.multiplyScalar((idle ? 0.48 : 0.78) + wave * 0.95 + flare);
+      color.multiplyScalar((idle ? 0.48 : 0.78) + wave * 0.95 + flare + (inside ? 0.21 : 0));
       lamps.setColorAt(i, color);
     }
     lamps.instanceColor!.needsUpdate = true;

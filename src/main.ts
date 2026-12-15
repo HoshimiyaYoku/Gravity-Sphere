@@ -162,6 +162,7 @@ async function boot(): Promise<void> {
       const outlet = { front: '正面出球', left: '左侧漏球', right: '右侧漏球' }[event.outlet];
       if (event.qualified && event.outlet === 'front') {
         pendingJpc += 1;
+        experiment.cabinet.screen.frontDrop.show('qualification', 'JP 航向 +1');
         qualificationReport = '资格球已从正面落下，等待机台抽选。';
       } else if (earnsCharge(event, () => chargeRandom.next())) {
         miniCharge += 1;
@@ -171,14 +172,20 @@ async function boot(): Promise<void> {
       appendLog(`${time}  ${name} · ${outlet}`);
       if (event.miniGame === 'gate' && event.outlet === 'front') {
         gateStock += 1;
+        experiment.cabinet.screen.frontDrop.show('gate', '点火抽选 +1');
         miniCooldown = Math.max(miniCooldown, MINI_DRAW_INTERVAL);
       }
       if (event.miniGame === 'wheel' && event.outlet === 'front') {
         wheelBallsOutstanding -= 1;
         pendingWheels += 1;
-        reportEnergyDraw('紫球已回收 · 星图轮盘待启动');
+        experiment.cabinet.screen.frontDrop.show('wheel', '星图轮盘 +1');
+        reportEnergyDraw('紫球已回收 · 星图轮盘 +1');
       }
-      if (event.miniGame === 'balance' && event.outlet === 'front') balanceStock += 1;
+      if (event.miniGame === 'balance' && event.outlet === 'front') {
+        balanceStock += 1;
+        const progress = balanceStock % 3;
+        experiment.cabinet.screen.frontDrop.show('balance', progress ? `配重 ${progress}/3` : '配重星盘 +1');
+      }
     } else {
       appendLog(`${time}  ${event.qualified ? 'JPC 资格球' : event.id} 越界回收`, true);
       if (event.qualified) qualificationReport = '资格球已越界回收，可再投一颗。';
@@ -295,7 +302,7 @@ async function boot(): Promise<void> {
       updateAccount();
     },
     onFrame: (seconds) => {
-      audio.tick(experiment.cabinet.screen.show.mode);
+      audio.tick(experiment.cabinet.screen.show.mode, jpc.braking);
       if (collectedGoldThisFrame > 0) {
         account.record('towerAwards', collectedGoldThisFrame);
         updateAccount();
@@ -419,6 +426,7 @@ async function boot(): Promise<void> {
   }
 
   function clearPending(): void {
+    experiment.cabinet.screen.frontDrop.clear();
     experiment.cabinet.screen.clearCredit();
     jpc.clearIgnitionProgress();
     wheelBallsOutstanding = 0;

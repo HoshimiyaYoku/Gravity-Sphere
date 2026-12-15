@@ -99,8 +99,8 @@ export class CabinetAudio {
     this.score?.setPlaying(this.music && !this.paused);
   }
 
-  tick(mode: ShowMode): void {
-    this.score?.tick(mode);
+  tick(mode: ShowMode, braking = false): void {
+    this.score?.tick(mode, braking);
   }
 
   async play(cue: Cue): Promise<void> {

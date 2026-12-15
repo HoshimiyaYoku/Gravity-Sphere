@@ -1,7 +1,8 @@
 import { MAX_TOWER_LEVELS } from '../config/ballTower';
 import * as THREE from 'three';
 
-import { STAR_POCKET_AWARDS, type JpId } from '../draw/JpTypeDraw';
+import { redAdvances, STAR_POCKET_AWARDS, type JpId } from '../draw/JpTypeDraw';
+import { OrbitLights, type CabinetShow } from '../art/CabinetShow';
 import { JACKPOT_WHEEL, STAR_TILT, pocketPitch, wheelPlateMesh, wheelWallsMesh, type JackpotWheelPhysics } from './JackpotWheelPhysics';
 
 function geometry(data: ReturnType<typeof wheelPlateMesh>): THREE.BufferGeometry {
@@ -19,13 +20,16 @@ export class JackpotWheelView {
   private readonly labels: THREE.CanvasTexture;
   private readonly ink: CanvasRenderingContext2D;
   private readonly highlight: THREE.Mesh;
+  private readonly rimLights: OrbitLights;
+  private readonly sockets: THREE.InstancedMesh;
+  private stage = 0;
   private towerPreview?: THREE.InstancedMesh;
   private pocketAwards: readonly number[] = [];
   private previewLevels = -1;
   private revealSeconds = 0;
 
-  constructor(variant: JpId) {
-    const { innerRadius, outerRadius, ballRadius, wallTop, floorY } = JACKPOT_WHEEL;
+  constructor(variant: JpId, lensMap: THREE.Texture) {
+    const { innerRadius, outerRadius, ballRadius, wallTop, floorY, pocketRadius, pocketOrbit, slots } = JACKPOT_WHEEL;
     if (variant === 'star') this.group.rotation.x = STAR_TILT;
     const accent = variant === 'ember' ? 0xbb744f : 0x4a9aa6;
     const frame = new THREE.MeshStandardMaterial({ color: accent, metalness: 0.32, roughness: 0.39, side: THREE.DoubleSide });
@@ -49,6 +53,18 @@ export class JackpotWheelView {
     }
     const track = geometry(wheelPlateMesh());
     this.rotor.add(new THREE.Mesh(track, frame));
+    this.rimLights = new OrbitLights(lensMap, outerRadius + 0.02, wallTop * 0.8 + 0.06,
+      variant === 'ember' ? 0xff542c : 0x33baff);
+    this.group.add(this.rimLights.lamps);
+    this.sockets = new THREE.InstancedMesh(new THREE.TorusGeometry(pocketRadius + 0.009, 0.014, 5, 24),
+      new THREE.MeshBasicMaterial({ toneMapped: false }), slots);
+    const socket = new THREE.Matrix4().makeRotationX(-Math.PI / 2);
+    for (let i = 0; i < slots; i++) {
+      const angle = i * pocketPitch;
+      this.sockets.setMatrixAt(i, socket.setPosition(pocketOrbit * Math.cos(angle), 0.012, pocketOrbit * Math.sin(angle)));
+    }
+    this.rotor.add(this.sockets);
+    this.lightPockets(1);
     const guides = new THREE.Mesh(geometry(wheelWallsMesh()), new THREE.MeshStandardMaterial({
       color: 0x619a87, transparent: true, opacity: 0.20, depthWrite: false, side: THREE.DoubleSide,
     }));
@@ -94,11 +110,11 @@ export class JackpotWheelView {
     const labelPlate = new THREE.Mesh(new THREE.PlaneGeometry(4.90, 4.90),
       new THREE.MeshBasicMaterial({ map: this.labels, transparent: true, depthWrite: false }));
     labelPlate.rotation.x = -Math.PI / 2;
-    labelPlate.position.y = 0.065;
+    labelPlate.position.y = 0.17;
     this.rotor.add(labelPlate);
 
-    this.highlight = new THREE.Mesh(new THREE.TorusGeometry(ballRadius * 1.75, 0.027, 5, 24),
-      new THREE.MeshBasicMaterial({ color: 0xffd570 }));
+    this.highlight = new THREE.Mesh(new THREE.TorusGeometry(pocketRadius + 0.02, 0.035, 5, 24),
+      new THREE.MeshBasicMaterial({ color: 0xffef91, toneMapped: false }));
     this.highlight.rotation.x = -Math.PI / 2;
     this.highlight.visible = false;
     this.group.add(this.highlight);
@@ -108,6 +124,18 @@ export class JackpotWheelView {
     }));
     this.ball.visible = false;
     this.group.add(this.ball);
+  }
+
+  private lightPockets(stage: number): void {
+    if (this.stage === stage) return;
+    this.stage = stage;
+    const color = new THREE.Color();
+    for (let i = 0; i < JACKPOT_WHEEL.slots; i++) {
+      if (this.towerPreview) color.setHex(STAR_POCKET_AWARDS[i] ? 0x52dcff : 0xff9951);
+      else color.setHex(redAdvances(stage, i) ? 0xffcf66 : 0xa74635);
+      this.sockets.setColorAt(i, color);
+    }
+    this.sockets.instanceColor!.needsUpdate = true;
   }
 
   private paintPockets(awards?: readonly number[]): void {
@@ -151,7 +179,8 @@ export class JackpotWheelView {
     preview.instanceMatrix.needsUpdate = true;
   }
 
-  update(physics?: JackpotWheelPhysics): void {
+  update(physics?: JackpotWheelPhysics, stage?: number): void {
+    if (stage !== undefined) this.lightPockets(stage);
     this.ball.visible = physics !== undefined;
     this.highlight.visible = false;
     this.revealSeconds = 0;
@@ -163,14 +192,16 @@ export class JackpotWheelView {
 
   settle(slot: number, wheelAngle: number): void {
     const angle = wheelAngle + slot * pocketPitch;
-    const radius = (JACKPOT_WHEEL.innerRadius + JACKPOT_WHEEL.outerRadius) / 2;
-    this.highlight.position.set(radius * Math.cos(angle), 0.12, radius * Math.sin(angle));
+    const radius = JACKPOT_WHEEL.pocketOrbit;
+    this.highlight.position.set(radius * Math.cos(angle), 0.052, radius * Math.sin(angle));
     this.highlight.visible = true;
     this.highlight.scale.setScalar(1);
     this.revealSeconds = 0.72;
   }
 
-  tickPresentation(seconds: number, reducedMotion: boolean): void {
+  tickPresentation(seconds: number, reducedMotion: boolean, show: CabinetShow): void {
+    const target = this.highlight.visible ? this.highlight : this.ball;
+    this.rimLights.update(show, reducedMotion, target.visible, target.position);
     if (this.revealSeconds <= 0) return;
     this.revealSeconds = reducedMotion ? 0 : Math.max(0, this.revealSeconds - Math.min(seconds, 0.1));
     const remaining = this.revealSeconds / 0.72;
