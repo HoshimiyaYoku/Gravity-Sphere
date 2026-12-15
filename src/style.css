@@ -24,7 +24,8 @@ button, select, input { font: inherit; }
   grid-template-areas: 'brand panel' 'scene panel' 'meters panel';
   height: 100vh;
   height: 100dvh;
-  overflow: hidden;
+  /* Fragment links and keyboard focus must scroll only the control panel. */
+  overflow: clip;
 }
 .brand {
   grid-area: brand;
@@ -168,6 +169,7 @@ button, select, input { font: inherit; }
 
 .lab-panel {
   grid-area: panel;
+  position: relative;
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
@@ -218,6 +220,7 @@ select { min-width: 0; padding: 6px; color: var(--ink); background: #f6f3e8; bor
 .feed-controls .button { background: #dae4d8; border-color: #9bab99; }
 .machine-trials { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 12px 0; }
 .machine-trials .button {
+  scroll-margin-block-start: 12px;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
   width: 100%; min-height: 58px; padding: 7px 3px;
   border: 1px solid #83633b; color: #ffe5a9;
