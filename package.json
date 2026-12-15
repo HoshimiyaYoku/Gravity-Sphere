@@ -2,6 +2,7 @@
   "name": "gravity-sphere",
   "version": "0.1.0-experiment.0",
   "private": true,
+  "license": "AGPL-3.0-only",
   "type": "module",
   "packageManager": "pnpm@11.25.0",
   "engines": {
