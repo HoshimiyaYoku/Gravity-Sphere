@@ -243,13 +243,17 @@ describe('push table physics', () => {
   it('releases real jackpot balls in waves and preserves the award when the table is full', () => {
     const sim = new TableSimulation({ ...DEFAULT_TUNING, activeLimit: 0 }, 'sphere', false);
     try {
+      const receipts: number[][] = [];
+      sim.onRewardLaunch = (total, sent) => receipts.push([total, sent]);
       sim.enqueueJackpotBalls(120);
       stepFor(sim, 0.5);
+      expect(receipts).toEqual([]);
       expect(sim.rewardQueued).toBe(120);
       sim.setTuning('activeLimit', 12);
       sim.step(dt);
       expect(sim.pieces.size).toBe(1);
       expect(sim.rewardQueued).toBe(119);
+      expect(receipts).toEqual([[120, 1]]);
       expect(sim.pieces.values().next().value!.body.translation().y).toBeGreaterThan(upperRailGeometry('playerLeft').start[1]);
       stepFor(sim, 0.24);
       const launched = [...sim.pieces.values()];
@@ -260,6 +264,7 @@ describe('push table physics', () => {
       stepFor(sim, 30);
       expect(sim.rewardQueued).toBe(0);
       expect(sim.totalSpawned).toBe(120);
+      expect(receipts).toEqual(Array.from({ length: 120 }, (_, i) => [120, i + 1]));
       expect(sim.peakActive).toBeLessThanOrEqual(120);
     } finally {
       sim.dispose();

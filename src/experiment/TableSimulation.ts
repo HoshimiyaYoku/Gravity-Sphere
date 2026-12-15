@@ -36,6 +36,7 @@ type PlayerBatch = { count: number; shape: ShapeSelection };
 interface FeedOrder {
   route: FeedRoute;
   remaining: number;
+  batchSize?: number;
   shape: ShapeSelection | 'reward' | 'qualification';
   miniGame?: MiniGameBall;
 }
@@ -48,6 +49,7 @@ const impactSpacingSeconds = 0.15;
 const maxImpactChecksPerStep = 12;
 
 export class TableSimulation {
+  onRewardLaunch?: (total: number, sent: number, special?: MiniGameBall | 'qualification') => void;
   readonly world = new RAPIER.World(physics.gravity);
   readonly pieces = new Map<number, LivePiece>();
   readonly outlets = { front: 0, left: 0, right: 0 };
@@ -240,7 +242,7 @@ export class TableSimulation {
   }
 
   enqueueJackpotBalls(count: number): void {
-    this.feedOrders.push({ route: 'reward', remaining: count, shape: 'sphere' });
+    this.feedOrders.push({ route: 'reward', remaining: count, batchSize: count, shape: 'sphere' });
   }
 
   startStressFeed(shape: ShapeSelection): void {
@@ -397,6 +399,10 @@ export class TableSimulation {
     if (order.remaining === 0) this.feedOrders.splice(orderIndex, 1);
     this.feedReadyAt[route] = this.seconds + (route === 'stress' ? stressFeedInterval : railFeedInterval);
     if (route === 'playerLeft' || route === 'playerRight') this.onPlayerLaunch?.();
+    if (route === 'reward') {
+      const total = order.batchSize ?? 1;
+      this.onRewardLaunch?.(total, total - order.remaining, order.shape === 'qualification' ? 'qualification' : order.miniGame);
+    }
     return true;
   }
 
