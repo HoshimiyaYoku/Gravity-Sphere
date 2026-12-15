@@ -29,10 +29,12 @@ it('reproduces the physical landing time and award for the same seed', () => {
 }, 15_000);
 
 it.each(['ember', 'star'] as const)('allows early physical falls and reaches all twelve pockets on %s', variant => {
-  const seeds = [...Array.from({ length: 72 }, (_, seed) => seed), 64];
+  const seeds = Array.from({ length: 96 }, (_, seed) => seed);
   const results = seeds.map(seed => draw(seed, variant));
   const rewards = new Set(results.map(({ slot }) => slot));
   const times = results.map(({ seconds }) => seconds);
+  times.sort((a, b) => a - b);
+  expect(times[47]).toBeGreaterThan(13);
   expect(Math.min(...times)).toBeLessThan(JACKPOT_WHEEL.brakeStartRange[0]);
   expect(Math.max(...times)).toBeGreaterThan(Math.min(...times) + 1);
   expect(rewards).toEqual(new Set(Array.from({length: 12}, (_, slot) => slot)));

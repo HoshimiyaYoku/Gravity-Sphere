@@ -96,8 +96,14 @@ it('spins at a steady speed and freezes on the displayed angle independently of 
 });
 
 
+// Fixed physical trajectories for the circular pockets, indexed by the engraved number.
+const emberOdd = 2; // 7
+const emberEvenTriple = 0; // 6
+const starTwenty = 6; // 12
+const starStop = 3; // 9
+
 it('settles a blue physical stacking challenge into one matching cylinder', () => {
-  const { callbacks } = runDraw('star', 1, 0, true, [0, 2]);
+  const { callbacks } = runDraw('star', 1, 0, true, [starTwenty, starStop]);
   expect(callbacks.onJackpotTower).toHaveBeenCalledTimes(1);
   const tower = callbacks.onJackpotTower.mock.calls[0]![0];
   expect(tower.shape).toBe('cylinder');
@@ -107,37 +113,37 @@ it('settles a blue physical stacking challenge into one matching cylinder', () =
 });
 
 it('pays a single wave after winning all three physical ember rounds', () => {
-  const { callbacks } = runDraw('ember', 0, 0, true, [0, 1, 1]);
+  const { callbacks } = runDraw('ember', 0, 0, true, [emberOdd, emberEvenTriple, emberEvenTriple]);
   expect(callbacks.onPrize.mock.calls).toEqual([[1200]]);
   expect(callbacks.onJackpotTower).not.toHaveBeenCalled();
 });
 
 it('relaunches after each new ember challenge’s first miss and pays 200 once on a second miss', () => {
-  const { callbacks, landings } = runDraw('ember', 1, 0, true, [1, 1, 1, 1], [0, 0]);
+  const { callbacks, landings } = runDraw('ember', 1, 0, true, Array(4).fill(emberEvenTriple), [0, 0]);
   expect(landings).toHaveBeenCalledTimes(4);
   expect(callbacks.onPrize.mock.calls).toEqual([[200], [200]]);
 });
 
 it('can win all three ember stages after a rescued physical launch', () => {
-  const { callbacks, landings } = runDraw('ember', 1, 0, true, [1, 0, 1, 1]);
+  const { callbacks, landings } = runDraw('ember', 1, 0, true, [emberEvenTriple, emberOdd, emberEvenTriple, emberEvenTriple]);
   expect(landings).toHaveBeenCalledTimes(4);
   expect(callbacks.onPrize.mock.calls).toEqual([[1200]]);
 });
 
 it('pays 200 at the second stage without an extra retry', () => {
-  const { callbacks, landings } = runDraw('ember', 0, 0, true, [0, 0]);
+  const { callbacks, landings } = runDraw('ember', 0, 0, true, [emberOdd, emberOdd]);
   expect(landings).toHaveBeenCalledTimes(2);
   expect(callbacks.onPrize.mock.calls).toEqual([[200]]);
 });
 
 it('keeps the third-stage consolation at 300', () => {
-  const { callbacks, landings } = runDraw('ember', 0, 0, true, [0, 1, 0]);
+  const { callbacks, landings } = runDraw('ember', 0, 0, true, [emberOdd, emberEvenTriple, emberOdd]);
   expect(landings).toHaveBeenCalledTimes(3);
   expect(callbacks.onPrize.mock.calls).toEqual([[300]]);
 });
 
 it('releases a 3000-value tower and keeps drawing until a stop pocket', () => {
-  const { callbacks } = runDraw('star', 0, 0, true, [...Array<number>(22).fill(0), 2]);
+  const { callbacks } = runDraw('star', 0, 0, true, [...Array<number>(22).fill(starTwenty), starStop]);
   expect(callbacks.onJackpotTower.mock.calls.map(([tower]) => tower.payout)).toEqual([3000, 3000, 3000, 3000, 365]);
   expect(towerLevels(callbacks.onJackpotTower.mock.calls[0]![0])).toBe(24);
 });

@@ -9,11 +9,12 @@ export const JACKPOT_WHEEL = {
   slots: 12,
   innerRadius: 1.06,
   outerRadius: 1.96,
-  ballRadius: 0.113,
-  holeHalfAngle: 0.177,
-  trackEdge: 1.65,
-  brakeStartRange: [5, 12],
-  brakeDurationRange: [4, 8],
+  ballRadius: 0.151,
+  pocketRadius: 0.212,
+  pocketOrbit: 1.36,
+  speedRange: { ember: [2.5, 4.7], star: [3.85, 4.85] },
+  brakeStartRange: [8, 18],
+  brakeDurationRange: [5, 9],
   wallTop: 0.56,
   floorY: -0.47,
 } as const;
@@ -31,31 +32,29 @@ interface MeshData {
 export function wheelPlateMesh(): MeshData {
   const vertices: number[] = [];
   const indices: number[] = [];
-  const slices = 8;
+  // Each bridge is bounded by the facing halves of two circular holes.
+  // Continue the mesh up both banks so a slow ball rolls back towards the openings.
+  const slices = 4;
+  const halfCircle = 12;
   for (let pocket = 0; pocket < layout.slots; pocket += 1) {
-    const start = pocket * pocketPitch + layout.holeHalfAngle;
-    const end = (pocket + 1) * pocketPitch - layout.holeHalfAngle;
-    const offset = vertices.length / 3;
-    for (let part = 0; part <= slices; part += 1) {
-      const angle = start + (end - start) * part / slices;
-      for (const radius of [layout.innerRadius - 0.015, layout.trackEdge]) {
-        vertices.push(radius * Math.cos(angle), 0, radius * Math.sin(angle));
+    for (let row = -1; row <= halfCircle + 1; row++) {
+      const t = Math.PI * row / halfCircle;
+      const x = layout.pocketOrbit - layout.pocketRadius * Math.cos(t);
+      const z = layout.pocketRadius * Math.sin(t);
+      const inner = row < 0;
+      const outer = row > halfCircle;
+      const inset = inner || outer ? 0 : Math.atan2(z, x);
+      const radius = inner ? layout.innerRadius - 0.015 : outer ? layout.outerRadius + 0.015 : Math.hypot(x, z);
+      const height = inner ? 0.065 : outer ? 0.16 : 0;
+      for (let part = 0; part <= slices; part++) {
+        const angle = pocket * pocketPitch + inset + (pocketPitch - 2 * inset) * part / slices;
+        const n = vertices.length / 3;
+        vertices.push(radius * Math.cos(angle), height, radius * Math.sin(angle));
+        if (row > -1 && part > 0) {
+          const a = n - slices - 2;
+          indices.push(a, a + 1, n - 1, n - 1, a + 1, n);
+        }
       }
-      if (part > 0) {
-        const a = offset + 2 * (part - 1);
-        indices.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
-      }
-    }
-  }
-  // Banked outer runway feeds the open pockets as the launch loses speed.
-  const rim = vertices.length / 3;
-  for (let i = 0; i <= 96; i++) {
-    const a = i * Math.PI / 48;
-    for (const [r, y] of [[layout.trackEdge, 0], [layout.outerRadius + 0.015, 0.14]] as const)
-      vertices.push(r * Math.cos(a), y, r * Math.sin(a));
-    if (i) {
-      const n = rim + 2 * (i - 1);
-      indices.push(n, n + 2, n + 1, n + 1, n + 2, n + 3);
     }
   }
   return { vertices: new Float32Array(vertices), indices: new Uint32Array(indices) };
@@ -94,7 +93,8 @@ export class JackpotWheelPhysics {
   readonly brakeStart: number;
   readonly brakeEnd: number;
   angle: number;
-  speed = 4.7;
+  private readonly startSpeed: number;
+  speed: number;
 
   constructor(seed: number, variant: 'ember' | 'star' = 'ember') {
     if (variant === 'star') this.world.gravity = { x: 0, y: -9.81 * Math.cos(STAR_TILT), z: 9.81 * Math.sin(STAR_TILT) };
@@ -113,13 +113,15 @@ export class JackpotWheelPhysics {
       .setFriction(0.58).setRestitution(0.15));
     this.world.createCollider(RAPIER.ColliderDesc.cylinder(0.04, layout.outerRadius).setTranslation(0, layout.floorY - 0.04, 0));
 
-    const r = random.range(1.25, 1.82);
+    const r = random.range(1.25, 1.79);
     const azimuth = random.range(0, 2 * Math.PI);
     const speed = random.range(0.9, 5.3) * this.direction;
     this.brakeStart = random.range(...layout.brakeStartRange);
     this.brakeEnd = this.brakeStart + random.range(...layout.brakeDurationRange);
+    const [slow, fast] = layout.speedRange[variant];
+    this.startSpeed = this.speed = random.range(slow, fast);
     this.ball = this.world.createRigidBody(RAPIER.RigidBodyDesc.dynamic()
-      .setTranslation(r * Math.cos(azimuth), 0.30, r * Math.sin(azimuth))
+      .setTranslation(r * Math.cos(azimuth), 0.34, r * Math.sin(azimuth))
       .setLinvel(-speed * Math.sin(azimuth), 0, speed * Math.cos(azimuth))
       .setLinearDamping(0.22).setAngularDamping(0.24).setCcdEnabled(true)
       .setCanSleep(false));
@@ -139,7 +141,7 @@ export class JackpotWheelPhysics {
     this.steps += 1;
     const linear = Math.min(1, Math.max(0, (this.seconds - this.brakeStart) / (this.brakeEnd - this.brakeStart)));
     const brake = linear * linear * (3 - 2 * linear);
-    this.speed = 4.7 + (0.26 - 4.7) * brake;
+    this.speed = this.startSpeed + (0.32 - this.startSpeed) * brake;
     this.angle += this.direction * this.speed * layout.stepSeconds;
     this.rotor.setNextKinematicRotation(pose(this.angle));
     this.world.step();
