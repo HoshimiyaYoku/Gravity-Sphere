@@ -162,6 +162,24 @@ export const TRAY_WINGS: GuardPane[] = [-1, 1].map(side => ({
   outward: [0, 0, railThickness],
 }));
 
+// A clear outer guard sits at the front of the cabinet. The short sloped
+// return above the V sends high, loose balls back into the existing tray.
+const guardZ = TRAY_FRONT_Z + 0.26;
+const guardRise = 0.60;
+export const TRAY_GUARD = [-1, 1].flatMap((side): GuardPane[] => {
+  const x = side * halfWidth;
+  const rimY = notchY + (shoulderY - notchY) * halfWidth / outerX;
+  const low: Triple = [0, notchY + guardRise, guardZ];
+  const high: Triple = [x, rimY + guardRise, guardZ];
+  const outward: Triple = [0, 0, 0.05];
+  return [
+    { face: [[0, notchY, TRAY_FRONT_Z], low, high, [x, rimY, TRAY_FRONT_Z]], outward },
+    { face: [low, [0, wingHeight, guardZ], [x, wingHeight, guardZ], high], outward },
+    { face: [[x, rimY, TRAY_FRONT_Z], [x, wingHeight, TRAY_FRONT_Z],
+      [x, wingHeight, guardZ], [x, rimY, guardZ]], outward: [side * railThickness, 0, 0] },
+  ];
+});
+
 export const SIDE_WINGS = [-1, 1].map(side => {
   const x = side * halfWidth;
   const pane = (rear: number, front: number, bottom: number, rearTop: number, frontTop: number): GuardPane => ({
@@ -176,7 +194,7 @@ export const SIDE_WINGS = [-1, 1].map(side => {
     pane(table.upper.frontZ, table.lower.rearZ + 0.75, sideRails[1][2], 5.4, wingHeight),
     pane(table.lower.rearZ + 0.75, table.sideOpening.rearZ, sideRails[1][2], wingHeight, wingHeight),
     pane(table.sideOpening.rearZ, table.lower.frontZ, slotLintelY, wingHeight, wingHeight),
-    pane(table.lower.frontZ, TRAY_FRONT_Z, CATCH_FLOOR_Y, wingHeight, shoulderY),
+    pane(table.lower.frontZ, TRAY_FRONT_Z, CATCH_FLOOR_Y, wingHeight, wingHeight),
   ];
 });
 

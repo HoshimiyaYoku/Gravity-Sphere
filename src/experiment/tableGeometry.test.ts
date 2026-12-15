@@ -99,6 +99,9 @@ describe('half-deck cuboid pushers', () => {
         new RAPIER.Ray({ x, y, z: TRAY_FRONT_Z - 0.3 }, { x: 0, y: 0, z: 1 }), 0.5, true);
       expect(front(0, 2.4)).toBeNull();
       expect(front(0, 0.6)).not.toBeNull();
+      const guard = world.castRay(new RAPIER.Ray(
+        { x: 0, y: 4.8, z: TRAY_FRONT_Z - 0.3 }, { x: 0, y: 0, z: 1 }), 0.8, true);
+      expect(guard?.timeOfImpact).toBeCloseTo(0.56);
       for (const side of [-1, 1]) {
         expect(front(side * 2.1, 2.4)).not.toBeNull();
         const wing = (z: number) => world.castRay(

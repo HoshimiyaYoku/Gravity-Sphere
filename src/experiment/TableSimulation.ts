@@ -4,6 +4,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { DEFAULT_TUNING, EXPERIMENT_CONFIG } from '../config/experiment';
 import { SeededRandom } from '../core/SeededRandom';
 import { SettlementLedger } from '../core/SettlementLedger';
+import { JackpotRecovery } from './JackpotRecovery';
 import type { MiniGameBall } from '../draw/miniGameDraw';
 import { PIECES, PIECE_SHAPES, type PieceShape, type ShapeSelection } from './pieces';
 import { ballTowerLayout, CATCH_FLOOR_Y, CATCH_SETTLE_Y, cylinderTowerBalls, initialSurfaceY, LOWER_STAGE, pusherStroke, PUSHER_BOX, REWARD_GUIDES, STAGES, TRAY_FRONT_Z, UPPER_FEED, UPPER_RAILS, upperRailGeometry, type FeedSide, type Outlet, type UpperFeed } from './tableLayout';
@@ -23,6 +24,7 @@ interface LivePiece {
   shape: PieceShape;
   qualified: boolean;
   gold?: boolean;
+  jackpot?: JackpotRecovery;
   towerValue?: number;
   miniGame?: MiniGameBall;
   body: RAPIER.RigidBody;
@@ -34,6 +36,7 @@ type FeedRoute = typeof feedRoutes[number] | 'stress';
 type PlayerBatch = { count: number; shape: ShapeSelection };
 
 interface FeedOrder {
+  jackpot?: JackpotRecovery;
   route: FeedRoute;
   remaining: number;
   batchSize?: number;
@@ -53,6 +56,7 @@ export class TableSimulation {
   readonly world = new RAPIER.World(physics.gravity);
   readonly pieces = new Map<number, LivePiece>();
   readonly outlets = { front: 0, left: 0, right: 0 };
+  readonly recovery = { ember: new JackpotRecovery(), star: new JackpotRecovery() };
   ordinaryFront = 0;
   ordinarySide = 0;
   readonly tuning: Tuning;
@@ -185,6 +189,7 @@ export class TableSimulation {
   }
 
   requestTower(reward: BallTowerReward = REGULAR_BALL_TOWER): void {
+    if (reward.kind === 'jackpot') this.recovery.star.queue(reward.payout);
     this.towerOrders.push(reward);
   }
 
@@ -209,9 +214,11 @@ export class TableSimulation {
           this.towerPhase = 'returning';
           return;
         }
-        const layout = ballTowerLayout(this.activeTowerReward!);
+        const reward = this.activeTowerReward!;
+        const layout = ballTowerLayout(reward);
         this.tower = createBallTower(this.world, layout);
-        this.towers.set(this.tower, this.activeTowerReward!);
+        if (reward.kind === 'jackpot') this.recovery.star.pending -= reward.payout;
+        this.towers.set(this.tower, reward);
         this.liftSeconds = 0;
         this.towerPhase = 'lifting';
       }
@@ -244,8 +251,10 @@ export class TableSimulation {
     this.feedOrders.unshift({ route: 'reward', remaining: 1, shape: 'reward', miniGame });
   }
 
-  enqueueJackpotBalls(count: number): void {
-    this.feedOrders.push({ route: 'reward', remaining: count, batchSize: count, shape: 'sphere' });
+  enqueueRewardBalls(count: number, source: 'supply' | 'ember' = 'supply'): void {
+    const jackpot = source === 'ember' ? this.recovery.ember : undefined;
+    jackpot?.queue(count);
+    this.feedOrders.push({ route: 'reward', remaining: count, batchSize: count, shape: 'sphere', jackpot });
   }
 
   startStressFeed(shape: ShapeSelection): void {
@@ -344,6 +353,7 @@ export class TableSimulation {
       for (const [body, reward] of this.towers) {
         if (body === this.tower && this.towerPhase !== 'on-table' || body.translation().y >= CATCH_FLOOR_Y - 0.4) continue;
         // A tower that escaped the cabinet still represents an unclaimed reward.
+        if (reward.kind === 'jackpot') this.recovery.star.pending += reward.payout;
         this.towerOrders.unshift(reward);
         this.removeTower(body);
       }
@@ -352,6 +362,7 @@ export class TableSimulation {
         const position = piece.body.translation();
         if (position.y >= CATCH_FLOOR_Y - 0.4 && Math.abs(position.x) <= 6 && position.z >= table.upper.rearZ - 3.5 && position.z <= TRAY_FRONT_Z + 0.85) continue;
         this.remove(handle, piece);
+        if (piece.jackpot) piece.jackpot.escaped += piece.towerValue ?? 1;
         this.recovered += 1;
         this.onEvent?.({ type: 'recovered', id: piece.id, qualified: piece.qualified, miniGame: piece.miniGame, simulationSeconds: this.seconds });
       }
@@ -364,7 +375,7 @@ export class TableSimulation {
   }
 
   private createPiece(x: number, y: number, z: number, selection: ShapeSelection | 'reward' | 'qualification', options: {
-    resting?: boolean; towerValue?: number; miniGame?: MiniGameBall; velocity?: RAPIER.Vector;
+    resting?: boolean; towerValue?: number; miniGame?: MiniGameBall; velocity?: RAPIER.Vector; jackpot?: JackpotRecovery;
   } = {}): LivePiece {
     const number = this.totalSpawned + 1;
     const shape = selection === 'mixed' ? PIECE_SHAPES[(number - 1) % PIECE_SHAPES.length]! : selection;
@@ -376,7 +387,8 @@ export class TableSimulation {
     if (this.onBallImpact && !PIECES[shape].vertices) collider.setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS);
     if (options.velocity) body.setLinvel(options.velocity, true);
     const id = `ball-${String(number).padStart(4, '0')}`;
-    const piece = { id, number, shape, qualified, gold: options.towerValue !== undefined, towerValue: options.towerValue, miniGame: options.miniGame, body, collider };
+    const piece = { id, number, shape, qualified, gold: options.towerValue !== undefined, towerValue: options.towerValue,
+      jackpot: options.jackpot, miniGame: options.miniGame, body, collider };
     this.pieces.set(collider.handle, piece);
     if (options.resting) body.sleep();
     this.totalSpawned = number;
@@ -465,7 +477,9 @@ export class TableSimulation {
     const sin = Math.sin(yaw);
     const cos = Math.cos(yaw);
     this.lastRailBall[rail] = this.createPiece(start[0] + onward * sin, start[1] - onward * drop / run + height + 0.007 - clearance,
-      start[2] + onward * cos, order.shape, { miniGame: order.miniGame, velocity: { x: speed * sin, y: -speed * drop / run, z: speed * cos } });
+      start[2] + onward * cos, order.shape, { miniGame: order.miniGame, jackpot: order.jackpot,
+        velocity: { x: speed * sin, y: -speed * drop / run, z: speed * cos } });
+    if (order.jackpot) order.jackpot.pending--;
     if (order.shape === 'qualification') this.qualification = 'on-table';
   }
 
@@ -538,7 +552,7 @@ export class TableSimulation {
       const towerValue = Math.floor((index + 1) * payout / offsets.length) - Math.floor(index * payout / offsets.length);
       const floorY = position.z + offsetZ < table.lower.frontZ ? table.lower.topY : CATCH_SETTLE_Y;
       this.createPiece(centerX + offsetX, Math.max(floorY + 0.018, position.y + offsetY - rewardRadius),
-        position.z + offsetZ, 'sphere', { towerValue, velocity: {
+        position.z + offsetZ, 'sphere', { towerValue, jackpot: reward.kind === 'jackpot' ? this.recovery.star : undefined, velocity: {
           x: velocity.x + angular.y * offsetZ - angular.z * offsetY,
           y: velocity.y + angular.z * offsetX - angular.x * offsetZ,
           z: velocity.z + angular.x * offsetY - angular.y * offsetX,
@@ -583,6 +597,7 @@ export class TableSimulation {
       if (piece.body.translation().y > CATCH_SETTLE_Y || !this.ledger.settle(piece.id)) continue;
       this.remove(handle, piece);
       const total = ++this.outlets[outlet];
+      if (piece.jackpot) piece.jackpot[outlet === 'front' ? 'front' : 'side'] += piece.towerValue ?? 1;
       if (piece.towerValue !== undefined && outlet === 'front') this.towerCredits += piece.towerValue;
       if (!piece.gold && piece.shape !== 'reward' && !piece.qualified) {
         if (outlet === 'front') this.ordinaryFront += 1;

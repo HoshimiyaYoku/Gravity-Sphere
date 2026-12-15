@@ -48,7 +48,7 @@ describe('push table physics', () => {
         sim.running = true;
         stepFor(sim, phase * EXPERIMENT_CONFIG.table.cycleSeconds);
         if (route === 'qualification') sim.requestQualification();
-        else if (route === 'supply') sim.enqueueJackpotBalls(1);
+        else if (route === 'supply') sim.enqueueRewardBalls(1);
         else sim.enqueue(1, 'sphere', route);
         for (let frame = 0; frame < 60 && !sim.pieces.size; frame++) sim.step(dt);
         expect(sim.pieces.size).toBe(1);
@@ -105,7 +105,7 @@ describe('push table physics', () => {
     try {
       sim.enqueue(6, 'sphere', 'left');
       sim.enqueue(6, 'sphere', 'right');
-      sim.enqueueJackpotBalls(12);
+      sim.enqueueRewardBalls(12);
       expect(playerLaunches).toBe(0);
       sim.step(dt);
       expect(playerLaunches).toBe(2);
@@ -241,7 +241,7 @@ describe('push table physics', () => {
       expect(sim.pieces.size).toBe(1000);
       expect(sim.outlets).toEqual({ front: 0, left: 0, right: 0 });
       sim.setTuning('activeLimit', 3000);
-      sim.enqueueJackpotBalls(1);
+      sim.enqueueRewardBalls(1);
       sim.enqueue(1, 'sphere');
       expect(sim.running).toBe(true);
       sim.step(dt);
@@ -274,14 +274,17 @@ describe('push table physics', () => {
     try {
       const receipts: number[][] = [];
       sim.onRewardLaunch = (total, sent) => receipts.push([total, sent]);
-      sim.enqueueJackpotBalls(120);
+      sim.enqueueRewardBalls(120, 'ember');
+      const { ember } = sim.recovery;
       stepFor(sim, 0.5);
       expect(receipts).toEqual([]);
       expect(sim.rewardQueued).toBe(120);
+      expect([ember.pending, ember.released, ember.rate]).toEqual([120, 0, undefined]);
       sim.setTuning('activeLimit', 12);
       sim.step(dt);
       expect(sim.pieces.size).toBe(1);
       expect(sim.rewardQueued).toBe(119);
+      expect([ember.pending, ember.onTable, ember.rate]).toEqual([119, 1, 0]);
       expect(receipts).toEqual([[120, 1]]);
       expect(sim.pieces.values().next().value!.body.translation().y).toBeGreaterThan(upperRailGeometry('playerLeft').start[1]);
       stepFor(sim, 0.24);
@@ -293,11 +296,43 @@ describe('push table physics', () => {
       stepFor(sim, 30);
       expect(sim.rewardQueued).toBe(0);
       expect(sim.totalSpawned).toBe(120);
+      expect(ember.released).toBe(120);
+      expect(ember.onTable).toBe(sim.pieces.size);
       expect(receipts).toEqual(Array.from({ length: 120 }, (_, i) => [120, i + 1]));
       expect(sim.peakActive).toBeLessThanOrEqual(120);
     } finally {
       sim.dispose();
     }
+  });
+
+  it('separates interleaved JP payouts from supplies and player balls, including escaped balls', () => {
+    const sim = new TableSimulation(DEFAULT_TUNING, 'sphere', false);
+    try {
+      sim.enqueueRewardBalls(2, 'ember');
+      sim.enqueueRewardBalls(1);
+      sim.enqueueRewardBalls(2, 'ember');
+      sim.enqueue(1, 'sphere');
+      stepFor(sim, 2);
+      const { ember, star } = sim.recovery;
+      const pieces = [...sim.pieces.values()];
+      const jp = pieces.filter(p => p.jackpot === ember);
+      const others = pieces.filter(p => !p.jackpot);
+      expect(jp).toHaveLength(4);
+      expect(others).toHaveLength(2);
+      const positions = [OUTLETS[0]!, OUTLETS[1]!, OUTLETS[2]!, OUTLETS[0]!, OUTLETS[0]!];
+      [jp[0]!, jp[1]!, jp[2]!, ...others].forEach((piece, i) => {
+        const [x, , z] = positions[i]!.box.center;
+        piece.body.setTranslation({ x, y: CATCH_SETTLE_Y, z: z + (i > 2 ? i - 2 : 0) * 0.42 }, true);
+        piece.body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      });
+      jp[3]!.body.setTranslation({ x: 7, y: -4, z: 0 }, true);
+      stepFor(sim, 0.5);
+      expect([ember.front, ember.side, ember.onTable, ember.escaped]).toEqual([1, 2, 0, 1]);
+      expect(ember.rate).toBe(0.25);
+      expect(sim.ordinaryFront).toBe(3);
+      expect(sim.ordinarySide).toBe(2);
+      expect(star.awarded).toBe(0);
+    } finally { sim.dispose(); }
   });
 
   it('clears all 600 jackpot balls on the populated table without increasing the default capacity', () => {
@@ -307,16 +342,27 @@ describe('push table physics', () => {
       sim.running = true;
       stepFor(sim, 12);
       const before = sim.totalSpawned;
-      sim.enqueueJackpotBalls(600);
+      sim.enqueueRewardBalls(600, 'ember');
       for (let elapsed = 0; sim.rewardQueued && elapsed < 240; elapsed += dt) sim.step(dt);
       expect(sim.rewardQueued).toBe(0);
       expect(sim.totalSpawned - before).toBe(600);
+      // At the last launch, both drains and the front must be working.
+      const exits = sim.ordinarySide + sim.ordinaryFront;
+      expect(exits).toBeGreaterThanOrEqual(300);
+      expect(sim.ordinarySide / exits).toBeGreaterThanOrEqual(1 / 3);
+      expect(sim.ordinarySide / exits).toBeLessThanOrEqual(2 / 3);
+      // Use the same five-cycle coast as the full JP audit for the front count.
+      stepFor(sim, 5 * EXPERIMENT_CONFIG.table.cycleSeconds);
       expect(sim.outlets.front).toBeGreaterThanOrEqual(150);
       expect(sim.towerQueued).toBe(0);
       expect(sim.towerPhase).toBe('idle');
       expect(sim.peakActive).toBeLessThanOrEqual(DEFAULT_TUNING.activeLimit);
       expect(sim.recovered).toBe(0);
       const settledAwards = events.filter(event => event.type === 'settled' && Number(event.id.slice(5)) > before);
+      const { ember } = sim.recovery;
+      expect(ember.front).toBe(settledAwards.filter(e => e.type === 'settled' && e.outlet === 'front').length);
+      expect(ember.front + ember.side).toBe(settledAwards.length);
+      expect(ember.onTable).toBe([...sim.pieces.values()].filter(p => p.number > before).length);
       expect(settledAwards.length).toBeGreaterThan(0);
       expect(settledAwards.some(event => event.type === 'settled' && event.outlet !== 'front')).toBe(true);
       expect([...sim.pieces.values()].filter(piece => piece.number > before).every(piece => piece.shape === 'sphere')).toBe(true);
@@ -415,6 +461,25 @@ describe('push table physics', () => {
       sim.dispose();
     }
   }, 25_000);
+
+  it('catches the top rings flying over the V when a full tower falls diagonally', () => {
+    const sim = new TableSimulation(DEFAULT_TUNING, 'sphere', false);
+    try {
+      sim.requestTower({ kind: 'jackpot', shape: 'cylinder', payout: 3000 });
+      stepFor(sim, 7);
+      const tower = sim.tower!;
+      // Recorded at the first tilt past 38 degrees with the 1.74 side slot.
+      tower.setTranslation({ x: -0.98237, y: 3.27246, z: 6.12773 }, true);
+      tower.setRotation({ x: 0.326958, y: -0.471211, z: -0.035061, w: 0.818431 }, true);
+      tower.setLinvel({ x: -0.15352, y: -1.61312, z: 1.57260 }, true);
+      tower.setAngvel({ x: 1.02676, y: 0.24347, z: 0.30510 }, true);
+      stepFor(sim, 4);
+      expect(sim.towers.size).toBe(0);
+      expect(sim.recovered).toBe(0);
+      expect(sim.recovery.star.front).toBeGreaterThan(0);
+      expect(remainingAndCollectedTowerValue(sim) + sim.recovery.star.side).toBe(3000);
+    } finally { sim.dispose(); }
+  });
 
   it.each([-1, 1])('catches the top of a full tower leaning into the side glass at %d', side => {
     const sim = new TableSimulation(DEFAULT_TUNING, 'sphere', false);
@@ -545,6 +610,7 @@ describe('push table physics', () => {
       sim.requestTower(reward);
       stepFor(sim, 7);
       expect(sim.towers.size).toBe(5);
+      expect(sim.recovery.star.onTable).toBe(15000);
       expect(sim.towerCredits).toBe(0);
     } finally { sim.dispose(); }
   });
@@ -554,7 +620,7 @@ describe('push table physics', () => {
     try {
       sim.loadCrowdStress(ball.hardLimit);
       sim.requestTower({ kind: 'jackpot', shape: 'cylinder', payout: 3000 });
-      sim.enqueueJackpotBalls(24);
+      sim.enqueueRewardBalls(24);
       for (const piece of [...sim.pieces.values()].slice(0, 24)) {
         piece.body.setTranslation({ x: 0, y: -4, z: 0 }, true);
       }
@@ -632,6 +698,13 @@ describe('push table physics', () => {
       expect(sim.outlets).toEqual({ front: 1, left: 1, right: 1 });
       expect(sim.recovered).toBe(1);
       expect(sim.towerCredits).toBe(coins[0]!.towerValue);
+      const { star } = sim.recovery;
+      expect(star.front).toBe(sim.towerCredits);
+      expect(star.side).toBe(coins[1]!.towerValue! + coins[2]!.towerValue!);
+      expect(star.escaped).toBe(coins[3]!.towerValue);
+      expect(star.onTable).toBe(remainingAndCollectedTowerValue(sim) - sim.towerCredits);
+      expect(star.rate).toBe(sim.towerCredits / 1500);
+      expect(sim.recovery.ember.awarded).toBe(0);
       expect(sim.ordinaryFront).toBe(0);
     } finally {
       sim.dispose();

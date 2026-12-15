@@ -15,7 +15,7 @@ it('paces the next automatic batch without holding manual balls or rail rewards'
     sim.startAutoFeed(() => ({ count: 1, shape: 'sphere' }));
     sim.step(dt);
     sim.enqueue(1, 'sphere', 'right');
-    sim.enqueueJackpotBalls(2);
+    sim.enqueueRewardBalls(2);
     for (let i = 0; i < 180; i++) sim.step(dt);
     expect(sim.totalSpawned).toBe(4);
     sim.autoInterval = 2;
@@ -57,7 +57,7 @@ it('limits automatic reservations at capacity and cancels only unlaunched automa
     expect([sim.queued, account.queued, account.spent]).toEqual([5, 5, 1]);
     expect(account.reserve(2)).toBe(true);
     sim.enqueue(2, 'sphere', 'right');
-    sim.enqueueJackpotBalls(3);
+    sim.enqueueRewardBalls(3);
     account.queued -= sim.stopAutoFeed();
     expect(sim.stopAutoFeed()).toBe(0);
     expect([sim.queued, sim.rewardQueued, account.queued]).toEqual([5, 3, 2]);

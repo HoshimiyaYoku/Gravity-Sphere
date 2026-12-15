@@ -13,7 +13,7 @@ import { SCREEN_HEIGHT, SCREEN_WIDTH } from '../draw/ObservatoryScreen';
 import { SingleHoleView } from '../draw/SingleHoleView';
 import { JackpotWheelView } from '../jpc/JackpotWheelView';
 import { PIECES, PIECE_SHAPES, type PieceShape, type ShapeSelection } from './pieces';
-import { backingRearZ, CATCH_FLOOR_Y, cylinderTowerBalls, ballTowerLayout, TRAY_FRONT_Z, PUSHER_BOX, SIDE_WINGS, STAGES, TABLE_BOXES, TRAY_WINGS, UPPER_FEED, UPPER_RAILS, createLowerDeckMeshData, upperRailGeometry, type FeedSide, type TableBox, type UpperFeed } from './tableLayout';
+import { backingRearZ, CATCH_FLOOR_Y, cylinderTowerBalls, ballTowerLayout, TRAY_FRONT_Z, PUSHER_BOX, SIDE_WINGS, STAGES, TABLE_BOXES, TRAY_GUARD, TRAY_WINGS, UPPER_FEED, UPPER_RAILS, createLowerDeckMeshData, upperRailGeometry, type FeedSide, type TableBox, type UpperFeed } from './tableLayout';
 import { TableSimulation, type ExperimentEvent } from './TableSimulation';
 
 export type { ExperimentEvent } from './TableSimulation';
@@ -26,6 +26,7 @@ export interface ExperimentSnapshot {
   right: number;
   ordinaryFront: number;
   ordinarySide: number;
+  recovery: TableSimulation['recovery'];
   recovered: number;
   peak: number;
   queued: number;
@@ -283,8 +284,8 @@ export class PushTableExperiment {
     this.emitSnapshot();
   }
 
-  awardBalls(count: number): void {
-    this.simulation.enqueueJackpotBalls(count);
+  awardBalls(count: number, source: 'supply' | 'ember' = 'supply'): void {
+    this.simulation.enqueueRewardBalls(count, source);
     this.emitSnapshot();
   }
 
@@ -403,12 +404,14 @@ export class PushTableExperiment {
           center: [side * (table.width / 2 + 0.16), (stage.topY - 1.05) / 2, z] });
       }
     }
-    // Three separately sortable windows share their exact profiles with the colliders.
+    // Transparent windows share their exact profiles with the colliders.
     const glass = new THREE.MeshBasicMaterial({
       color: 0xb9e0dc, transparent: true, opacity: 0.04, depthWrite: false, side: THREE.DoubleSide,
     });
     glass.forceSinglePass = true;
-    for (const panes of [...SIDE_WINGS, TRAY_WINGS]) {
+    const clear = glass.clone();
+    clear.opacity = 0.012;
+    for (const panes of [...SIDE_WINGS, TRAY_WINGS, TRAY_GUARD]) {
       const vertices = panes.flatMap(({ face }) => face.flat());
       const indices = panes.flatMap((_, i) => {
         const base = 4 * i;
@@ -417,7 +420,7 @@ export class PushTableExperiment {
       const geometry = new THREE.BufferGeometry();
       geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
       geometry.setIndex(indices);
-      this.scene.add(new THREE.Mesh(geometry, glass));
+      this.scene.add(new THREE.Mesh(geometry, panes === TRAY_GUARD ? clear : glass));
     }
     for (const side of [-1, 1]) {
       const x = side * (table.width / 2 + 0.08);
@@ -663,7 +666,7 @@ export class PushTableExperiment {
     const sim = this.simulation;
     this.callbacks.onSnapshot({
       fps: this.fps, active: sim.pieces.size, front: sim.outlets.front, left: sim.outlets.left, right: sim.outlets.right,
-      ordinaryFront: sim.ordinaryFront, ordinarySide: sim.ordinarySide,
+      ordinaryFront: sim.ordinaryFront, ordinarySide: sim.ordinarySide, recovery: sim.recovery,
       recovered: sim.recovered, peak: sim.peakActive, queued: sim.queued, stressFed: sim.stressFed, stressTotal: sim.stressTotal,
       rewardQueued: sim.rewardQueued, towerCount: sim.towers.size, towerQueued: sim.towerQueued, towerPhase: sim.towerPhase,
       jackpotTowersQueued: sim.jackpotTowersQueued, activeTowerReward: sim.activeTowerReward,

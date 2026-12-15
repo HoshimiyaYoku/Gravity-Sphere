@@ -32,6 +32,9 @@ async function boot(): Promise<void> {
   const front = element('settled-balls');
   const side = element('side-balls');
   const sideRate = element('side-rate');
+  const recoveryLabels = { ember: element('recovery-ember'), star: element('recovery-star') };
+  const testPayout = element<HTMLButtonElement>('test-payout');
+  const testTower = element<HTMLButtonElement>('tower-star');
   const runState = element('run-state');
   const feed = element('feed-status');
   const stats = element('debug-stats');
@@ -299,6 +302,17 @@ async function boot(): Promise<void> {
     front.textContent = String(snapshot.front);
     side.textContent = String(sideCount);
     sideRate.textContent = ordinaryExits ? `普通 ${Math.round(100 * snapshot.ordinarySide / ordinaryExits)}%` : '';
+    for (const id of ['ember', 'star'] as const) {
+      const { rate, released, pending, onTable, front, side, escaped } = snapshot.recovery[id];
+      const label = recoveryLabels[id];
+      const title = id === 'ember' ? '余烬 JP' : '星轨 JP 塔';
+      const percent = rate === undefined ? '—' : (100 * rate).toFixed(1) + '%';
+      const text = `${title}　${percent}　实发 ${released} · 待发 ${pending}\n正面 ${front} · 侧漏 ${side} · 留台 ${onTable}`
+        + (escaped ? ` · 越界 ${escaped}` : '');
+      if (label.textContent !== text) label.textContent = text;
+    }
+    testPayout.disabled = stressMode || snapshot.recovery.ember.pending > 0;
+    testTower.disabled = stressMode;
     runState.textContent = snapshot.paused ? '机台暂停' : snapshot.drive ? '推块运行' : '推块待机';
     runState.classList.toggle('state--running', snapshot.drive && !snapshot.paused);
     runState.classList.toggle('state--paused', snapshot.paused);
@@ -477,8 +491,8 @@ async function boot(): Promise<void> {
     },
     onPrize: (payout) => {
       playPrize(payout === EMBER_JACKPOT);
-      experiment.cabinet.screen.win('余烬 JP', payout);
-      experiment.awardBalls(payout);
+      experiment.cabinet.screen.win(payout === EMBER_JACKPOT ? '余烬 JP' : '余烬补给', payout);
+      experiment.awardBalls(payout, payout === EMBER_JACKPOT ? 'ember' : 'supply');
     },
     onReport: (message) => {
       qualificationReport = message;
@@ -582,7 +596,11 @@ async function boot(): Promise<void> {
   for (const id of ['ember', 'star'] as const) {
     element('test-' + id).addEventListener('click', () => { if (!stressMode) jpc.previewChallenge(id); });
   }
-  element('tower-star').addEventListener('click', () => experiment.requestTower({ kind: 'jackpot', shape: 'cylinder', payout: STAR_TOWER_RELEASE_BALLS }));
+  testTower.addEventListener('click', () => experiment.requestTower({ kind: 'jackpot', shape: 'cylinder', payout: STAR_TOWER_RELEASE_BALLS }));
+  testPayout.addEventListener('click', () => {
+    experiment.awardBalls(EMBER_JACKPOT, 'ember');
+    appendLog(`测试余烬 JP · ${EMBER_JACKPOT} 球已排队，启动推块观察回收`);
+  });
   function stopAutoFeed(): void {
     if (!experiment.autoFeeding) return;
     account.queued -= experiment.stopAutoFeed();

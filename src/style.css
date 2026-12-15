@@ -254,6 +254,11 @@ select { min-width: 0; padding: 6px; color: var(--ink); background: #f6f3e8; bor
 .jpc-actions:not(:has(button:not([hidden]))) { display: none; }
 .debug-panel { margin-top: 16px; padding: 12px 0; border-block: 1px solid var(--rule); font-size: 13px; }
 .debug-panel summary { cursor: pointer; font-weight: 600; }
+.jp-recovery { margin-top: 12px; padding: 12px; background: #213a36; color: #ffdfa0; border-top: 2px solid #bb9b60; }
+.jp-recovery div { margin-top: 9px; border-top: 1px solid #52665a; padding-top: 7px; color: #9be4cc;
+  font-variant-numeric: tabular-nums; line-height: 1.6; white-space: pre-line; overflow-wrap: anywhere; }
+.jp-recovery div::first-line { color: #fff3d6; font-weight: 600; }
+.jp-recovery p { margin: 10px 0 0; color: #c3dad1; line-height: 1.55; font-size: 12px; }
 .tuning-row, .switch-row, .debug-panel .select-row { margin: 10px 0; }
 .tuning-row input { min-width: 0; width: 45%; accent-color: #437363; }
 .switch-row { cursor: pointer; }

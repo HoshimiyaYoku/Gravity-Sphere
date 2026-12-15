@@ -163,6 +163,14 @@
 
         <details class="debug-panel">
           <summary>物理调试</summary>
+          <section class="jp-recovery" aria-label="本局大奖回收">
+            <strong>本局大奖回收</strong>
+            <div id="recovery-ember"></div>
+            <div id="recovery-star"></div>
+            <p>回收率按正面球值除以实发球值计算。留台含轨道、整塔和在途球。重置清空统计，测试发奖照常计账。</p>
+          </section>
+          <button id="test-payout" class="button stress-button" type="button">测试余烬 JP · 上轨发 1200 球</button>
+          <button id="tower-star" class="button stress-button" type="button">测试 3000 球星轨高塔</button>
           <label class="tuning-row" for="friction">
             <span>接触摩擦 <output id="friction-value" for="friction"></output></span>
             <input type="range" id="friction" min="0" max="3" step="0.05" />
@@ -193,7 +201,6 @@
           <button id="test-double" class="button stress-button" type="button">试玩星桥 ×2 · 固定翻倍</button>
           <button id="test-ember" class="button stress-button" type="button">试玩余烬三段 JP</button>
           <button id="test-star" class="button stress-button" type="button">试玩星轨叠塔 JP</button>
-          <button id="tower-star" class="button stress-button" type="button">测试 3000 球星轨高塔</button>
           <button id="stress-test" class="button stress-button" type="button">累计投放 1000 压测</button>
           <div class="controls">
             <button id="crowd-600" class="button" type="button">同屏 600 球</button>

@@ -9,7 +9,7 @@ export const EXPERIMENT_CONFIG = {
     width: 4.8,
     upper: { rearZ: -4.48, frontZ: 0.64, topY: 0.74, thickness: 0.19 },
     lower: { rearZ: 0.64, frontZ: 6.24, topY: 0, thickness: 0.19 },
-    sideOpening: { rearZ: 4.62, frontZ: 6.24, maxHeight: 0.35, edgeDrop: 0.030 },
+    sideOpening: { rearZ: 4.50, frontZ: 6.24, maxHeight: 0.35, edgeDrop: 0.030 },
     cycleSeconds: 3.6,
   },
   ball: {

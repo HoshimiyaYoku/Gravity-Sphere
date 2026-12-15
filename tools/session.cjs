@@ -44,6 +44,7 @@ async function run(browser) {
       const snapshot = { fps: +txt('fps'), active: +txt('active-balls'), side: txt('side-rate'),
         spent: count('spent'), returned: count('returned'), awards: count('awards'), balance,
         topUps: count('top-ups'), net: count('net'), pending: txt('pending-status'),
+        ember: txt('recovery-ember'), star: txt('recovery-star'),
         stats: txt('debug-stats'), repair: txt('repair-status'), draw: txt('jpc-status'), interval: txt('auto-interval'),
         heapMB: Math.round(performance.memory.usedJSHeapSize / 1048576),
         lost: el('scene').getContext('webgl2').isContextLost(), events: window.playEvents.splice(0),
