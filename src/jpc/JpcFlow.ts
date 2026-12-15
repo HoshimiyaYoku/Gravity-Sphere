@@ -5,7 +5,7 @@ import { BALANCE_DRAW_OPTIONS, MINI_DRAW_OPTIONS, indexAtWheelAngle, miniDrawInd
 import { DRAW_LAYOUT, DRAW_FEED_RAIL, DRAW_RAIL, isNearDrawMouth, SingleHolePhysics } from '../draw/SingleHolePhysics';
 import type { SingleHoleView } from '../draw/SingleHoleView';
 import type { Dial } from '../draw/ObservatoryScreen';
-import { beginTrip, EXPEDITIONS, expeditionSample, type Expedition, type Trip } from '../draw/Expedition';
+import { beginTrip, EXPEDITIONS, expeditionAngle, expeditionSample, type Expedition, type Trip } from '../draw/Expedition';
 import { JACKPOT_WHEEL, JackpotWheelPhysics } from './JackpotWheelPhysics';
 import type { JackpotWheelView } from './JackpotWheelView';
 
@@ -60,7 +60,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
   let companionStarts: number[] = [];
   let result: { mini?: MiniDrawOption[]; jp?: JpType; trip?: ReturnType<typeof expeditionSample> } | undefined;
   let revealElapsed = 0;
-  let wheelStartAngle = 0;
+  let startPhase = 0;
 
   function updateControls(): void {
     close.hidden = phase !== 'complete';
@@ -119,8 +119,8 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
       const profile = mode === 'mini' ? 'rapid' : typeof mode === 'object' ? 'expedition' : 'classic';
       physics = new SingleHolePhysics(seeds[0]!, profile);
       callbacks.onCue?.('launch');
-      wheelStartAngle = seeds[1]! / 0x100000000 * FULL_TURN;
-      if (!reducedMotion.matches) cabinet.setWheelAngle(wheelStartAngle, false, companionStarts);
+      startPhase = seeds[1]! / 0x100000000 * FULL_TURN;
+      if (!reducedMotion.matches) cabinet.setWheelAngle(spinningAngle(), false, companionStarts);
       phase = 'rolling';
     } catch (error) {
       console.error(error);
@@ -201,7 +201,8 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
   }
 
   function spinningAngle(): number {
-    return (wheelStartAngle + DISPLAY_WHEEL_SPEED * simulatedSeconds) % FULL_TURN;
+    const clock = (startPhase + DISPLAY_WHEEL_SPEED * simulatedSeconds) % FULL_TURN;
+    return typeof mode === 'object' ? expeditionAngle(mode.game, clock) : clock;
   }
 
   function holdResult(): void {

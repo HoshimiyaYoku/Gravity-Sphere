@@ -578,7 +578,11 @@ export class ObservatoryScreen {
       ctx.fillText(`第 ${round} / 3 轮`, 43, 327);
       ctx.fillStyle = gold;
       ctx.fillText(`累计 ${total} 球`, 260, 327);
-      if (!this.credit) note = multiplier === 2 ? '整局翻倍 · 累计球数已含加成' : '本局结束后，奖球从上轨发出';
+      if (!this.credit) {
+        const pace = this.trip.game === 'bridge' ? '越近桥心，光球越快' : '双星越近，转速越快';
+        note = this.locked ? '本局结束后，奖球从上轨发出' : pace + ' · 穿孔锁定';
+        if (multiplier === 2) note += ' · 已含翻倍';
+      }
     }
     if (challenge) {
       ctx.fillStyle = accent; ctx.font = `bold 26px ${sans}`;

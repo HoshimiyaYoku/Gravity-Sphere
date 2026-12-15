@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
-import { beginTrip, explorationAt, DOUBLE_CHANCE, expeditionSample, GOLD_SHARE, RelicVault, tripCells, type Trip } from './Expedition';
+import { beginTrip, explorationAt, DOUBLE_CHANCE, expeditionAngle, expeditionSample, GOLD_SHARE, RelicVault, tripCells, type Trip } from './Expedition';
 
-it('samples seven bridges for equal spans on each pass, including both turnarounds', () => {
+it('samples seven bridges at equal angular intervals on each pass, including both turnarounds', () => {
   const trip = beginTrip('bridge', DOUBLE_CHANCE);
   const passes = Array.from({ length: 14 }, (_, i) => expeditionSample(trip, (i + 0.5) * Math.PI / 7).total);
   const values = [3, 8, 15, 40, 15, 8, 3];
@@ -33,30 +33,72 @@ it.each(['bridge', 'resonance'] as const)('limits the %s gold line to one sixth 
   }
 });
 
-it.each([['bridge', 32928, 480], ['resonance', 49152, 510]] as const)(
-  'enumerates every weighted %s route, including the single 600-ball path', (game, denominator, bigWins) => {
-    const results: number[] = [];
+it.each(['bridge', 'resonance'] as const)('speeds up smoothly through the %s high prizes on both passes', game => {
+  const center = game === 'bridge' ? Math.PI / 2 : Math.PI;
+  const delta = Math.PI / 180;
+  const step = (t: number) => {
+    const diff = expeditionAngle(game, t + delta) - expeditionAngle(game, t);
+    return Math.atan2(Math.sin(diff), Math.cos(diff)) / delta;
+  };
+  expect(step(center)).toBeCloseTo(1.35, 2);
+  expect(step(center + Math.PI / 2)).toBeCloseTo(0.74, 2);
+  for (let i = 0; i < 90; i++) {
+    const offset = i * delta;
+    const speed = step(center + offset);
+    expect(speed).toBeCloseTo(step(center - offset - delta), 9);
+    expect(speed).toBeCloseTo(step(center + Math.PI + offset), 9);
+    if (i) expect(speed).toBeLessThan(step(center + offset - delta));
+  }
+});
+
+// Find the time at which each visible edge is crossed during a half turn.
+// A uniform starting clock makes these durations the actual draw weights.
+function clockAt(game: Trip['game'], edge: number) {
+  let lo = 0, hi = Math.PI;
+  for (let i = 0; i < 48; i++) {
+    const mid = (lo + hi) / 2;
+    if (expeditionAngle(game, mid) < edge) lo = mid;
+    else hi = mid;
+  }
+  return hi / Math.PI;
+}
+
+it.each([['bridge', 80297, 26.61, 0.7063], ['resonance', 120294, 21.70, 0.4982]] as const)(
+  'weights every %s route by dwell time including the gold line', (game, denominator, mean, bigWinsPercent) => {
+    const results = new Map<number, number>();
+    const count = tripCells(beginTrip(game, 1)).length;
+    // Twelfths cover both edges of the 1/6 gold stripe and the split star cell.
+    const divisions = count * 2 / GOLD_SHARE;
+    const edges = Array.from({ length: divisions + 1 }, (_, i) => clockAt(game, i * Math.PI / divisions));
     function visit(trip: Trip, weight: number) {
-      const count = tripCells(trip).length;
-      // Divide the last turn into twelfths of each cell so both gold edges
-      // land on subdivision boundaries. Earlier exits keep their entire weight.
-      const divisions = trip.round === 3 ? 2 / GOLD_SHARE : 1;
-      for (let i = 0; i < count * divisions; i++) {
-        const position = (i + 0.5) / divisions - (game === 'resonance' ? 0.5 : 0);
-        const hit = expeditionSample(trip, position * Math.PI / count);
-        const share = weight / (count * divisions);
-        if (hit.next) visit(hit.next, share);
-        else results.push(...Array<number>(share).fill(hit.total));
+      const cells = tripCells(trip);
+      const dwell = cells.map(() => 0);
+      const next = new Map<number, { trip: Trip; weight: number }>();
+      for (let i = 0; i < divisions; i++) {
+        const hit = expeditionSample(trip, (i + 0.5) * Math.PI / divisions);
+        const duration = edges[i + 1]! - edges[i]!;
+        dwell[hit.index] = dwell[hit.index]! + duration;
+        const share = weight * duration;
+        if (hit.next) {
+          const prior = next.get(hit.value)?.weight ?? 0;
+          next.set(hit.value, { trip: hit.next, weight: prior + share });
+        } else results.set(hit.total, (results.get(hit.total) ?? 0) + share);
       }
+      cells.forEach((cell, i) => cells.forEach((other, j) => {
+        if (cell.value > other.value) expect(dwell[i]).toBeLessThan(dwell[j]!);
+      }));
+      for (const step of next.values()) visit(step.trip, step.weight);
     }
-    for (let i = 0; i < 16; i++) visit(beginTrip(game, i / 16), denominator * 2 / 16);
-    expect(results.length).toBe(denominator * 2);
-    expect(Math.min(...new Set(results))).toBe(3);
-    expect(Math.max(...new Set(results))).toBe(600);
-    expect(results.filter(n => n < 10).length).toBeGreaterThan(denominator);
-    expect(results.filter(n => n >= 200 && n <= 300)).toHaveLength(bigWins * 2);
-    expect(results.filter(n => n === 300)).toHaveLength(30);
-    expect(results.filter(n => n === 600)).toHaveLength(2);
+    visit(beginTrip(game, 0), DOUBLE_CHANCE);
+    visit(beginTrip(game, 1), 1 - DOUBLE_CHANCE);
+    const distribution = [...results];
+    expect(distribution.reduce((sum, [, p]) => sum + p, 0)).toBeCloseTo(1, 10);
+    expect(Math.min(...results.keys())).toBe(3);
+    expect(Math.max(...results.keys())).toBe(600);
+    expect(Math.round(1 / results.get(600)!)).toBe(denominator);
+    expect(distribution.reduce((sum, [n, p]) => sum + n * p, 0)).toBeCloseTo(mean, 2);
+    const big = distribution.filter(([n]) => n >= 200 && n <= 300);
+    expect(big.reduce((sum, [, p]) => sum + p, 0) * 100).toBeCloseTo(bigWinsPercent, 4);
   });
 
 it('holds through another reveal, releases each fixed result once without auto-starting trips', () => {

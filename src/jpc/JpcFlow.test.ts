@@ -2,7 +2,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 
 import { DRAW_LAYOUT, SingleHolePhysics } from '../draw/SingleHolePhysics';
-import type { Trip } from '../draw/Expedition';
+import { expeditionAngle, type Trip } from '../draw/Expedition';
 import { towerLevels } from '../config/ballTower';
 import type { SingleHoleView } from '../draw/SingleHoleView';
 import type { JackpotWheelView } from './JackpotWheelView';
@@ -79,6 +79,8 @@ function runDraw(mode: 'jp' | 'balance' | 'star' | 'ember', seed: number, target
 
 it.each([
   ['bridge', [0.1], 1, 3],
+  ['bridge', [0.5], 1, 3],
+  ['resonance', [0.94], 1, 5],
   ['resonance', [Math.PI / 2], 2, 6],
   ['bridge', [Math.PI / 2, 0.1], 2, 96],
   ['resonance', [Math.PI, Math.PI, Math.PI], 1, 300],
@@ -90,7 +92,7 @@ it.each([
   finish();
   expect(random.mock.calls.map(([buffer]) => buffer.length)).toEqual([1, ...targets.map(() => 2)]);
   expect(dials).toEqual(targets.map((_, i) => expect.objectContaining({ game: mode, round: i + 1, multiplier })));
-  expect(wheelAngles.at(-1)).toBeCloseTo(targets.at(-1)!);
+  expect(wheelAngles.at(-1)).toBeCloseTo(expeditionAngle(mode, targets.at(-1)!));
   expect(callbacks.onCue.mock.calls.filter(([cue]) => cue === 'lock')).toHaveLength(targets.length);
   expect(callbacks.onExpedition.mock.calls).toEqual([[mode, amount, multiplier]]);
   expect(callbacks.onMiniResult).not.toHaveBeenCalled();

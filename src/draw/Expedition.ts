@@ -48,7 +48,20 @@ export function tripCells({ game, round }: Trip): readonly Cell[] {
   return boards[game][round];
 }
 
-// A complete out-and-back sweep spends equal time above each arch.
+// Read the bearing on an ellipse driven by a uniform clock. Crossing the
+// short axis is fastest: the bridge midpoint or the two stars' alignment.
+const SHORT_AXIS = 0.85;
+const LONG_AXIS = 1.15;
+
+export function expeditionAngle(game: Expedition, phase: number): number {
+  const bridge = game === 'bridge';
+  const x = Math.cos(phase) * (bridge ? LONG_AXIS : SHORT_AXIS);
+  const y = Math.sin(phase) * (bridge ? SHORT_AXIS : LONG_AXIS);
+  const angle = Math.atan2(y, x);
+  return angle < 0 ? angle + 2 * Math.PI : angle;
+}
+
+// The seven arches remain equally wide on both passes.
 export function bridgePosition(angle: number) {
   const phase = angle / (Math.PI * 2);
   return boards.bridge[1].length * (1 - Math.abs(2 * (phase - Math.floor(phase)) - 1));
