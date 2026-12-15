@@ -3,6 +3,7 @@ import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 
 import { DRAW_LAYOUT, SingleHolePhysics } from '../draw/SingleHolePhysics';
 import { expeditionAngle, type Trip } from '../draw/Expedition';
+import type { Waterfall } from '../draw/Waterfall';
 import { towerLevels } from '../config/ballTower';
 import type { SingleHoleView } from '../draw/SingleHoleView';
 import type { JackpotWheelView } from './JackpotWheelView';
@@ -46,11 +47,12 @@ function prepareDraw(seed: number, targets: readonly number[], reducedMotion: bo
   const dials: (string | Trip)[] = [];
   const wheelAngles: number[] = [];
   let crossingAngle: number | undefined;
+  let waterfall: Waterfall | undefined;
   const display = {
     setChallengeProgress() {}, setStarPockets() {},
     setDial(name: string | Trip) { dials.push(name); }, setDisplay() {},
     setWheelAngle(angle: number) { wheelAngles.push(angle); },
-    screen: { showJpResult() {}, updateTide() {}, showTideResult() {} },
+    screen: { showJpResult() {}, updateTide() {}, updateWaterfall(board: Waterfall) { waterfall = board; }, showTrialResult() {} },
     updateBall(physics?: { collectionPoint?: { x: number; z: number } }) {
       const point = physics?.collectionPoint;
       if (point) crossingAngle = Math.atan2(point.z, point.x);
@@ -58,14 +60,59 @@ function prepareDraw(seed: number, targets: readonly number[], reducedMotion: bo
   } as unknown as SingleHoleView;
   const landings = vi.fn<(pocket: number, angle: number) => void>();
   const board = { update() {}, settle: landings, setLayers() {}, setPocketAwards() {} } as unknown as JackpotWheelView;
-  const callbacks = { onCue: vi.fn(), onIgnition: vi.fn(), onPrize: vi.fn(), onJackpotTower: vi.fn(), onReport: vi.fn(), onTypeLocked: vi.fn(), onMiniResult: vi.fn(), onExpedition: vi.fn(), onTidePrize: vi.fn() };
+  const callbacks = { onCue: vi.fn(), onIgnition: vi.fn(), onPrize: vi.fn(), onJackpotTower: vi.fn(), onReport: vi.fn(), onTypeLocked: vi.fn(), onMiniResult: vi.fn(), onExpedition: vi.fn(), onTrialPrize: vi.fn() };
   const flow = createJpcFlow(panel, display, { ember: board, star: board }, callbacks);
   function finish() {
     for (let frame = 0; frame < 60 * 600 && !flow.idle; frame += 1) flow.tick(1 / 60);
     expect(flow.idle).toBe(true);
   }
-  return { flow, finish, controls, dials, callbacks, wheelAngles, get crossingAngle() { return crossingAngle; }, landings, random };
+  return { flow, finish, controls, dials, callbacks, wheelAngles, get crossingAngle() { return crossingAngle; },
+    get waterfall() { return waterfall; }, landings, random };
 }
+
+it.each([[0, 400, '星泉瀑布 ×2'], [0xffffffff, 200, '星泉瀑布']] as const)(
+  'locks the physical multiplier for a waterfall, opening roll %i', (roll, amount, title) => {
+    const draw = prepareDraw(1, [], false, [roll, 893]);
+    const { flow, callbacks, finish, random } = draw;
+    flow.previewWaterfall();
+    flow.previewTide();
+    flow.open('jp');
+    expect(flow.trial).toBe('waterfall');
+    for (let i = 0; i < 60 * 40 && !draw.waterfall?.finished; i++) flow.tick(1 / 60);
+    expect(draw.waterfall!.state.blueSlots).toEqual([4, 3, 4, 1, 2]);
+    expect(draw.waterfall!.state.goldSlot).toBe(3);
+    expect(callbacks.onTrialPrize).not.toHaveBeenCalled();
+    finish();
+    flow.tick(1 / 30);
+    expect(callbacks.onTrialPrize.mock.calls).toEqual([[title, amount]]);
+    expect(callbacks.onCue.mock.calls.filter(([cue]) => cue === 'pocket')).toHaveLength(1);
+    expect(callbacks.onPrize).not.toHaveBeenCalled();
+    expect(random).toHaveBeenCalledTimes(2);
+  },
+);
+
+it('keeps all five blue slots on a gold retry and never pays a reset trial', () => {
+  const draw = prepareDraw(1, [], true, [0, 893, 7, 0xffffffff, 0]);
+  const { flow, controls, callbacks, finish } = draw;
+  flow.previewWaterfall();
+  for (let i = 0; i < 60 * 40 && !draw.waterfall?.gold; i++) flow.tick(1 / 60);
+  const before = draw.waterfall!.state;
+  expect(before.blueSlots).toHaveLength(5);
+  const retry = controls.get('#jp-draw-retry')!;
+  retry.hidden = false;
+  retry.dispatchEvent(new Event('click'));
+  expect(draw.waterfall!.state).toEqual(before);
+  expect(draw.waterfall!.gold).toBe(true);
+  finish();
+  expect(draw.waterfall!.landings.size).toBe(1);
+  expect(callbacks.onTrialPrize.mock.calls[0]![0]).toBe('星泉瀑布 ×2');
+  flow.previewWaterfall();
+  for (let i = 0; i < 180; i++) flow.tick(1 / 60);
+  flow.reset();
+  for (let i = 0; i < 600; i++) flow.tick(0.1);
+  expect(flow.idle).toBe(true);
+  expect(callbacks.onTrialPrize).toHaveBeenCalledTimes(1);
+});
 
 function runDraw(mode: 'jp' | 'balance' | 'star' | 'ember', seed: number, target: number, reducedMotion = true, boardSeeds: number[] = [], targets = [target]) {
   const draw = prepareDraw(seed, targets, reducedMotion, boardSeeds);
@@ -83,19 +130,19 @@ it('waits for three real centre landings and pays a doubled tide prize once', ()
   flow.previewTide();
   flow.previewTide();
   flow.open('jp');
-  expect(flow.playingTide).toBe(true);
+  expect(flow.trial).toBe('maze');
   for (let i = 0; i < 60 * 45 && callbacks.onCue.mock.calls.filter(([c]) => c === 'launch').length < 2; i++) {
     flow.tick(1 / 60);
   }
   expect(controls.get('#jpc-status')!.textContent).toContain('第 2 轮 · 已攒 50 球');
-  expect(callbacks.onTidePrize).not.toHaveBeenCalled();
+  expect(callbacks.onTrialPrize).not.toHaveBeenCalled();
   finish();
   flow.tick(1);
   expect(random).toHaveBeenCalledTimes(4);
-  expect(callbacks.onTidePrize.mock.calls).toEqual([[600, 2]]);
+  expect(callbacks.onTrialPrize.mock.calls).toEqual([['潮汐迷宫 ×2', 600]]);
   expect(callbacks.onPrize).not.toHaveBeenCalled();
   expect(callbacks.onTypeLocked).not.toHaveBeenCalled();
-  expect(flow.playingTide).toBe(false);
+  expect(flow.trial).toBeUndefined();
 });
 
 it('retains the tide bank across a relaunch and discards an unfinished draw on reset', () => {
@@ -108,13 +155,13 @@ it('retains the tide bank across a relaunch and discards an unfinished draw on r
   retry.dispatchEvent(new Event('click'));
   expect(status.textContent).toContain('第 2 轮 · 已攒 25 球');
   finish();
-  expect(callbacks.onTidePrize.mock.calls).toEqual([[33, 1]]);
+  expect(callbacks.onTrialPrize.mock.calls).toEqual([['潮汐迷宫', 33]]);
   flow.previewTide();
   flow.tick(1 / 30);
   flow.reset();
   expect(flow.idle).toBe(true);
   for (let i = 0; i < 600; i++) flow.tick(0.1);
-  expect(callbacks.onTidePrize).toHaveBeenCalledTimes(1);
+  expect(callbacks.onTrialPrize).toHaveBeenCalledTimes(1);
 });
 
 it.each([

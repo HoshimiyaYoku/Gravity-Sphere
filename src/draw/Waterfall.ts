@@ -61,6 +61,8 @@ export class Waterfall {
   private nextBall: number;
   private nextAt = 0.46;
   private switchAt = Infinity;
+  // Preserve the actual contact point for the result hold after the rigid body is removed.
+  readonly landings = new Map<number, { x: number; y: number; slot: number; at: number }>();
   readonly angles: number[];
   seconds = 0;
   state: WaterfallState;
@@ -135,6 +137,7 @@ export class Waterfall {
       if (y > FALLS.catchY) continue;
       const slot = FALLS.boundaries.findIndex((edge, i) => x >= edge && x < FALLS.boundaries[i + 1]!);
       if (slot < 0) continue;
+      this.landings.set(id, { x, y, slot, at: this.seconds });
       this.balls.delete(id);
       this.world.removeRigidBody(body);
       if (id === blueCount) {

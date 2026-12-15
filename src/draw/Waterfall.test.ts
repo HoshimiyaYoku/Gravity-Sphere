@@ -42,6 +42,13 @@ it('runs a shared multiball board, retires each ball once and reaches all seven 
       expect(goldAt - switchedAt).toBeGreaterThanOrEqual(FALLS.goldDelay - FALLS.step);
       expect(board.state.blueSlots).toHaveLength(5);
       expect(board.released).toBe(6);
+      expect(board.landings.size).toBe(6);
+      for (const [id, hit] of board.landings) {
+        expect(hit.y).toBeLessThanOrEqual(FALLS.catchY);
+        expect(hit.x).toBeGreaterThan(FALLS.boundaries[hit.slot]!);
+        expect(hit.x).toBeLessThan(FALLS.boundaries[hit.slot + 1]!);
+        if (id === 5) expect(hit.slot).toBe(board.state.goldSlot);
+      }
       for (let i = 0; i < 6; i++) expect(board.position(i)).toBeUndefined();
       board.state.blueSlots.forEach(slot => blue.add(slot));
       gold.add(board.state.goldSlot!);

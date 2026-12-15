@@ -1,6 +1,7 @@
 import { STAR_BALLS_PER_LEVEL, STAR_TOWER_RELEASE_BALLS, type BallTowerReward } from '../config/ballTower';
 import { FixedStepRunner } from '../core/FixedStepRunner';
 import { beginTide, TIDE, TideMaze, tideLanding, type TideRound } from '../draw/TideMaze';
+import { beginWaterfall, FALLS, Waterfall, waterfallScore, type WaterfallState } from '../draw/Waterfall';
 import { StarTowerDraw, STAR_POCKET_INCREMENT, EMBER_JACKPOT, EMBER_STAGE_AWARDS, JP_TYPES, RED_TARGETS, redAdvances, jpTypeAtWheelAngle, type JpType, type JpId } from '../draw/JpTypeDraw';
 import { BALANCE_DRAW_OPTIONS, MINI_DRAW_OPTIONS, indexAtWheelAngle, miniDrawIndexAtWheelAngle, type MiniDrawOption } from '../draw/miniGameDraw';
 import { DRAW_LAYOUT, DRAW_FEED_RAIL, DRAW_RAIL, isNearDrawMouth, SingleHolePhysics } from '../draw/SingleHolePhysics';
@@ -16,19 +17,19 @@ const DISPLAY_WHEEL_SPEED = 1; // radians per second
 const FULL_TURN = 2 * Math.PI;
 
 interface Callbacks {
-  onCue?: (cue: 'launch' | 'rim' | 'lock' | 'pocket') => void;
+  onCue?: (cue: 'launch' | 'rim' | 'lock' | 'pocket' | 'spark') => void;
   onIgnition: (amount: number, completed: boolean) => void;
   onTypeLocked: (label: string) => void;
   onMiniResult: (result: MiniDrawOption) => void;
   onExpedition: (game: Expedition, amount: number, multiplier: Trip['multiplier']) => void;
-  onTidePrize: (amount: number, multiplier: TideRound['multiplier']) => void;
+  onTrialPrize: (title: string, amount: number) => void;
   onPrize: (payout: number) => void;
   onJackpotTower: (reward: BallTowerReward) => void;
   onReport: (message: string, settled: boolean) => void;
 }
 
 type Mode = Dial | Trip;
-type Phase = 'idle' | 'rolling' | 'revealing' | 'between' | 'challenge' | 'maze' | 'complete' | 'error';
+type Phase = 'idle' | 'rolling' | 'revealing' | 'between' | 'challenge' | 'maze' | 'waterfall' | 'complete' | 'error';
 
 export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, boards: Record<JpId, JackpotWheelView>, callbacks: Callbacks) {
   function get<T extends HTMLElement>(id: string): T {
@@ -46,6 +47,9 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
   const tideRunner = new FixedStepRunner(TIDE.step, 8);
   let maze: TideMaze | undefined;
   let tideRound: TideRound | undefined;
+  const fallsRunner = new FixedStepRunner(FALLS.step, 8);
+  let falls: Waterfall | undefined;
+  let fallsRetry: WaterfallState | undefined;
 
   let mode: Mode = 'mini';
   let phase: Phase = 'idle';
@@ -90,6 +94,9 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
   }
 
   function reset(): void {
+    falls?.dispose();
+    falls = undefined;
+    fallsRetry = undefined;
     maze?.dispose();
     maze = undefined;
     tideRound = undefined;
@@ -272,15 +279,74 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     live.dispose();
     maze = undefined;
     tideRound = undefined;
+    finishTrial(TIDE.name, total, multiplier);
+  }
+
+  function finishTrial(name: string, total: number, bonus: 1 | 2) {
+    const title = name + (bonus === 2 ? ' ×2' : '');
     holdResult();
-    status.textContent = TIDE.name + (multiplier === 2 ? ' ×2' : '') + ' · WIN ' + total + ' 球 · 上轨发放';
-    cabinet.setDisplay(TIDE.name, status.textContent);
-    cabinet.screen.showTideResult(total);
-    callbacks.onTidePrize(total, multiplier);
+    status.textContent = title + ' · WIN ' + total + ' 球 · 上轨发放';
+    cabinet.setDisplay(title, 'WIN ' + total + ' 球 · 上轨发放');
+    cabinet.screen.showTrialResult(title, total);
+    callbacks.onTrialPrize(title, total);
     updateControls();
   }
 
+  function launchWaterfall(state: WaterfallState) {
+    falls?.dispose();
+    falls = undefined;
+    fallsRetry = state;
+    fallsRunner.reset();
+    retry.hidden = true;
+    revealElapsed = 0;
+    try {
+      falls = new Waterfall(crypto.getRandomValues(new Uint32Array(1))[0]!, state);
+      phase = 'waterfall';
+      cabinet.screen.updateWaterfall(falls);
+      announceWaterfall(falls);
+    } catch (error) {
+      console.error(error);
+      phase = 'error';
+      status.textContent = '引水轮未能启动，可复位剩余的抽选球。';
+      cabinet.setDisplay(FALLS.name, status.textContent, true);
+      retry.hidden = false;
+    }
+  }
+
+  function announceWaterfall(live: Waterfall) {
+    const { base, factor, total } = waterfallScore(live.state);
+    const title = FALLS.name + (live.state.bonus === 2 ? ' ×2' : '');
+    const progress = live.gold ? '金球定倍率' : '蓝球 ' + live.state.blueSlots.length + '/' + FALLS.sources.length;
+    status.textContent = title + ' · ' + (total === undefined ? progress + ' · 基础 ' + base + ' 球'
+      : '基础 ' + base + ' 球 · 金球 ×' + factor + ' · 合计 ' + total + ' 球');
+  }
+
+  function tickWaterfall(seconds: number) {
+    if (!falls) return;
+    const live = falls;
+    if (live.finished) {
+      revealElapsed += Math.min(seconds, 0.1);
+      if (revealElapsed < 1.95) return;
+      const { total } = waterfallScore(live.state);
+      live.dispose();
+      falls = undefined;
+      fallsRetry = undefined;
+      finishTrial(FALLS.name, total!, live.state.bonus);
+      return;
+    }
+    const { state, gold, released } = live;
+    fallsRunner.advance(seconds, () => live.step());
+    cabinet.screen.updateWaterfall(live);
+    if (live.released > released) callbacks.onCue?.('launch');
+    if (live.gold !== gold) callbacks.onCue?.('rim');
+    if (live.state !== state) callbacks.onCue?.(live.finished ? 'pocket' : 'spark');
+    if (live.state !== state || live.gold !== gold) announceWaterfall(live);
+    retry.hidden = live.finished || live.seconds < FALLS.retryAfter;
+    if (!retry.hidden) status.textContent = '仍有球未落槽。复位只重发未落槽的球，已收集的球数和开局倍率保留。';
+  }
+
   function tick(seconds: number): void {
+    if (phase === 'waterfall') return tickWaterfall(seconds);
     if (phase === 'maze') return tickTide(seconds);
     if (phase === 'between') {
       nextBallIn = Math.max(0, nextBallIn - Math.min(seconds, 0.1));
@@ -465,14 +531,20 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
 
   retry.addEventListener('click', () => {
     if (retry.hidden) return;
-    if (tideRound) launchTide(tideRound);
+    if (fallsRetry) launchWaterfall(falls?.state ?? fallsRetry);
+    else if (tideRound) launchTide(tideRound);
     else if (mode === 'jp' && activeJp) launchChallengeBall(activeJp);
     else start();
   });
   close.addEventListener('click', reset);
 
   return {
-    get playingTide() { return phase === 'maze'; },
+    get trial() { return phase === 'maze' || phase === 'waterfall' ? phase : undefined; },
+    previewWaterfall(): void {
+      if (phase !== 'idle') return;
+      reset();
+      launchWaterfall(beginWaterfall(crypto.getRandomValues(new Uint32Array(1))[0]! / 0x100000000));
+    },
     previewTide(): void {
       if (phase !== 'idle') return;
       reset();

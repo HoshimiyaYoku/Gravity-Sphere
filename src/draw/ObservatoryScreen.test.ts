@@ -5,6 +5,7 @@ import { ObservatoryScreen } from './ObservatoryScreen';
 import { StarTowerDraw } from './JpTypeDraw';
 import { beginTrip, CHEST_DURATION } from './Expedition';
 import { beginTide, type TideMaze } from './TideMaze';
+import { beginWaterfall, type Waterfall } from './Waterfall';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -24,6 +25,40 @@ function instrument(reducedMotion = false) {
   labels.length = 0;
   return { screen, labels };
 }
+
+it('switches the same seven cells from base awards to multipliers and shows the complete payout', () => {
+  const { screen, labels } = instrument(true);
+  const board = {
+    state: beginWaterfall(0), angles: [0, 0], seconds: 0, gold: false,
+    position: () => undefined, landings: new Map(),
+  } as unknown as Waterfall;
+  screen.updateWaterfall(board);
+  screen.renderIfDirty();
+  expect(labels).toContain('+6');
+  expect(labels).not.toContain('×10');
+  const glass = screen.group.children[0] as THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  const version = glass.material.map!.version;
+  board.seconds = 0.3;
+  screen.updateWaterfall(board);
+  screen.tick(1 / 60);
+  screen.renderIfDirty();
+  expect(glass.material.map!.version).toBe(version);
+  labels.length = 0;
+  Object.assign(board, { gold: true, state: { bonus: 2, blueSlots: [4, 3, 4, 1, 2] } });
+  screen.updateWaterfall(board);
+  screen.renderIfDirty();
+  expect(labels).toContain('×10');
+  expect(labels).toContain('金槽可得 400 球');
+  expect(labels).not.toContain('+6');
+  board.state = { ...board.state, goldSlot: 3 };
+  screen.updateWaterfall(board);
+  screen.renderIfDirty();
+  expect(labels).toContain('20 × 10 × 2 = 400');
+  screen.setDial('idle');
+  screen.renderIfDirty();
+  expect(screen.group.getObjectByName('星泉瀑布')!.visible).toBe(false);
+  screen.dispose();
+});
 
 it('moves the maze ball independently of the readout and clears the board on a new draw', () => {
   const { screen, labels } = instrument();

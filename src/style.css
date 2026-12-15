@@ -216,19 +216,23 @@ button, select, input { font: inherit; }
 .feed-settings .select-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
 select { min-width: 0; padding: 6px; color: var(--ink); background: #f6f3e8; border: 1px solid #a8ac9c; border-radius: 2px; }
 .feed-controls .button { background: #dae4d8; border-color: #9bab99; }
-.tide-trial { margin: 12px 0; }
-.tide-trial .button {
-  display: flex; align-items: center; justify-content: space-between;
-  width: 100%; min-height: 44px; padding: 8px 13px;
+.machine-trials { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 12px 0; }
+.machine-trials .button {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  width: 100%; min-height: 58px; padding: 7px 3px;
   border: 1px solid #83633b; color: #ffe5a9;
   background: radial-gradient(circle at 65% 140%, #1c6670, transparent 58%), #15384a;
   box-shadow: inset 0 0 0 3px #15384a, inset 0 0 0 4px #bb965887;
 }
-.tide-trial .button:enabled:hover { color: #fffcd9; border-color: #244a40; background-color: #234c54; }
-.tide-trial strong { display: flex; align-items: center; gap: 8px; font: bold 17px 'Songti SC', serif; letter-spacing: .08em; }
-.tide-trial strong::before { content: ''; width: 24px; height: 24px; background: currentColor; mask: url('./art/icons/meridian-ring.svg') center / contain no-repeat; }
-.tide-trial span { color: #aff3df; font-size: 13px; }
-.tide-trial p { margin: 6px 0 0; font-size: 12px; color: var(--muted); line-height: 1.5; }
+.machine-trials .button:enabled:hover { color: #fffcd9; border-color: #244a40; background-color: #234c54; }
+.machine-trials strong { display: flex; align-items: center; gap: 4px; font: bold clamp(13px, 3.7vw, 17px) 'Songti SC', serif; letter-spacing: .08em; }
+.machine-trials strong::before { content: ''; width: 24px; height: 24px; background: currentColor; mask: url('./art/icons/meridian-ring.svg') center / contain no-repeat; }
+.machine-trials span { color: #aff3df; font-size: 13px; }
+.machine-trials #test-waterfall { background: linear-gradient(120deg, #302447, #233e66); }
+.machine-trials #test-waterfall:enabled:hover { background: #374f82; }
+.machine-trials #test-waterfall strong::before { mask-image: url('./art/icons/jackpot-star.svg'); }
+.machine-trials #test-waterfall span { color: #ace5ff; }
+.machine-trials p { grid-column: 1 / -1; margin: 0; font-size: 12px; color: var(--muted); line-height: 1.5; }
 .feed-controls { grid-template-columns: 1fr auto; }
 .adaptive-feed { display: flex; align-items: center; gap: 5px; font-size: 12px; margin-top: 9px; cursor: pointer; }
 .adaptive-feed input { margin: 0; accent-color: #25594e; }

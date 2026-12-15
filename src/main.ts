@@ -10,7 +10,6 @@ import { DEFAULT_TUNING, EXPERIMENT_CONFIG } from './config/experiment';
 import { SeededRandom } from './core/SeededRandom';
 import { batchInterval, DrawSchedule } from './draw/DrawSchedule';
 import { EMBER_JACKPOT } from './draw/JpTypeDraw';
-import { TIDE } from './draw/TideMaze';
 import { explorationAt, EXPEDITIONS, RelicVault } from './draw/Expedition';
 import { earnsCharge, energyDraw, FRONT_CHARGE_CHANCE, MINI_DRAW_CHARGE, MINI_DRAW_INTERVAL, MINI_GAME_BALLS, SUPPLY_RELIEF_LOSS } from './draw/miniGameDraw';
 import { PushTableExperiment, type ExperimentEvent, type ExperimentSnapshot } from './experiment/PushTableExperiment';
@@ -36,8 +35,9 @@ async function boot(): Promise<void> {
   const recoveryLabels = { ember: element('recovery-ember'), star: element('recovery-star') };
   const testPayout = element<HTMLButtonElement>('test-payout');
   const testTower = element<HTMLButtonElement>('tower-star');
-  const testMaze = element<HTMLButtonElement>('test-maze');
-  const mazeAction = element('maze-action');
+  const trials = (['waterfall', 'maze'] as const).map(id => ({
+    id, button: element<HTMLButtonElement>('test-' + id), action: element(id + '-action'),
+  }));
   const runState = element('run-state');
   const feed = element('feed-status');
   const stats = element('debug-stats');
@@ -96,7 +96,7 @@ async function boot(): Promise<void> {
   const soundButton = element<HTMLButtonElement>('cabinet-sound');
   const musicButton = element<HTMLButtonElement>('cabinet-music');
   let cabinetPaused = false;
-  let returnFromMaze = false;
+  let returnFromTrial = false;
   const showSoundSetting = () => {
     musicButton.disabled = !audio.supported;
     musicButton.textContent = !audio.supported ? '音乐不可用' : audio.music ? '音乐 开' : '音乐 关';
@@ -330,9 +330,12 @@ async function boot(): Promise<void> {
     const waiting = queued ? `普通待投 ${queued}` : '';
     feed.textContent = [stress, waiting, snapshot.rewardQueued ? `上层奖励待放 ${snapshot.rewardQueued}` : ''].filter(Boolean).join(' · ');
     feed.hidden = !feed.textContent;
-    testMaze.disabled = stressMode || snapshot.paused || !jpc.idle || vault.opening || experiment.cabinet.screen.revealingPrize;
-    const action = stressMode ? '压测中' : snapshot.paused ? '已暂停' : jpc.playingTide ? '水道运行中' : testMaze.disabled ? '抽选中' : '启动试玩';
-    if (mazeAction.textContent !== action) mazeAction.textContent = action;
+    for (const { id, button, action } of trials) {
+      button.disabled = trialBlocked();
+      const hint = stressMode ? '压测中' : snapshot.paused ? '已暂停' : jpc.trial === id ? '水道运行中'
+        : button.disabled ? '抽选中' : '启动试玩';
+      if (action.textContent !== hint) action.textContent = hint;
+    }
     for (const id of ['test-ring', 'test-triple', 'test-bridge', 'test-resonance', 'test-double']) {
       element<HTMLButtonElement>(id).disabled = stressMode || !jpc.idle;
     }
@@ -403,12 +406,12 @@ async function boot(): Promise<void> {
       }
       miniCooldown = Math.max(0, miniCooldown - Math.min(seconds, 0.1));
       jpc.tick(seconds);
-      if (returnFromMaze && jpc.idle && !experiment.cabinet.screen.revealingPrize) focusScreen(false);
+      if (returnFromTrial && jpc.idle && !experiment.cabinet.screen.revealingPrize) focusScreen(false);
       while (!stressMode && miniCharge >= MINI_DRAW_CHARGE) {
         miniCharge -= MINI_DRAW_CHARGE;
         vault.add(energyDraw(chargeRandom.next(), account.net));
       }
-      vault.tick(seconds, beginChest, deliverSupply, jpc.playingTide || experiment.cabinet.screen.revealingPrize || experiment.cabinet.screen.multiDraw);
+      vault.tick(seconds, beginChest, deliverSupply, !!jpc.trial || experiment.cabinet.screen.revealingPrize || experiment.cabinet.screen.multiDraw);
       if (!stressMode && !coreInPlay && account.coresDue && experiment.requestQualification()) {
         coreInPlay = true;
         experiment.cabinet.screen.win('核心修复', 'qualification');
@@ -443,7 +446,7 @@ async function boot(): Promise<void> {
   }, quality);
   const screenFocus = element<HTMLButtonElement>('screen-focus');
   function focusScreen(closeUp: boolean) {
-    returnFromMaze = false;
+    returnFromTrial = false;
     experiment.setScreenFocus(closeUp);
     screenFocus.setAttribute('aria-pressed', String(closeUp));
     screenFocus.textContent = closeUp ? '返回全景' : '主屏近景';
@@ -494,11 +497,11 @@ async function boot(): Promise<void> {
       experiment.awardBalls(amount);
       appendLog(`${EXPEDITIONS[game]}${multiplier === 2 ? ' ×2' : ''} · WIN ${amount} 球`);
     },
-    onTidePrize: (amount, multiplier) => {
+    onTrialPrize: (title, amount) => {
       miniCooldown = MINI_DRAW_INTERVAL;
       playPrize(amount >= 200);
       experiment.awardBalls(amount);
-      appendLog(`${TIDE.name}${multiplier === 2 ? ' ×2' : ''} · WIN ${amount} 球 · 上轨待发`);
+      appendLog(`${title} · WIN ${amount} 球 · 上轨待发`);
     },
     onJackpotTower: (reward) => {
       playPrize(reward.payout >= STAR_TOWER_RELEASE_BALLS);
@@ -552,7 +555,7 @@ async function boot(): Promise<void> {
   }
 
   function clearPending(): void {
-    if (returnFromMaze) focusScreen(false);
+    if (returnFromTrial) focusScreen(false);
     schedule = new DrawSchedule();
     coreInPlay = false;
     vault.reset();
@@ -686,14 +689,20 @@ async function boot(): Promise<void> {
       experiment.startCrowdStress(count);
     });
   }
-  testMaze.addEventListener('click', () => {
-    if (stressMode || cabinetPaused || !jpc.idle || vault.opening || experiment.cabinet.screen.revealingPrize) return;
-    if (screenFocus.getAttribute('aria-pressed') !== 'true') {
-      focusScreen(true);
-      returnFromMaze = true;
-    }
-    jpc.previewTide();
-  });
+  function trialBlocked() {
+    return stressMode || cabinetPaused || !jpc.idle || vault.opening || experiment.cabinet.screen.revealingPrize;
+  }
+  for (const { id, button } of trials) {
+    button.addEventListener('click', () => {
+      if (trialBlocked()) return;
+      if (screenFocus.getAttribute('aria-pressed') !== 'true') {
+        focusScreen(true);
+        returnFromTrial = true;
+      }
+      if (id === 'waterfall') jpc.previewWaterfall();
+      else jpc.previewTide();
+    });
+  }
   element('test-triple').addEventListener('click', () => {
     if (!stressMode && jpc.idle) jpc.open('mini', 3);
   });

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { PANEL_HEIGHT, PANEL_WIDTH } from '../art/observatory';
+import { plate } from '../art/displayPlate';
 import { jewel } from '../art/relics';
 import { TIDE, tideLanding, type TideMaze, type TideRound } from './TideMaze';
 
@@ -99,19 +100,6 @@ export function paintTide(c: Ink, state: TideRound, slot: number | undefined, pe
     }
   });
   c.restore();
-}
-
-function plate(width: number, height: number, paint: (c: Ink) => void) {
-  const canvas = document.createElement('canvas');
-  canvas.width = width * 2;
-  canvas.height = height * 2;
-  const ctx = canvas.getContext('2d')!;
-  ctx.scale(2, 2); ctx.translate(width / 2, height / 2);
-  paint(ctx);
-  const map = new THREE.CanvasTexture(canvas);
-  map.colorSpace = THREE.SRGBColorSpace;
-  return new THREE.Mesh(new THREE.PlaneGeometry(width, height),
-    new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, toneMapped: false, fog: false }));
 }
 
 export class TideMazeView {

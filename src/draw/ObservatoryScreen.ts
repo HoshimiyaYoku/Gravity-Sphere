@@ -10,8 +10,10 @@ import { indexAtWheelAngle, MINI_DRAW_CHARGE, type MiniDrawOption } from './mini
 import { dialSectors, type SupplyReward } from './rewardArt';
 import { SupplyReceipt } from './SupplyReceipt';
 import { FrontDropBanner } from './FrontDropBanner';
-import { TIDE, type TideMaze, type TideRound } from './TideMaze';
+import type { TideMaze, TideRound } from './TideMaze';
 import { TideMazeView, paintTide } from './TideMazeView';
+import type { Waterfall, WaterfallState } from './Waterfall';
+import { paintWaterfall, WaterfallView } from './WaterfallView';
 import { EXPEDITIONS, expeditionSample, GOLD_AWARD, type Expedition, type Trip } from './Expedition';
 
 export const SCREEN_WIDTH = 4.18;
@@ -22,7 +24,7 @@ const glyphY = (H / 2 - 198) * pixel;
 const turn = 2 * Math.PI;
 
 export type Dial = 'mini' | 'balance' | 'jp';
-type Page = 'idle' | 'dial' | 'result' | 'challenge' | 'jp-result' | 'fault' | 'maze';
+type Page = 'idle' | 'dial' | 'result' | 'challenge' | 'jp-result' | 'fault' | 'maze' | 'waterfall';
 type TowerPhase = TableSimulation['towerPhase'];
 type Qualification = TableSimulation['qualification'];
 const phaseNames: Record<TowerPhase, string> = {
@@ -84,6 +86,10 @@ export class ObservatoryScreen {
   private maze?: TideMazeView;
   private mazeRound?: TideRound;
   private mazeSlot?: number;
+  private waterfall?: WaterfallView;
+  private fallsState?: WaterfallState;
+  private goldPhase = false;
+  private get showingTrial() { return this.page === 'maze' || this.page === 'waterfall'; }
   private trip?: Trip;
   private tripResult = false;
   private tripAngle = 0;
@@ -335,8 +341,22 @@ export class ObservatoryScreen {
     this.maze.update(maze, this.reducedMotion.matches);
   }
 
-  showTideResult(total: number) {
-    this.win(TIDE.name + (this.mazeRound?.multiplier === 2 ? ' ×2' : ''), total);
+  updateWaterfall(board: Waterfall) {
+    if (!this.waterfall) {
+      this.waterfall = new WaterfallView(pixel);
+      this.group.add(this.waterfall.group);
+    }
+    if (this.page !== 'waterfall' || this.fallsState !== board.state || this.goldPhase !== board.gold) {
+      this.page = 'waterfall';
+      this.fallsState = board.state;
+      this.goldPhase = board.gold;
+      this.dirty = true;
+    }
+    this.waterfall.update(board, this.reducedMotion.matches);
+  }
+
+  showTrialResult(title: string, total: number) {
+    this.win(title, total);
     this.tripResult = true;
     this.showResult('core');
   }
@@ -408,7 +428,7 @@ export class ObservatoryScreen {
 
   tick(seconds: number) {
     const dt = Math.min(seconds, 0.1);
-    if (this.page !== 'maze') this.frontDrop.tick(dt, this.reducedMotion.matches);
+    if (!this.showingTrial) this.frontDrop.tick(dt, this.reducedMotion.matches);
     const showingSupply = this.supply.visible;
     this.supply.tick(dt, this.reducedMotion.matches, this.idleChest, this.charge,
       this.page === 'dial' || this.page === 'challenge' || this.page === 'jp-result',
@@ -431,6 +451,7 @@ export class ObservatoryScreen {
   }
 
   private showMode(): ShowMode {
+    if (this.page === 'waterfall') return this.fallsState?.goldSlot !== undefined ? 'locked' : this.goldPhase ? 'rim' : 'draw';
     if (this.page === 'maze') return this.mazeSlot === undefined ? 'draw' : 'locked';
     if (this.page === 'challenge') return this.jp;
     if (this.page === 'dial') {
@@ -468,7 +489,7 @@ export class ObservatoryScreen {
   }
 
   private animateGlass() {
-    if (this.page === 'maze') return;
+    if (this.showingTrial) return;
     const still = this.reducedMotion.matches;
     const t = still ? 0 : this.show.time;
     this.animateSparks(still);
@@ -516,12 +537,14 @@ export class ObservatoryScreen {
     const ctx = this.ctx;
     ctx.drawImage(this.back, 0, 0);
     if (this.maze) this.maze.group.visible = this.page === 'maze';
-    this.notifications.visible = this.page !== 'maze';
-    if (this.page === 'maze' && this.mazeRound) {
+    if (this.waterfall) this.waterfall.group.visible = this.page === 'waterfall';
+    this.notifications.visible = !this.showingTrial;
+    if (this.showingTrial) {
       this.ring.visible = this.seal.visible = this.wheel.visible = this.pointer.visible = false;
       this.motes.visible = this.sparks.visible = this.corona.visible = false;
       for (const lane of this.companions) lane.pointer.visible = lane.wheel.visible = false;
-      paintTide(ctx, this.mazeRound, this.mazeSlot, this.pending, this.paused);
+      if (this.page === 'waterfall') paintWaterfall(ctx, this.fallsState!, this.goldPhase, this.pending, this.paused);
+      else paintTide(ctx, this.mazeRound!, this.mazeSlot, this.pending, this.paused);
       this.textMap.needsUpdate = true;
       return;
     }
@@ -704,6 +727,7 @@ export class ObservatoryScreen {
     for (const { wheel } of this.companions) (wheel.material as THREE.Material).dispose();
     this.frontDrop.dispose();
     this.maze?.dispose();
+    this.waterfall?.dispose();
     this.coronaMap.dispose();
     this.supply.dispose();
     for (const wedge of this.wedges.values()) wedge.dispose();
