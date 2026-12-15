@@ -3,17 +3,27 @@ const { chromium } = require('playwright-core');
 const assert = require('node:assert/strict');
 const seconds = Number(process.argv[2] || 1800);
 const batch = Number(process.argv[3] || 6);
+const opening = Number(process.argv[4] || 240);
+assert([240, 1000].includes(opening), 'opening must be 240 or 1000');
 
 async function run(browser) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   page.on('crash', () => errors.push('renderer crash'));
-  await page.goto('http://127.0.0.1:4287/');
-  await page.waitForFunction(() => document.querySelector('#active-balls').textContent === '240');
+  await page.goto('http://127.0.0.1:4287/?opening=' + opening);
+  await page.waitForFunction(n => Number(document.querySelector('#active-balls').textContent) === n, opening);
   await page.selectOption('#feed-count', String(batch));
   await page.evaluate(() => {
     window.playEvents = [];
+    // A short reveal or a whole rapid draw can fall between five-second samples.
+    const start = performance.now();
+    window.drawEvents = [];
+    new MutationObserver(changes => {
+      for (const change of changes) for (const el of change.addedNodes) {
+        window.drawEvents.push({ ms: Math.round(performance.now() - start), status: el.textContent });
+      }
+    }).observe(document.querySelector('#jpc-status'), {childList:true});
     new MutationObserver(changes => {
       for (const change of changes) for (const el of change.addedNodes) {
         if (!el.textContent.includes('ball-')) window.playEvents.push(el.textContent);
@@ -36,13 +46,14 @@ async function run(browser) {
         topUps: count('top-ups'), net: count('net'), pending: txt('pending-status'),
         stats: txt('debug-stats'), repair: txt('repair-status'), draw: txt('jpc-status'), interval: txt('auto-interval'),
         heapMB: Math.round(performance.memory.usedJSHeapSize / 1048576),
-        lost: el('scene').getContext('webgl2').isContextLost(), events: window.playEvents.splice(0) };
+        lost: el('scene').getContext('webgl2').isContextLost(), events: window.playEvents.splice(0),
+        drawEvents: window.drawEvents.splice(0) };
       if (balance < 24) el('account-top-up').click();
       if (auto.getAttribute('aria-pressed') !== 'true') auto.click();
       return snapshot;
     });
     const now = Date.now();
-    console.log(JSON.stringify({s:(now-start)/1000, ...sample, errors}));
+    console.log(JSON.stringify({s:(now-start)/1000, opening, batch, ...sample, errors}));
     assert.deepEqual(errors, []);
     assert(!sample.lost);
     assert.equal(sample.net, sample.returned + sample.awards - sample.spent);
