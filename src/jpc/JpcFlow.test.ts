@@ -11,8 +11,8 @@ import { createJpcFlow } from './JpcFlow';
 beforeAll(async () => { await RAPIER.init(); });
 afterEach(() => vi.unstubAllGlobals());
 
-function collectionSeconds(seed: number): number {
-  const draw = new SingleHolePhysics(seed);
+function collectionSeconds(seed: number, profile: 'classic' | 'rapid' | 'expedition'): number {
+  const draw = new SingleHolePhysics(seed, profile);
   let steps = 1;
   try {
     while (steps <= 65 / DRAW_LAYOUT.stepSeconds && !draw.step()) steps += 1;
@@ -23,8 +23,8 @@ function collectionSeconds(seed: number): number {
   return steps * DRAW_LAYOUT.stepSeconds;
 }
 
-function prepareDraw(seed: number, targets: readonly number[], reducedMotion: boolean, boardSeeds: number[]) {
-  const elapsed = collectionSeconds(seed);
+function prepareDraw(seed: number, targets: readonly number[], reducedMotion: boolean, boardSeeds: number[], profile: 'classic' | 'rapid' | 'expedition' = 'classic') {
+  const elapsed = collectionSeconds(seed, profile);
   const turn = 2 * Math.PI;
   const phases = targets.map(angle => {
     const phase = ((angle - elapsed) % turn + turn) % turn;
@@ -34,7 +34,7 @@ function prepareDraw(seed: number, targets: readonly number[], reducedMotion: bo
   vi.stubGlobal('matchMedia', () => ({ matches: reducedMotion }));
   const random = vi.fn((buffer: Uint32Array) => {
     buffer[0] = buffer.length === 1 ? boardSeeds.shift() ?? seed : seed;
-    if (buffer.length > 1) buffer[1] = phases.shift() ?? 0;
+    for (let i = 1; i < buffer.length; i++) buffer[i] = phases.shift() ?? 0;
     return buffer;
   });
   vi.stubGlobal('crypto', { getRandomValues: random });
@@ -58,7 +58,7 @@ function prepareDraw(seed: number, targets: readonly number[], reducedMotion: bo
   } as unknown as SingleHoleView;
   const landings = vi.fn<(pocket: number, angle: number) => void>();
   const board = { update() {}, settle: landings, setLayers() {}, setPocketAwards() {} } as unknown as JackpotWheelView;
-  const callbacks = { onCue: vi.fn(), onGateResult: vi.fn(), onPrize: vi.fn(), onJackpotTower: vi.fn(), onReport: vi.fn(), onTypeLocked: vi.fn(), onMiniResult: vi.fn(), onExpedition: vi.fn() };
+  const callbacks = { onCue: vi.fn(), onIgnition: vi.fn(), onPrize: vi.fn(), onJackpotTower: vi.fn(), onReport: vi.fn(), onTypeLocked: vi.fn(), onMiniResult: vi.fn(), onExpedition: vi.fn() };
   const flow = createJpcFlow(panel, display, { ember: board, star: board }, callbacks);
   function finish() {
     for (let frame = 0; frame < 60 * 600 && !flow.idle; frame += 1) flow.tick(1 / 60);
@@ -67,21 +67,15 @@ function prepareDraw(seed: number, targets: readonly number[], reducedMotion: bo
   return { flow, finish, controls, dials, callbacks, wheelAngles, get crossingAngle() { return crossingAngle; }, landings, random };
 }
 
-function runDraw(mode: 'gate' | 'jp' | 'balance' | 'star' | 'ember', seed: number, target: number, reducedMotion = true, boardSeeds: number[] = [], gateTargets = [target]) {
-  const draw = prepareDraw(seed, gateTargets, reducedMotion, boardSeeds);
-  for (const _ of gateTargets) {
+function runDraw(mode: 'jp' | 'balance' | 'star' | 'ember', seed: number, target: number, reducedMotion = true, boardSeeds: number[] = [], targets = [target]) {
+  const draw = prepareDraw(seed, targets, reducedMotion, boardSeeds);
+  for (const _ of targets) {
     if (mode === 'star' || mode === 'ember') draw.flow.previewChallenge(mode);
     else draw.flow.open(mode);
     draw.finish();
   }
   return draw;
 }
-
-it.each([[0, true], [Math.PI / 3, false]] as const)('resolves the automatic gate from screen angle %f with the same ball trajectory', (angle, passed) => {
-  const { callbacks } = runDraw('gate', 1, angle);
-  expect(callbacks.onGateResult.mock.calls).toEqual([[passed, false, passed ? 0 : 50]]);
-  expect(callbacks.onTypeLocked).not.toHaveBeenCalled();
-});
 
 it.each([
   ['bridge', [0.1], 1, 3],
@@ -91,7 +85,7 @@ it.each([
   ['bridge', [Math.PI / 2, Math.PI / 2, Math.PI / 2], 2, 600],
 ] as const)('locks %s at each crossing, rolls the multiplier once and delivers only the total', (mode, targets, multiplier, amount) => {
   const roll = multiplier === 2 ? 0 : 0xffffffff;
-  const { flow, finish, callbacks, dials, wheelAngles, random } = prepareDraw(1, targets, mode === 'resonance', [roll]);
+  const { flow, finish, callbacks, dials, wheelAngles, random } = prepareDraw(1, targets, mode === 'resonance', [roll], 'expedition');
   flow.open(mode);
   finish();
   expect(random.mock.calls.map(([buffer]) => buffer.length)).toEqual([1, ...targets.map(() => 2)]);
@@ -104,7 +98,7 @@ it.each([
 });
 
 it('keeps the bank and multiplier on a second-round relaunch, then resets both for a new trip', () => {
-  const { flow, finish, callbacks, controls, dials } = prepareDraw(1, [Math.PI / 2, 0.1, 0.1, 0.1], true, [0, 0xffffffff]);
+  const { flow, finish, callbacks, controls, dials } = prepareDraw(1, [Math.PI / 2, 0.1, 0.1, 0.1], true, [0, 0xffffffff], 'expedition');
   flow.open('bridge');
   for (let i = 0; i < 60 * 80 && dials.length < 2; i++) flow.tick(1 / 60);
   expect(callbacks.onExpedition).not.toHaveBeenCalled();
@@ -196,8 +190,16 @@ it('releases a 3000-value tower and keeps drawing until a stop pocket', () => {
   expect(towerLevels(callbacks.onJackpotTower.mock.calls[0]![0])).toBe(24);
 });
 
-it('keeps ignition progress across individual draws and a miss', () => {
-  const { callbacks, dials } = runDraw('gate', 1, 0, true, [], [0, Math.PI / 3, 0, 0, 0]);
-  expect(dials).toEqual(Array(5).fill('gate'));
-  expect(callbacks.onGateResult.mock.calls).toEqual([[true, false, 0], [false, false, 50], [true, false, 0], [true, true, 0], [true, false, 0]]);
+it('locks three different rewards on one physical crossing and carries extra ignition forward', () => {
+  const { flow, finish, callbacks } = prepareDraw(1, [Math.PI, Math.PI / 12, Math.PI, 0], false, [], 'rapid');
+  flow.open('mini', 3);
+  finish();
+  expect(callbacks.onCue.mock.calls.filter(([cue]) => cue === 'lock')).toHaveLength(1);
+  expect(callbacks.onMiniResult.mock.calls.map(([p]) => p.label)).toEqual(['20 球', '点火 +2', '点火 +2']);
+  expect(callbacks.onIgnition.mock.calls).toEqual([[2, false], [2, true]]);
+  expect(flow.ignitionProgress).toBe(1);
+  flow.open('mini');
+  finish();
+  expect(flow.ignitionProgress).toBe(2);
+  expect(callbacks.onTypeLocked).not.toHaveBeenCalled();
 });

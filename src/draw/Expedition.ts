@@ -2,7 +2,9 @@ import { indexAtWheelAngle, type energyDraw } from './miniGameDraw';
 
 export const EXPEDITIONS = { bridge: '星桥寻宝', resonance: '双星共鸣' } as const;
 export type Expedition = keyof typeof EXPEDITIONS;
-export const CHESTS_PER_TRIP = 3;
+export function explorationAt(roll: number): Expedition {
+  return roll < 0.5 ? 'bridge' : 'resonance';
+}
 export const OPEN_AT = 0.84;
 export const CHEST_DURATION = 2.65;
 type Supply = ReturnType<typeof energyDraw>;
@@ -72,12 +74,6 @@ export function expeditionSample(trip: Trip, angle: number) {
 export class RelicVault {
   private queue: Supply[] = [];
   private elapsed = 0;
-  private unlocked = 0;
-  private played = 0;
-  progress = 0;
-
-  get next(): Expedition { return this.unlocked % 2 ? 'resonance' : 'bridge'; }
-  get pending() { return this.unlocked - this.played; }
   get opening() { return this.queue.length > 0; }
 
   add(reward: Supply) { this.queue.push(reward); }
@@ -89,11 +85,6 @@ export class RelicVault {
     const previous = this.elapsed;
     this.elapsed += Math.min(seconds, 0.1);
     if (previous < OPEN_AT && this.elapsed >= OPEN_AT) {
-      this.progress++;
-      if (this.progress === CHESTS_PER_TRIP) {
-        this.progress = 0;
-        this.unlocked++;
-      }
       deliver(prize);
     }
     if (this.elapsed >= CHEST_DURATION) {
@@ -102,13 +93,8 @@ export class RelicVault {
     }
   }
 
-  take(): Expedition | undefined {
-    if (!this.pending) return;
-    return this.played++ % 2 ? 'resonance' : 'bridge';
-  }
-
   reset() {
     this.queue.length = 0;
-    this.elapsed = this.unlocked = this.played = this.progress = 0;
+    this.elapsed = 0;
   }
 }

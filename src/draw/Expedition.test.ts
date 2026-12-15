@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { beginTrip, DOUBLE_CHANCE, expeditionSample, GOLD_SHARE, RelicVault, tripCells, type Trip } from './Expedition';
+import { beginTrip, explorationAt, DOUBLE_CHANCE, expeditionSample, GOLD_SHARE, RelicVault, tripCells, type Trip } from './Expedition';
 
 it('samples seven bridges for equal spans on each pass, including both turnarounds', () => {
   const trip = beginTrip('bridge', DOUBLE_CHANCE);
@@ -59,7 +59,7 @@ it.each([['bridge', 32928, 480], ['resonance', 49152, 510]] as const)(
     expect(results.filter(n => n === 600)).toHaveLength(2);
   });
 
-it('holds through another reveal, releases each fixed result once and alternates earned trips', () => {
+it('holds through another reveal, releases each fixed result once without auto-starting trips', () => {
   const vault = new RelicVault();
   const begin = vi.fn(), deliver = vi.fn();
   const rewards = [3, 'wheel', 50, 6, 10, 3, 'wheel'] as const;
@@ -73,14 +73,14 @@ it('holds through another reveal, releases each fixed result once and alternates
   for (let i = 0; i < 200; i++) vault.tick(0.1, begin, deliver);
   expect(begin.mock.calls).toEqual(rewards.map(r => [r]));
   expect(deliver.mock.calls).toEqual(begin.mock.calls);
-  expect(vault.progress).toBe(1);
-  expect(vault.pending).toBe(2);
-  expect([vault.take(), vault.take(), vault.take()]).toEqual(['bridge', 'resonance', undefined]);
   vault.add(6);
   vault.tick(0.1, begin, deliver);
   vault.reset();
   for (let i = 0; i < 30; i++) vault.tick(0.1, begin, deliver);
   expect(deliver).toHaveBeenCalledTimes(7);
   expect(vault.opening).toBe(false);
-  expect(vault.progress).toBe(0);
+});
+
+it('chooses a fresh exploration from either half of the roll', () => {
+  expect([0, 0.499, 0.5, 0.999].map(explorationAt)).toEqual(['bridge', 'bridge', 'resonance', 'resonance']);
 });

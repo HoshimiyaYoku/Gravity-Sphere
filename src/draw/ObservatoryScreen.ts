@@ -4,14 +4,13 @@ import { PANEL_HEIGHT as H, PANEL_WIDTH as W, coronaPlate, sealAtlas, seals, sta
 import { CabinetShow, type ShowMode } from '../art/CabinetShow';
 import { STAR_TOWER_RELEASE_BALLS, towerLevels, type BallTowerReward } from '../config/ballTower';
 import type { TableSimulation } from '../experiment/TableSimulation';
-import type { ChanceMode } from './GateChallenge';
 import { STAR_POCKET_AWARDS, type JpId } from './JpTypeDraw';
 import { indexAtWheelAngle, MINI_DRAW_CHARGE, type MiniDrawOption } from './miniGameDraw';
 
 import { dialSectors, type SupplyReward } from './rewardArt';
 import { SupplyReceipt } from './SupplyReceipt';
 import { FrontDropBanner } from './FrontDropBanner';
-import { CHESTS_PER_TRIP, EXPEDITIONS, expeditionSample, GOLD_AWARD, type Expedition, type Trip } from './Expedition';
+import { EXPEDITIONS, expeditionSample, GOLD_AWARD, type Expedition, type Trip } from './Expedition';
 
 export const SCREEN_WIDTH = 4.18;
 export const SCREEN_HEIGHT = SCREEN_WIDTH * H / W;
@@ -20,14 +19,14 @@ const glyphX = (787 - W / 2) * pixel;
 const glyphY = (H / 2 - 198) * pixel;
 const turn = 2 * Math.PI;
 
-export type Dial = 'mini' | 'balance' | 'jp' | ChanceMode;
+export type Dial = 'mini' | 'balance' | 'jp';
 type Page = 'idle' | 'dial' | 'result' | 'challenge' | 'jp-result' | 'fault';
 type TowerPhase = TableSimulation['towerPhase'];
 type Qualification = TableSimulation['qualification'];
 const phaseNames: Record<TowerPhase, string> = {
   idle: '', retracting: '推块回缩', lifting: '球塔升起', returning: '推块复位', 'on-table': '推出或挤倒球塔',
 };
-const dialNames: Record<Dial, string> = { mini: '星图轮盘', balance: '配重星盘', gate: '遗迹复燃', jp: '遗迹航向' };
+const dialNames: Record<Dial, string> = { mini: '星图轮盘', balance: '配重星盘', jp: '遗迹航向' };
 const sans = 'system-ui, sans-serif';
 const serif = '"Songti SC", "Noto Serif CJK SC", serif';
 
@@ -82,8 +81,9 @@ export class ObservatoryScreen {
   private trip?: Trip;
   private tripResult = false;
   private tripAngle = 0;
-  private nextTrip: Expedition = 'bridge';
-  private fragments = 0;
+  private readonly companions: { wheel: THREE.Mesh; pointer: THREE.Mesh; face: THREE.Mesh; outline: THREE.Mesh }[] = [];
+  private companionIndices: number[] = [];
+  get multiDraw() { return this.page === 'dial' && this.companionIndices.length > 0; }
   readonly onRewardLaunch = this.supply.launch.bind(this.supply);
   readonly catchBall = this.supply.catchBall.bind(this.supply);
   readonly win = this.supply.win.bind(this.supply);
@@ -177,12 +177,40 @@ export class ObservatoryScreen {
     this.sparks.name = '星屑光雨';
     this.sparks.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.sparks.frustumCulled = false;
+    for (let lane = 0; lane < 2; lane++) {
+      const wheel = new THREE.Mesh(this.wheel.geometry, ink(dials.mini, true));
+      const pointer = this.pointer.clone();
+      wheel.name = '共振盘' + (lane + 2);
+      pointer.name = '共振指针' + (lane + 2);
+      const face = this.face.clone();
+      face.material = wheel.material;
+      const outline = this.outline.clone();
+      const highlight = new THREE.Group();
+      highlight.scale.copy(this.highlight.scale);
+      highlight.position.copy(this.highlight.position);
+      highlight.add(outline, face);
+      wheel.add(highlight);
+      this.companions.push({ wheel, pointer, face, outline });
+      this.group.add(wheel, pointer);
+    }
     this.group.add(glass, this.ring, this.seal, this.wheel, this.pointer, this.motes, this.supply.group);
     this.group.add(this.corona, this.sparks, this.frontDrop.panel);
     this.renderIfDirty();
   }
 
-  setWheelAngle(radians: number, locked: boolean) {
+  setWheelAngle(radians: number, locked: boolean, extra: readonly number[] = []) {
+    if (this.dial === 'mini' && extra.length) {
+      extra.forEach((angle, i) => {
+        const lane = this.companions[i]!;
+        lane.wheel.rotation.z = angle;
+        const next = indexAtWheelAngle(angle, dialSectors.mini.length);
+        if (this.companionIndices[i] !== next) {
+          lane.face.geometry = lane.outline.geometry = this.sectorWedge(dialSectors.mini.length, next);
+          this.dirty = true;
+        }
+        this.companionIndices[i] = next;
+      });
+    }
     this.wheel.rotation.z = radians;
     this.locked = locked;
     if (this.page !== 'dial') return;
@@ -199,6 +227,13 @@ export class ObservatoryScreen {
     if (index === this.sectorIndex) return;
     if (this.sectorIndex !== undefined) this.onSectorChange?.();
     this.sectorIndex = index;
+    if (this.dial === 'mini') this.dirty = true;
+    this.face.geometry = this.outline.geometry = this.sectorWedge(count, index);
+    this.face.material.map = this.dials[this.dial];
+    this.highlight.visible = true;
+  }
+
+  private sectorWedge(count: number, index: number) {
     const key = count + '/' + index;
     let wedge = this.wedges.get(key);
     if (!wedge) {
@@ -211,15 +246,14 @@ export class ObservatoryScreen {
       for (let i = 0; i < pos.count; i++) uv.setXY(i, 0.5 + pos.getX(i) / (2 * radius), 0.5 + pos.getY(i) / (2 * radius));
       this.wedges.set(key, wedge);
     }
-    this.face.geometry = this.outline.geometry = wedge;
-    this.face.material.map = this.dials[this.dial];
-    this.highlight.visible = true;
+    return wedge;
   }
 
   setDial(mode: Dial | Trip | 'idle') {
     this.show.nearMouth = false;
     if (mode === 'idle') this.show.reset();
     this.hold = 0;
+    this.companionIndices = [];
     this.sectorIndex = undefined;
     this.highlight.visible = false;
     this.page = mode === 'idle' ? 'idle' : 'dial';
@@ -264,11 +298,11 @@ export class ObservatoryScreen {
     this.dirty = true;
   }
 
-  showIgnition(passed: boolean, complete: boolean) {
-    this.showResult(complete ? 'core' : passed ? 'flame' : 'cool');
-  }
-
   showMiniResult(result: MiniDrawOption) {
+    if (result.kind === 'ignite') {
+      this.showResult('flame');
+      return;
+    }
     this.win(dialNames[this.dial], result.kind === 'mini' ? result.ball : result.amount, result.kind === 'tower');
     this.showResult(result.kind === 'tower' ? 'tower' : this.dial === 'balance' ? 'balance' : 'core');
   }
@@ -283,13 +317,6 @@ export class ObservatoryScreen {
   setRepairCaption(value: string) {
     if (this.repairCaption === value) return;
     this.repairCaption = value;
-    this.dirty = true;
-  }
-
-  setTripProgress(next: Expedition, fragments: number) {
-    if (this.nextTrip === next && this.fragments === fragments) return;
-    this.nextTrip = next;
-    this.fragments = fragments;
     this.dirty = true;
   }
 
@@ -439,11 +466,11 @@ export class ObservatoryScreen {
         const fall = (age * 0.75 + i / 8) % 1;
         x = (i - 3.5) * (5 + fall * 24);
         y = -12 + 48 * fall - 134 * fall * fall;
-      } else if (this.page === 'result' && this.dial === 'gate') {
+      } else if (this.page === 'result' && this.resultSeal === 'flame') {
         // Lit embers rise through the alidade. Cooling sends the flecks down.
         const drift = (age * 0.54 + i / 8) % 1;
         x = (i - 3.5) * 13 + 8 * Math.sin(a + drift * 4);
-        y = (this.resultSeal === 'cool' ? -1 : 1) * (drift * 142 - 60);
+        y = drift * 142 - 60;
       }
       const size = pixel * ((settling ? 3.4 : 1.8) + 1.2 * Math.sin(i * 1.2 + t));
       this.pose.makeScale(size, size, 1).setPosition(glyphX + pixel * x, glyphY + pixel * y, 0.022);
@@ -507,13 +534,32 @@ export class ObservatoryScreen {
     }
     const gold = '#ffdf99';
     const accent = glyph === 'flame' || glyph === 'ember' || glyph === 'tower' ? '#ffb477' : '#91dbc9';
-    if (!this.captionHidden) {
+    const multi = this.multiDraw;
+    for (const [i, lane] of this.companions.entries()) {
+      lane.wheel.visible = lane.pointer.visible = multi && i < this.companionIndices.length;
+      if (!lane.wheel.visible) continue;
+      const x = (this.companionIndices.length === 2 ? 189 + 299 * i : 245) - W / 2;
+      lane.wheel.position.set(x * pixel, glyphY, 0.02);
+      lane.pointer.position.set(x * pixel, glyphY + 151 * pixel, 0.028);
+    }
+    if (!this.captionHidden && !multi) {
       ctx.fillStyle = accent;
       ctx.fillRect(42, 43, 22, 4);
       ctx.font = `bold 24px ${sans}`;
       ctx.fillText(caption, 77, 54);
     }
-    if (!this.supply.visible) {
+    if (this.page === 'dial' && this.dial === 'mini' && this.sectorIndex !== undefined) {
+      const indices = [this.sectorIndex, ...this.companionIndices];
+      ctx.font = `bold 29px ${sans}`;
+      ctx.fillStyle = this.locked ? gold : '#e6fffd';
+      ctx.textAlign = 'center';
+      indices.forEach((index, i) => {
+        const x = i === 0 ? 787 : W / 2 + this.companions[i - 1]!.wheel.position.x / pixel;
+        ctx.fillText(dialSectors.mini[index]!.label, x, 364, 238);
+      });
+      ctx.textAlign = 'left';
+    }
+    if (!this.supply.visible && !multi) {
       ctx.fillStyle = '#fff0ce';
       ctx.font = `bold 68px ${serif}`;
       ctx.fillText(title, 39, 150, 558);
@@ -551,7 +597,7 @@ export class ObservatoryScreen {
       const award = this.gained === undefined ? '' : this.gained ? ` · +${this.gained} 球` : ' · 收塔';
       ctx.fillText(this.pocket === undefined ? stage : `${stage}　落入 ${this.pocket + 1} 号孔${award}`, 43, 312, 545);
     }
-    if (note && (!this.supply.visible || note !== this.energy)) {
+    if (!multi && note && (!this.supply.visible || note !== this.energy)) {
       ctx.fillStyle = this.credit ? gold : '#c5d7d6'; ctx.font = `24px ${sans}`;
       ctx.fillText(note, 43, 357, 545);
     }
@@ -570,13 +616,9 @@ export class ObservatoryScreen {
     if (!this.progressHidden) {
       ctx.fillStyle = gold;
       ctx.font = `bold 25px ${sans}`;
-      ctx.fillText(EXPEDITIONS[this.nextTrip], 706, 506);
+      ctx.fillText('蓝球 · 遗迹远征', 706, 506);
       ctx.fillStyle = '#a6e8d8';
-      ctx.fillText(`秘藏  ${this.fragments} / ${CHESTS_PER_TRIP}`, 706, 539);
-      for (let i = 0; i < CHESTS_PER_TRIP; i++) {
-        ctx.fillStyle = i < this.fragments ? '#78ffce' : '#41596c';
-        ctx.fillRect(871 + i * 36, 516, 26, 22);
-      }
+      ctx.fillText('紫球 · 星盘点火', 706, 539);
     }
     this.textMap.needsUpdate = true;
     this.animateGlass();
@@ -616,6 +658,7 @@ export class ObservatoryScreen {
   }
 
   dispose() {
+    for (const { wheel } of this.companions) (wheel.material as THREE.Material).dispose();
     this.frontDrop.dispose();
     this.coronaMap.dispose();
     this.supply.dispose();

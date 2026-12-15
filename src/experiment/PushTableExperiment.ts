@@ -58,7 +58,7 @@ const debugLineLimit = 240;
 const cabinetFov = 40;
 const ordinaryColor = new THREE.Color(0xd4dccc);
 const qualificationColor = new THREE.Color(0xffcd45);
-const miniGameColors = { wheel: new THREE.Color(MINI_GAME_BALLS.wheel.color), gate: new THREE.Color(MINI_GAME_BALLS.gate.color), balance: new THREE.Color(MINI_GAME_BALLS.balance.color) };
+const miniGameColors = { wheel: new THREE.Color(MINI_GAME_BALLS.wheel.color), explore: new THREE.Color(MINI_GAME_BALLS.explore.color), balance: new THREE.Color(MINI_GAME_BALLS.balance.color) };
 
 function pieceGeometry(shape: PieceShape, quality: Quality): THREE.BufferGeometry {
   const vertices = PIECES[shape].vertices;
@@ -247,7 +247,7 @@ export class PushTableExperiment {
     this.emitSnapshot();
   }
 
-  reset(): void { this.rebuild(); }
+  reset(dense = false): void { this.rebuild(undefined, dense); }
 
   get autoFeeding(): boolean { return this.simulation.autoFeeding; }
 
@@ -296,7 +296,7 @@ export class PushTableExperiment {
     this.emitSnapshot();
   }
 
-  startCrowdStress(count: 600 | 1000): void {
+  startCrowdStress(count: 600 | 1000 | 3000): void {
     this.rebuild(count);
     this.simulation.loadCrowdStress(count);
     this.simulation.running = true;
@@ -327,12 +327,13 @@ export class PushTableExperiment {
     this.renderer.dispose();
   }
 
-  private rebuild(crowdCapacity?: number): void {
+  private rebuild(crowdCapacity?: number, dense = false): void {
     const tuning = { ...this.simulation.tuning, activeLimit: this.normalCapacity ?? this.simulation.tuning.activeLimit };
     this.normalCapacity = crowdCapacity === undefined ? undefined : tuning.activeLimit;
     if (crowdCapacity !== undefined) tuning.activeLimit = crowdCapacity;
     this.simulation.dispose();
-    this.simulation = new TableSimulation(tuning, this.shape, crowdCapacity === undefined, this.callbacks.onEvent, crowdCapacity === undefined, this.callbacks.onPlayerLaunch);
+    this.simulation = new TableSimulation(tuning, this.shape, !dense && crowdCapacity === undefined, this.callbacks.onEvent, crowdCapacity === undefined, this.callbacks.onPlayerLaunch);
+    if (dense) this.simulation.startDenseTable();
     this.simulation.onRewardLaunch = this.cabinet.screen.onRewardLaunch;
     if (crowdCapacity === undefined) this.simulation.setBallImpactListener(this.onBallImpact);
     this.towerView.visible = false;

@@ -1,6 +1,5 @@
 import { STAR_BALLS_PER_LEVEL, STAR_TOWER_RELEASE_BALLS, type BallTowerReward } from '../config/ballTower';
 import { FixedStepRunner } from '../core/FixedStepRunner';
-import { IGNITION_MISS_BALLS, passesAtWheelAngle } from '../draw/GateChallenge';
 import { StarTowerDraw, STAR_POCKET_INCREMENT, EMBER_JACKPOT, EMBER_STAGE_AWARDS, JP_TYPES, RED_TARGETS, redAdvances, jpTypeAtWheelAngle, type JpType, type JpId } from '../draw/JpTypeDraw';
 import { BALANCE_DRAW_OPTIONS, MINI_DRAW_OPTIONS, indexAtWheelAngle, miniDrawIndexAtWheelAngle, type MiniDrawOption } from '../draw/miniGameDraw';
 import { DRAW_LAYOUT, DRAW_FEED_RAIL, DRAW_RAIL, isNearDrawMouth, SingleHolePhysics } from '../draw/SingleHolePhysics';
@@ -17,7 +16,7 @@ const FULL_TURN = 2 * Math.PI;
 
 interface Callbacks {
   onCue?: (cue: 'launch' | 'rim' | 'lock' | 'pocket') => void;
-  onGateResult: (passed: boolean, completed: boolean, supplyBalls: number) => void;
+  onIgnition: (amount: number, completed: boolean) => void;
   onTypeLocked: (label: string) => void;
   onMiniResult: (result: MiniDrawOption) => void;
   onExpedition: (game: Expedition, amount: number, multiplier: Trip['multiplier']) => void;
@@ -57,7 +56,9 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
   let simulatedSeconds = 0;
   let entering = false;
   let nearMouth = false;
-  let result: { passed?: boolean; mini?: MiniDrawOption; jp?: JpType; trip?: ReturnType<typeof expeditionSample> } | undefined;
+  let purpleCount = 1;
+  let companionStarts: number[] = [];
+  let result: { mini?: MiniDrawOption[]; jp?: JpType; trip?: ReturnType<typeof expeditionSample> } | undefined;
   let revealElapsed = 0;
   let wheelStartAngle = 0;
 
@@ -67,7 +68,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
 
   function drawTitle(): string {
     if (typeof mode === 'object') return EXPEDITIONS[mode.game] + (mode.multiplier === 2 ? ' ×2' : '');
-    return { mini: '星图轮盘', balance: '配重星盘', gate: `遗迹复燃 · ${lights}/3`, jp: '遗迹航向' }[mode];
+    return { mini: purpleCount > 1 ? `星仪共振 · ${purpleCount} 连抽` : '星图轮盘', balance: '配重星盘', jp: '遗迹航向' }[mode];
   }
 
   function announceRoll(action: string) {
@@ -113,11 +114,13 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     cabinet.setDial(mode);
     announceRoll('上轨发球');
     try {
-      const seeds = crypto.getRandomValues(new Uint32Array(2));
-      physics = new SingleHolePhysics(seeds[0]!);
+      const seeds = crypto.getRandomValues(new Uint32Array(mode === 'mini' ? 1 + purpleCount : 2));
+      companionStarts = Array.from(seeds.slice(2), seed => seed / 0x100000000 * FULL_TURN);
+      const profile = mode === 'mini' ? 'rapid' : typeof mode === 'object' ? 'expedition' : 'classic';
+      physics = new SingleHolePhysics(seeds[0]!, profile);
       callbacks.onCue?.('launch');
       wheelStartAngle = seeds[1]! / 0x100000000 * FULL_TURN;
-      if (!reducedMotion.matches) cabinet.setWheelAngle(wheelStartAngle);
+      if (!reducedMotion.matches) cabinet.setWheelAngle(wheelStartAngle, false, companionStarts);
       phase = 'rolling';
     } catch (error) {
       console.error(error);
@@ -131,7 +134,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
 
   function finishReveal(): void {
     if (!result) return;
-    const { mini, jp, passed, trip } = result;
+    const { mini, jp, trip } = result;
     disposePhysics();
     if (trip && typeof mode === 'object') {
       if (trip.next) {
@@ -145,21 +148,19 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
         callbacks.onExpedition(mode.game, trip.total, mode.multiplier);
       }
     } else if (mini) {
-      cabinet.setDisplay(drawTitle(), mini.label);
-      const detail = { mini: '沿上轨送入推台', balls: '补给球分批沿上轨入台', tower: '塔基已增加储量' }[mini.kind];
-      status.textContent = `抽到 ${mini.label} · ${detail}。`;
+      const prizes = mini.map(prize => prize.label).join(' · ');
+      cabinet.setDisplay(drawTitle(), prizes);
+      status.textContent = `${drawTitle()} · ${prizes}`;
       holdResult();
-      callbacks.onMiniResult(mini);
-    } else if (passed !== undefined) {
-      if (passed) lights++;
-      const completed = lights === 3;
-      const supplyBalls = passed ? 0 : IGNITION_MISS_BALLS;
-      const label = completed ? '核心复燃 · 发出金色资格球' : passed ? '火种点亮 · 火光已留存' : `炉温回落 · 上轨补给 ${supplyBalls} 球，火光保留`;
-      cabinet.setDisplay(`遗迹复燃 · ${lights}/3 已点亮`, label);
-      status.textContent = label;
-      if (completed) lights = 0;
-      callbacks.onGateResult(passed, completed, supplyBalls);
-      holdResult();
+      for (const prize of mini) {
+        callbacks.onMiniResult(prize);
+        if (prize.kind === 'ignite') {
+          lights += prize.amount;
+          const completed = lights >= 3;
+          if (completed) lights -= 3;
+          callbacks.onIgnition(prize.amount, completed);
+        }
+      }
     } else if (jp) {
       callbacks.onTypeLocked(jp.label);
       beginChallenge(jp);
@@ -169,20 +170,18 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
 
   function capture(angle: number): void {
     retry.hidden = true;
+    const extra = companionAngles();
     if (typeof mode === 'object') {
       result = { trip: expeditionSample(mode, angle) };
     } else if (mode === 'mini') {
-      const index = miniDrawIndexAtWheelAngle(angle);
-      result = { mini: MINI_DRAW_OPTIONS[index]! };
+      result = { mini: [...extra, angle].map(a => MINI_DRAW_OPTIONS[miniDrawIndexAtWheelAngle(a)]!) };
     } else if (mode === 'balance') {
-      result = { mini: BALANCE_DRAW_OPTIONS[indexAtWheelAngle(angle, BALANCE_DRAW_OPTIONS.length)]! };
-    } else if (mode === 'gate') {
-      result = { passed: passesAtWheelAngle(mode, angle) };
+      result = { mini: [BALANCE_DRAW_OPTIONS[indexAtWheelAngle(angle, BALANCE_DRAW_OPTIONS.length)]!] };
     } else {
       const jp = jpTypeAtWheelAngle(angle);
       result = { jp };
     }
-    cabinet.setWheelAngle(angle, true);
+    cabinet.setWheelAngle(angle, true, extra);
     callbacks.onCue?.('lock');
     phase = 'revealing';
     if (result.trip && typeof mode === 'object') {
@@ -195,6 +194,10 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
       status.textContent = '轮盘已停止 · 看球沿双钢轨落下。';
       cabinet.setDisplay(drawTitle(), '双轨接球');
     }
+  }
+
+  function companionAngles() {
+    return companionStarts.map(start => (start + simulatedSeconds * DISPLAY_WHEEL_SPEED) % FULL_TURN);
   }
 
   function spinningAngle(): number {
@@ -236,7 +239,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
       }
     });
     cabinet.updateBall(physics);
-    if (phase === 'rolling' && !reducedMotion.matches) cabinet.setWheelAngle(spinningAngle());
+    if (phase === 'rolling' && !reducedMotion.matches) cabinet.setWheelAngle(spinningAngle(), false, companionAngles());
     if (phase === 'rolling' && entering && draw.ballPosition.y < DRAW_FEED_RAIL.endY) {
       entering = false;
       announceRoll('滑入弧碗');
@@ -412,8 +415,9 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
       mode = { game: 'bridge', round: 1, bank: 0, multiplier: 2 };
       start();
     },
-    open(next: Dial | Expedition): void {
+    open(next: Dial | Expedition, count = 1): void {
       if (phase !== 'idle') return;
+      purpleCount = next === 'mini' ? Math.min(3, Math.max(1, Math.trunc(count))) : 1;
       if (activeJp) boards[activeJp.id].update();
       activeJp = undefined;
       // Draw once on entry. Neither a new physical ball nor retry calls open().

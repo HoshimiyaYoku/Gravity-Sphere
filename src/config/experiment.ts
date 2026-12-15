@@ -18,12 +18,12 @@ export const EXPERIMENT_CONFIG = {
     spawnBatchSize: 6,
     autoFeedInterval: 2,
     stressCount: 1000,
-    hardLimit: 1000,
+    hardLimit: 3000,
   },
 } as const;
 
 export const DEFAULT_TUNING = {
   friction: 1.45,
   rollingDrag: 3.5,
-  activeLimit: 600,
+  activeLimit: 1000,
 };

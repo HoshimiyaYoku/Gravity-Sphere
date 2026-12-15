@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta
       name="description"
-      content="启动遗迹星仪，将火种球推入正面接球槽，点亮炉芯并挑战余烬与星轨 JP。"
+      content="启动遗迹星仪，将探索球推入正面接球槽，点亮炉芯并挑战余烬与星轨 JP。"
     />
     <title>GRAVITY SPHERE · 遗迹星仪</title>
   </head>
@@ -139,14 +139,14 @@
           <progress id="mini-charge" class="charge-meter__semantic" max="8" value="0"></progress>
           <div id="mini-charge-slots" class="charge-slots" aria-hidden="true"></div>
           <p id="mini-charge-hint" class="debug-note"></p>
-          <p id="trip-progress" class="debug-note"></p>
+          <p class="debug-note">蓝球推到正面可探索遗迹。紫球最多三盘同抽，点火满三格送实体资格球。</p>
           <details class="supply-guide">
             <summary>查看炉芯补给表</summary>
-            <p class="debug-note">每次满格有 60% 发紫色转盘球，25% 发 3 球，10% 发 6 球，5% 发 10 球。救援补给生效时，10 球改为 3%，另有 2% 发 50 球。</p>
+            <p class="debug-note">每次满格有 25% 发紫球、5% 发蓝球、2% 发橙球。普通补给 3、6、10、20、50 球分别占 25%、20%、15%、6%、2%。救援时 10 球降至 13%，50 球升至 4%。</p>
             <p id="supply-relief" class="debug-note"></p>
-            <p class="debug-note">每开三个炉芯宝箱，交替开启星桥寻宝或双星共鸣。每轮穿孔锁定球数，命中箭头桥墩或双星绿弧可续抽，最多三轮。普通局共奖 3～300 球。开局有 1/16 机会点亮 ×2，整局翻倍。</p>
+            <p class="debug-note">蓝色探索球从正面推出后，等概率开启星桥寻宝或双星共鸣。每轮穿孔锁定球数，命中箭头桥墩或双星绿弧可续抽，最多三轮。普通局共奖 3～300 球。开局有 1/16 机会点亮 ×2，整局翻倍。</p>
             <p class="debug-note">前两轮都拿最高分，末轮正中金线才能拿满。金线占中心格的 1/6。含开局翻倍在内，600 球的理论机会为星桥 1/32928、双星 1/49152。</p>
-            <p class="debug-note">紫球推落正面才启动星图轮盘。十二格中，四格给 20 球，三格给 30 球，一格给 50 球。其余四格是火种球两格、配重球一格、塔值 +50 一格。</p>
+            <p class="debug-note">紫球推出后开高速星盘，最多三盘独立转动，穿孔同时锁定。24 格中，20、30、50、100 球分别有 5、4、3、1 格。点火 +1 有 5 格，+2 有 1 格。塔 +50 有 2 格，+100 有 1 格，配重球、探索球各 1 格。点火满三格发资格球，溢出保留。</p>
           </details>
           <p id="energy-result" class="debug-note" role="status"></p>
           <p id="jpc-status" class="debug-note" role="status"></p>
@@ -171,11 +171,13 @@
             <span>滚动阻力 <output id="rolling-drag-value" for="rolling-drag"></output></span>
             <input type="range" id="rolling-drag" min="0" max="9" step="0.1" />
           </label>
+          <button id="dense-reset" class="button stress-button" type="button">重置为千球开局 · 正常计奖</button>
+          <p class="debug-note">分层铺入 999 颗普通球和 1 颗探索球。重置清空本局队列。首次手投、自动投球或启动推块后开局，满台时等空位再发球。手机卡顿可用同种子重置返回 240 球。</p>
           <label class="select-row" for="active-limit">
-            <span>常规同屏上限</span>
+            <span>常规同屏上限（默认 1000）</span>
             <select id="active-limit">
               <option value="144">144</option><option value="180">180</option>
-              <option value="300">300</option><option value="360">360</option><option value="600" selected>600</option><option value="1000">1000</option>
+              <option value="300">300</option><option value="360">360</option><option value="600">600</option><option value="1000" selected>1000</option><option value="1500">1500</option><option value="2000">2000</option><option value="3000">3000</option>
             </select>
           </label>
           <label class="switch-row">
@@ -183,8 +185,9 @@
             <input id="debug-lines" type="checkbox" />
           </label>
           <button id="ball-tower" class="button stress-button" type="button">测试普通球塔</button>
+          <button id="test-triple" class="button stress-button" type="button">试玩三盘共振</button>
           <button id="test-ring" class="button stress-button" type="button">试玩单孔环轨 · 星图轮盘</button>
-          <button id="test-chest" class="button stress-button" type="button">测试开箱 · 发奖并累计远征</button>
+          <button id="test-chest" class="button stress-button" type="button">测试开箱 · 发放实体奖球</button>
           <button id="test-bridge" class="button stress-button" type="button">试玩星桥寻宝</button>
           <button id="test-resonance" class="button stress-button" type="button">试玩双星共鸣</button>
           <button id="test-double" class="button stress-button" type="button">试玩星桥 ×2 · 固定翻倍</button>
@@ -194,6 +197,7 @@
           <button id="stress-test" class="button stress-button" type="button">累计投放 1000 压测</button>
           <div class="controls">
             <button id="crowd-600" class="button" type="button">同屏 600 球</button>
+            <button id="crowd-3000" class="button stress-button" type="button">同屏 3000 球 · 高负载</button>
             <button id="crowd-1000" class="button" type="button">同屏 1000 球</button>
           </div>
           <p id="debug-stats" class="debug-note"></p>

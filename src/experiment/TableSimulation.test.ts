@@ -2,7 +2,6 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import { DEFAULT_TUNING, EXPERIMENT_CONFIG } from '../config/experiment';
-import { passesAtWheelAngle } from '../draw/GateChallenge';
 import { PIECES, PIECE_SHAPES, QUALIFICATION_RADIUS } from './pieces';
 import { TableSimulation, type ExperimentEvent } from './TableSimulation';
 import { OUTLETS, LOWER_STAGE, ballTowerLayout, CATCH_SETTLE_Y, pusherTopY, pusherStroke, upperRailGeometry } from './tableLayout';
@@ -179,14 +178,14 @@ describe('push table physics', () => {
   it('feeds the drawn mini-game ball through the real upper feed after capacity opens', () => {
     const sim = new TableSimulation({ ...DEFAULT_TUNING, activeLimit: 0 }, 'sphere', false);
     try {
-      sim.enqueueMiniGameBall('gate');
+      sim.enqueueMiniGameBall('explore');
       stepFor(sim, 0.5);
       expect(sim.pieces.size).toBe(0);
       sim.setTuning('activeLimit', 1);
       stepFor(sim, 0.5);
       expect(sim.queued).toBe(0);
       const ballOnTable = sim.pieces.values().next().value!;
-      expect(ballOnTable.miniGame).toBe('gate');
+      expect(ballOnTable.miniGame).toBe('explore');
       expect(ballOnTable.body.translation().y).toBeGreaterThan(EXPERIMENT_CONFIG.table.upper.topY);
       expect(ballOnTable.body.translation().z).toBeCloseTo(upperRailGeometry('playerLeft').start[2], 0);
     } finally {
@@ -221,6 +220,36 @@ describe('push table physics', () => {
     } finally {
       sim.dispose();
     }
+  });
+
+  it('starts a separated playable thousand-ball rack with one exploration target', () => {
+    const sim = new TableSimulation(DEFAULT_TUNING, 'sphere', false);
+    try {
+      sim.startDenseTable();
+      expect(sim.stressTotal).toBe(0);
+      expect(sim.pieces.size).toBe(1000);
+      const pieces = [...sim.pieces.values()];
+      expect(pieces.filter(p => p.miniGame === 'explore')).toHaveLength(1);
+      const positions = pieces.map(p => ({ ...p.body.translation(), radius: p.collider.radius() }));
+      let gap = Infinity;
+      for (const [i, a] of positions.entries()) for (let j = 0; j < i; j++) {
+        const b = positions[j]!;
+        gap = Math.min(gap, Math.hypot(a.x-b.x, a.y-b.y, a.z-b.z)-a.radius-b.radius);
+      }
+      expect(gap).toBeGreaterThanOrEqual(0);
+      stepFor(sim, 15);
+      expect(sim.pieces.size).toBe(1000);
+      expect(sim.outlets).toEqual({ front: 0, left: 0, right: 0 });
+      sim.setTuning('activeLimit', 3000);
+      sim.enqueueJackpotBalls(1);
+      sim.enqueue(1, 'sphere');
+      expect(sim.running).toBe(true);
+      sim.step(dt);
+      expect(sim.totalSpawned).toBeGreaterThan(1000);
+      sim.running = false;
+      stepFor(sim, 1);
+      expect(sim.totalSpawned).toBe(1002);
+    } finally { sim.dispose(); }
   });
 
   it.each([600, 1000] as const)('starts the %d crowd test with that many distinct live colliders', (count) => {
@@ -523,15 +552,15 @@ describe('push table physics', () => {
   it('starts lifting at a free site even when the table is packed', () => {
     const sim = new TableSimulation({ ...DEFAULT_TUNING, activeLimit: ball.hardLimit }, 'sphere', false);
     try {
-      sim.loadCrowdStress(1000);
+      sim.loadCrowdStress(ball.hardLimit);
       sim.requestTower({ kind: 'jackpot', shape: 'cylinder', payout: 3000 });
       sim.enqueueJackpotBalls(24);
       for (const piece of [...sim.pieces.values()].slice(0, 24)) {
         piece.body.setTranslation({ x: 0, y: -4, z: 0 }, true);
       }
       stepFor(sim, 0.4);
-      expect(sim.pieces.size).toBeLessThan(1000);
-      expect(sim.pieces.size).toBeGreaterThan(784);
+      expect(sim.pieces.size).toBeLessThan(ball.hardLimit);
+      expect(sim.pieces.size).toBeGreaterThan(ball.hardLimit - 216);
       expect(sim.rewardQueued).toBe(24);
       expect(sim.towerQueued).toBe(0);
       expect(sim.towerPhase).not.toBe('idle');
@@ -636,17 +665,16 @@ describe('push table physics', () => {
     }
   });
 
-  it('takes a starting blue ball through a won gate challenge to one real JPC qualification', () => {
+  it('takes a starting blue ball and a separate real JPC qualification through the front', () => {
     const exits: ExperimentEvent[] = [];
     const sim = new TableSimulation(DEFAULT_TUNING, 'sphere', true, (event) => exits.push(event), true);
     try {
       expect(sim.totalSpawned).toBe(ball.initialCount);
       sim.running = true;
       stepFor(sim, 15);
-      expect(exits.filter((event) => event.type !== 'tower-scattered' && event.miniGame === 'gate')).toEqual([
+      expect(exits.filter((event) => event.type !== 'tower-scattered' && event.miniGame === 'explore')).toEqual([
         expect.objectContaining({ type: 'settled', outlet: 'front' }),
       ]);
-      expect(passesAtWheelAngle('gate', 0)).toBe(true);
       expect(sim.requestQualification()).toBe(true);
       expect(sim.requestQualification()).toBe(false);
       stepFor(sim, 1);

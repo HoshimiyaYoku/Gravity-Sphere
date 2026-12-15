@@ -6,7 +6,7 @@ import { SeededRandom } from '../core/SeededRandom';
 import { SettlementLedger } from '../core/SettlementLedger';
 import type { MiniGameBall } from '../draw/miniGameDraw';
 import { PIECES, PIECE_SHAPES, type PieceShape, type ShapeSelection } from './pieces';
-import { ballTowerLayout, CATCH_FLOOR_Y, CATCH_SETTLE_Y, cylinderTowerBalls, initialSurfaceY, LOWER_STAGE, pusherStroke, PUSHER_BOX, STAGES, TRAY_FRONT_Z, UPPER_FEED, UPPER_RAILS, upperRailGeometry, type FeedSide, type Outlet, type UpperFeed } from './tableLayout';
+import { ballTowerLayout, CATCH_FLOOR_Y, CATCH_SETTLE_Y, cylinderTowerBalls, initialSurfaceY, LOWER_STAGE, pusherStroke, PUSHER_BOX, REWARD_GUIDES, STAGES, TRAY_FRONT_Z, UPPER_FEED, UPPER_RAILS, upperRailGeometry, type FeedSide, type Outlet, type UpperFeed } from './tableLayout';
 import { applyRollingDrag, createBallTower, createPieceBody, createTableBodies, createUpperFeedRails, positionPusher } from './tablePhysics';
 
 const { ball, physics, table, seed } = EXPERIMENT_CONFIG;
@@ -76,6 +76,7 @@ export class TableSimulation {
   private readonly feedReadyAt: Record<FeedRoute, number> = { playerLeft: 0, playerRight: 0, reward: 0, stress: 0 };
   private readonly lastRailBall: Partial<Record<UpperFeed, LivePiece>> = {};
   private nextFeedRoute = 0;
+  private awaitingDenseStart = false;
   private reserveAutoBatch?: () => PlayerBatch | undefined;
   private autoOrder?: FeedOrder;
   private nextAutoSide: FeedSide = 'left';
@@ -106,7 +107,7 @@ export class TableSimulation {
 
   private lowerDriveSeconds = 0;
 
-  constructor(tuning: Tuning, initialShape: ShapeSelection, populate: boolean, private readonly onEvent?: (event: ExperimentEvent) => void, preloadGate = false, private readonly onPlayerLaunch?: () => void) {
+  constructor(tuning: Tuning, initialShape: ShapeSelection, populate: boolean, private readonly onEvent?: (event: ExperimentEvent) => void, preloadExplorer = false, private readonly onPlayerLaunch?: () => void) {
     this.tuning = { ...tuning };
     this.world.timestep = physics.fixedStepSeconds;
     const { surfaces, pushers, outletByHandle } = createTableBodies(this.world, tuning.friction);
@@ -114,7 +115,7 @@ export class TableSimulation {
     this.pushers = pushers;
     this.outletByHandle = outletByHandle;
     for (const rail of UPPER_RAILS) createUpperFeedRails(this.world, rail);
-    if (populate) this.populate(initialShape, preloadGate);
+    if (populate) this.populate(initialShape, preloadExplorer);
   }
 
   get queued(): number { return this.feedOrders.reduce((sum, order) => sum + order.remaining, 0); }
@@ -145,6 +146,7 @@ export class TableSimulation {
   }
 
   enqueue(count: number, shape: ShapeSelection, side: FeedSide = 'left'): FeedOrder {
+    if (this.awaitingDenseStart && count > 0) this.running = true;
     const order: FeedOrder = { route: side === 'left' ? 'playerLeft' : 'playerRight', remaining: count, shape };
     this.feedOrders.push(order);
     return order;
@@ -255,26 +257,52 @@ export class TableSimulation {
     this.stressTotal += remaining;
   }
 
-  loadCrowdStress(count: 600 | 1000): void {
+  loadCrowdStress(count: 600 | 1000 | 3000): void {
     this.setBallImpactListener(undefined);
     this.crowdStress = true;
     this.stressTotal = count;
-    const spacing = 0.322;
-    const columns = 12;
+    this.stackSpheres(count);
+    this.stressFed = count;
+  }
+
+  startDenseTable(): void {
+    // Only the explicit opening preset adds a playable blue ball, never a stress run.
+    this.stackSpheres(1000, true);
+    this.awaitingDenseStart = true;
+  }
+
+  private stackSpheres(count: number, playable = false): void {
+    if (this.pieces.size) throw new Error('Opening rack requires an empty table');
+    // Leave the rear cover and the rail outlets clear. Keep high loads low and wide.
+    const spacing = 0.302;
+    const columns = 14;
+    const setback = count === 600 ? 0.42 : 0.22;
     const slots = STAGES.flatMap((stage, stageIndex) => {
-      const rows = Math.floor((stage.frontZ - stage.rearZ - 0.45) / spacing) + 1;
+      const rearMargin = stageIndex === LOWER_STAGE ? 0.42 : 1.32;
+      const rows = Math.floor((stage.frontZ - stage.rearZ - setback - rearMargin) / spacing) + 1;
       return Array.from({ length: columns * rows }, (_, index) => {
-        const z = stage.frontZ - 0.22 - Math.floor(index / columns) * spacing;
+        const z = stage.frontZ - setback - Math.floor(index / columns) * spacing;
         const x = (index % columns - (columns - 1) / 2) * spacing;
         return { x, z, y: initialSurfaceY(stageIndex, x, z) + 0.035 };
       });
     });
-    for (let index = 0; index < count; index += 1) {
+    const blueZ = table.lower.frontZ - 0.16;
+    if (playable) {
+      this.createPiece(0, table.lower.topY, blueZ, 'reward', { miniGame: 'explore', resting: true });
+    }
+    for (let index = 0; this.pieces.size < count; index++) {
       const { x, y, z } = slots[index % slots.length]!;
       const layer = Math.floor(index / slots.length);
-      this.createPiece(x + (layer % 2 ? 0.017 : 0), y + layer * spacing, z, 'sphere');
+      const centerX = x + (layer % 2 ? 0.01 : 0);
+      // Reserve the space directly under both slanted guides on every layer.
+      if (z >= table.sideOpening.rearZ && REWARD_GUIDES.some(({ center, yaw = 0, size }) => {
+        const dx = centerX - center[0], dz = z - center[2];
+        return Math.abs(dx * Math.cos(yaw) - dz * Math.sin(yaw)) < size[0] / 2 + ball.radius
+          && Math.abs(dx * Math.sin(yaw) + dz * Math.cos(yaw)) < size[2] / 2 + ball.radius;
+      })) continue;
+      if (playable && Math.hypot(centerX, z - blueZ) < PIECES.reward.clearance + ball.radius) continue;
+      this.createPiece(centerX, y + layer * spacing, z, 'sphere', { resting: playable });
     }
-    this.stressFed = count;
   }
 
   requestQualification(): boolean {
@@ -286,6 +314,11 @@ export class TableSimulation {
   }
 
   step(dt: number): void {
+    // Stack gravity starts with the very first input. Never freeze a running table on drive stop.
+    if (this.awaitingDenseStart) {
+      if (!this.running && !this.towerQueued) return;
+      this.awaitingDenseStart = false;
+    }
     this.seconds += dt;
     if (this.reserveAutoBatch) this.scheduleAutoFeed();
     const first = this.nextFeedRoute;
@@ -351,7 +384,7 @@ export class TableSimulation {
     return piece;
   }
 
-  private populate(shape: ShapeSelection, preloadGate: boolean): void {
+  private populate(shape: ShapeSelection, preloadExplorer: boolean): void {
     const lowerStock = Math.round(ball.initialCount * 0.6);
     for (const [stageIndex, stage] of STAGES.entries()) {
       // Leave a clear center lane on the lower deck.
@@ -371,8 +404,8 @@ export class TableSimulation {
         const laneSetback = lower && slot % columns === centerColumn ? 0.23 : 0;
         const z = stage.frontZ - lipSetback - Math.floor(slot / columns) * rowSpacing - laneSetback + this.random.range(-0.005, 0.005);
         // The first session has a visible blue target near the front.
-        const gate = preloadGate && lower && slot === 0;
-        if (gate) this.createPiece(0, stage.topY + 0.001, stage.frontZ - lipSetback, 'reward', { resting: true, miniGame: 'gate' });
+        const explorer = preloadExplorer && lower && slot === 0;
+        if (explorer) this.createPiece(0, stage.topY + 0.001, stage.frontZ - lipSetback, 'reward', { resting: true, miniGame: 'explore' });
         else this.createPiece(x, initialSurfaceY(stageIndex, x, z) + 0.001, z, shape, { resting: true });
       }
     }

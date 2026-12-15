@@ -30,9 +30,12 @@ function dialTexture(options: readonly DialSector[]): THREE.CanvasTexture {
     ctx.fill();
     ctx.stroke();
     ctx.translate(115, 0);
-    ctx.rotate(Math.PI / 2);
+    if (options.length <= 12) ctx.rotate(Math.PI / 2);
     ctx.fillStyle = '#102723';
-    ctx.fillText(label, 0, 0, Math.min(106, 2 * 112 * Math.sin(step / 2) - 4));
+    if (options.length > 12) {
+      ctx.font = 'bold 19px system-ui, sans-serif';
+      ctx.fillText(label, -17, 0, 73);
+    } else ctx.fillText(label, 0, 0, Math.min(106, 2 * 112 * Math.sin(step / 2) - 4));
     ctx.restore();
   }
   ctx.beginPath();
@@ -117,7 +120,6 @@ export class SingleHoleView {
   readonly screen = new ObservatoryScreen({
     mini: dialTexture(dialSectors.mini),
     balance: dialTexture(dialSectors.balance),
-    gate: dialTexture(dialSectors.gate),
     jp: dialTexture(dialSectors.jp),
   });
   private readonly lamps = new THREE.MeshBasicMaterial({ color: 0x8bbfb3, toneMapped: false });
@@ -234,7 +236,7 @@ export class SingleHoleView {
     this.ball.position.set(position.x, position.y, position.z);
   }
 
-  setWheelAngle(radians: number, locked = false): void { this.screen.setWheelAngle(radians, locked); }
+  setWheelAngle(radians: number, locked = false, extra: readonly number[] = []): void { this.screen.setWheelAngle(radians, locked, extra); }
 
   setStarPockets(amounts: readonly number[], lastPocket?: number): void {
     this.screen.setStarPockets(amounts, lastPocket);

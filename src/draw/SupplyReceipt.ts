@@ -65,12 +65,12 @@ export class SupplyReceipt {
   get dispensing() { return this.stripLife > 0; }
 
   show(reward: SupplyReward) {
-    const wheel = reward === 'wheel';
+    const special = typeof reward !== 'number';
     this.enqueue({
       supply: reward,
-      title: reward === 50 ? '救援补给' : '炉芯补给',
-      detail: wheel ? '紫色转盘球' : `补给球 × ${reward}`,
-      win: wheel ? 'WIN ×1' : 'WIN ' + reward, tint: wheel ? '#ba72ff' : '#ffbd42',
+      title: '炉芯补给',
+      detail: special ? (reward === 'wheel' ? '紫色转盘球' : tokens[reward].label) : `补给球 × ${reward}`,
+      win: special ? 'WIN ×1' : 'WIN ' + reward, tint: special ? colorOf(reward) : '#ffbd42',
     });
   }
 

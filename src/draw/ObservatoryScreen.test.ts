@@ -19,7 +19,7 @@ function instrument(reducedMotion = false) {
   vi.stubGlobal('document', { createElement() { return { getContext() { return Object.assign(ctx, { canvas: this }); } }; } });
   vi.stubGlobal('window', { matchMedia: () => ({ matches: reducedMotion }) });
   const map = new THREE.CanvasTexture();
-  const screen = new ObservatoryScreen({ mini: map, gate: map, balance: map, jp: map });
+  const screen = new ObservatoryScreen({ mini: map, balance: map, jp: map });
   labels.length = 0;
   return { screen, labels };
 }
@@ -106,8 +106,8 @@ it('sounds each displayed sector transition once, including wraparound, leaving 
   const hit = vi.fn();
   screen.onSectorChange = hit;
   screen.setDial('mini');
-  const step = Math.PI / 6;
-  for (const index of [11.2, 11.4, 11.51, 0.3, 0.6]) screen.setWheelAngle(index * step, false);
+  const step = Math.PI / 12;
+  for (const index of [23.2, 23.4, 23.51, 0.3, 0.6]) screen.setWheelAngle(index * step, false);
   screen.setWheelAngle(0.61 * step, true);
   expect(hit).toHaveBeenCalledTimes(2);
   expect(screen.group.getObjectByName('单孔轮盘')!.rotation.z).toBe(0.61 * step);
@@ -121,7 +121,7 @@ it('sounds each displayed sector transition once, including wraparound, leaving 
 it('queues front drops on the left across a dial transition and clears them on reset', () => {
   const { screen, labels } = instrument();
   screen.frontDrop.show('wheel', '星图轮盘 +1');
-  screen.frontDrop.show('gate', '点火抽选 +1');
+  screen.frontDrop.show('explore', '遗迹远征 +1');
   screen.setDial('mini');
   screen.setWheelAngle(1.75, false);
   screen.renderIfDirty();
@@ -129,9 +129,9 @@ it('queues front drops on the left across a dial transition and clears them on r
   expect(screen.frontDrop.panel.position.x).toBeLessThan(0);
   expect(labels).toContain('转盘球推出');
   expect(labels).not.toContain('星仪观测 · 入孔停盘');
-  expect(labels).not.toContain('火种球推出');
+  expect(labels).not.toContain('探索球推出');
   for (let i = 0; i < 20; i++) screen.tick(0.1);
-  expect(labels).toContain('火种球推出');
+  expect(labels).toContain('探索球推出');
   expect(screen.group.getObjectByName('单孔轮盘')!.rotation.z).toBe(1.75);
   screen.frontDrop.clear();
   screen.renderIfDirty();
@@ -144,14 +144,14 @@ it('presents consecutive full-charge supplies in order alongside the live dial',
   const { screen, labels } = instrument(true);
   screen.setDial('mini');
   screen.showSupply('wheel');
-  for (const amount of [3, 6, 10, 50] as const) screen.showSupply(amount);
-  for (let i = 0; i < 5 * Math.ceil(CHEST_DURATION / 0.1); i++) screen.tick(0.1);
+  for (const amount of ['explore', 'balance', 3, 6, 10, 20, 50] as const) screen.showSupply(amount);
+  for (let i = 0; i < 8 * Math.ceil(CHEST_DURATION / 0.1); i++) screen.tick(0.1);
   screen.renderIfDirty();
-  expect(labels.filter(label => label === '紫色转盘球' || label.startsWith('补给球 ×'))).toEqual([
-    '紫色转盘球', '补给球 × 3', '补给球 × 6', '补给球 × 10', '补给球 × 50',
+  expect(labels.filter(label => ['紫色转盘球', '探索球', '配重球'].includes(label) || label.startsWith('补给球 ×'))).toEqual([
+    '紫色转盘球', '探索球', '配重球', '补给球 × 3', '补给球 × 6', '补给球 × 10', '补给球 × 20', '补给球 × 50',
   ]);
-  expect(labels).toContain('救援补给');
-  expect(labels.filter(label => label.startsWith('WIN'))).toEqual(['WIN ×1', 'WIN 3', 'WIN 6', 'WIN 10', 'WIN 50']);
+  expect(labels).toContain('炉芯补给');
+  expect(labels.filter(label => label.startsWith('WIN'))).toEqual(['WIN ×1', 'WIN ×1', 'WIN ×1', 'WIN 3', 'WIN 6', 'WIN 10', 'WIN 20', 'WIN 50']);
   expect(screen.revealingPrize).toBe(false);
   expect(screen.group.getObjectByName('单孔轮盘')!.visible).toBe(true);
 });
@@ -169,13 +169,13 @@ it('retains the trip and charge feedback during a delivery, then clears the over
   expect(screen.group.getObjectByName('单孔轮盘')!.visible).toBe(false);
   expect(labels).toContain('上轨发放  91 / 1200');
   expect(labels).toContain('40');
-  expect(labels).not.toContain('秘藏  0 / 3');
+  expect(labels).not.toContain('蓝球 · 遗迹远征');
   expect(labels).toContain('累计 40 球');
   expect(labels).not.toContain('×2');
   expect(labels).not.toContain('穿孔锁定桥墩。命中箭头可续抽');
   screen.setEnergyResult('');
   screen.renderIfDirty();
-  expect(labels).toContain('秘藏  0 / 3');
+  expect(labels).toContain('蓝球 · 遗迹远征');
   for (const name of ['炉芯星火', '秘藏揭晓', '上轨派彩']) expect(screen.group.getObjectByName(name)!.visible).toBe(false);
 });
 
@@ -202,4 +202,18 @@ it('shows ×2 from the first launch, even in reduced motion, and clears it on th
   screen.renderIfDirty();
   expect(labels).toContain('累计 0 球');
   expect(labels.join('')).not.toMatch(/×2|翻倍/);
+});
+
+it('shows each independent purple angle and clears companions before JP', () => {
+  const { screen, labels } = instrument();
+  screen.setDial('mini');
+  screen.setWheelAngle(0, true, [Math.PI, Math.PI / 4]);
+  screen.renderIfDirty();
+  expect(labels).toEqual(expect.arrayContaining(['点火 +1', '点火 +2', '探索球']));
+  const lane = screen.group.getObjectByName('共振盘2')!;
+  expect(lane.visible).toBe(true);
+  expect(lane.rotation.z).toBe(Math.PI);
+  screen.setDial('jp');
+  screen.renderIfDirty();
+  expect(lane.visible).toBe(false);
 });

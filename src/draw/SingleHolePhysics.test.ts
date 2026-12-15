@@ -1,4 +1,4 @@
-import { energyDraw } from './miniGameDraw';
+import { energyDraw, earnsCharge } from './miniGameDraw';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { beforeAll, describe, expect, it } from 'vitest';
 
@@ -156,14 +156,50 @@ describe('single-hole Rapier draw', () => {
   });
 });
 
-it('draws from the supply tiers and upgrades only the relief band at a net loss of 50', () => {
-  const rolls = [0, 0.599, 0.6, 0.849, 0.85, 0.949, 0.95, 0.979, 0.98, 0.999];
-  expect(rolls.map(roll => energyDraw(roll, -49))).toEqual(['wheel', 'wheel', 3, 3, 6, 6, 10, 10, 10, 10]);
-  expect(rolls.map(roll => energyDraw(roll, -50))).toEqual(['wheel', 'wheel', 3, 3, 6, 6, 10, 10, 50, 50]);
+it('rolls once per ordinary front exit and never for a side exit or special', () => {
+  let rolls = 0;
+  const roll = () => { rolls += 1; return 0.19; };
+  expect(earnsCharge({ qualified: false, outlet: 'front' }, roll)).toBe(true);
+  expect(earnsCharge({ qualified: false, outlet: 'front' }, () => 0.2)).toBe(false);
+  for (const outlet of ['left', 'right']) expect(earnsCharge({ qualified: false, outlet }, roll)).toBe(false);
+  expect(earnsCharge({ qualified: true, outlet: 'front' }, roll)).toBe(false);
+  expect(earnsCharge({ qualified: false, outlet: 'front', miniGame: 'explore' }, roll)).toBe(false);
+  expect(rolls).toBe(1);
 });
 
-it('keeps eight ball prizes across three tiers on the purple twelve-sector dial', () => {
-  const prizes = MINI_DRAW_OPTIONS.filter(option => option.kind === 'balls').map(option => option.amount);
-  expect(prizes.sort((a, b) => a - b)).toEqual([20, 20, 20, 20, 30, 30, 30, 50]);
-  expect(MINI_DRAW_OPTIONS).toHaveLength(12);
+it('allocates exact chest shares including the relief upgrade', () => {
+  const counts = (net: number) => {
+    const totals: Record<string, number> = {};
+    for (let i = 0; i < 100; i++) {
+      const key = energyDraw((i + 0.5) / 100, net);
+      totals[key] = (totals[key] ?? 0) + 1;
+    }
+    return totals;
+  };
+  expect(counts(-49)).toEqual({ wheel: 25, explore: 5, balance: 2, 3: 25, 6: 20, 10: 15, 20: 6, 50: 2 });
+  expect(counts(-50)).toEqual({ ...counts(-49), 10: 13, 50: 4 });
 });
+
+it('keeps the advertised 24 independent purple sectors', () => {
+  expect(MINI_DRAW_OPTIONS).toHaveLength(24);
+  const counts: Record<string, number> = {};
+  for (const {label} of MINI_DRAW_OPTIONS) counts[label] = (counts[label] ?? 0) + 1;
+  expect(counts).toEqual({ '20 球':5, '30 球':4, '50 球':3, '100 球':1, '点火 +1':5,
+    '点火 +2':1, '塔 +50':2, '塔 +100':1, 配重球:1, 探索球:1 });
+});
+
+it.each(['rapid','expedition'] as const)('uses a real crossing with %s drag', profile => {
+  const times = [];
+  for (let i = 0; i < 12; i++) {
+    const ball = new SingleHolePhysics(Math.imul(501+i, 0x9e3779b1) >>> 0, profile);
+    try {
+      let frames = 1;
+      while (frames < 120 * 24 && !ball.step()) frames++;
+      expect(ball.collectionPoint).toBeDefined();
+      times.push(frames / 120);
+    } finally { ball.dispose(); }
+  }
+  const average = times.reduce((sum, x) => sum + x) / times.length;
+  expect(average).toBeGreaterThan(profile === 'rapid' ? 5 : 10);
+  expect(average).toBeLessThan(profile === 'rapid' ? 10 : 18);
+}, 20000);

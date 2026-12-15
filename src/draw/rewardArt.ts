@@ -3,7 +3,6 @@ import sphereUrl from '../art/icons/sphere.svg';
 import tokenUrl from '../art/icons/token.svg';
 import towerUrl from '../art/icons/tower.svg';
 import starUrl from '../art/icons/jackpot-star.svg';
-import { CHANCE_DIALS } from './GateChallenge';
 import { JP_TYPES } from './JpTypeDraw';
 import { BALANCE_DRAW_OPTIONS, MINI_DRAW_OPTIONS, type energyDraw, type MiniDrawOption } from './miniGameDraw';
 
@@ -14,10 +13,11 @@ export type DialSector = { label: string; color: number; icon: RewardIcon };
 export type SupplyReward = ReturnType<typeof energyDraw>;
 
 export function supplyIcon(reward: SupplyReward): RewardIcon {
-  return reward === 'wheel' ? 'ring' : reward === 50 ? 'star' : 'sphere';
+  return reward === 'explore' ? 'star' : reward === 'balance' ? 'token' : reward === 'wheel' ? 'ring' : reward === 50 ? 'star' : 'sphere';
 }
 
 function rewardSector(option: MiniDrawOption): DialSector {
+  if (option.kind === 'ignite') return { ...option, icon: 'star' };
   if (option.kind === 'tower') return { ...option, icon: 'tower' };
   if (option.kind === 'balls') return { ...option, icon: 'sphere' };
   return { ...option, icon: option.ball === 'balance' ? 'token' : 'star' };
@@ -26,7 +26,6 @@ function rewardSector(option: MiniDrawOption): DialSector {
 export const dialSectors = {
   mini: MINI_DRAW_OPTIONS.map(rewardSector),
   balance: BALANCE_DRAW_OPTIONS.map(rewardSector),
-  gate: CHANCE_DIALS.gate.map(({ label, color, pass }): DialSector => ({ label, color, icon: pass ? 'star' : 'ring' })),
   jp: JP_TYPES.map(({ label, id }): DialSector => ({
     label, color: id === 'ember' ? 0xd69351 : 0x66b6c8, icon: id === 'ember' ? 'star' : 'ring',
   })),

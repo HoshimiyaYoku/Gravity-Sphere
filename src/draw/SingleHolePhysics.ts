@@ -157,7 +157,9 @@ export class SingleHolePhysics {
   private crossing: { x: number; z: number } | undefined;
   private disposed = false;
 
-  constructor(seed: number) {
+  constructor(seed: number, profile: 'classic' | 'rapid' | 'expedition' = 'classic') {
+    // Constant rolling resistance for the whole flight, with no timer or forced capture.
+    const damping = profile === 'rapid' ? 0.17 : profile === 'expedition' ? 0.065 : 0.005;
     const layout = DRAW_LAYOUT;
     const random = new SeededRandom(seed);
     const feed = DRAW_FEED_RAIL;
@@ -202,7 +204,7 @@ export class SingleHolePhysics {
       .setTranslation(trackX * cosYaw + feed.z * sinYaw, trackY + offset * entry.length / (feed.startX - feed.endX) + 0.01,
         feed.z * cosYaw - trackX * sinYaw)
       .setLinvel(-speed * cosYaw, -speed * (feed.startY - feed.endY) / (feed.startX - feed.endX), speed * sinYaw)
-      .setLinearDamping(0.005).setAngularDamping(0.012).setCcdEnabled(true));
+      .setLinearDamping(damping).setAngularDamping(profile === 'classic' ? 0.012 : damping * 2).setCcdEnabled(true));
     this.ballCollider = this.world.createCollider(RAPIER.ColliderDesc.ball(layout.ballRadius)
       .setDensity(1.5).setFriction(0.43).setRestitution(0.05), this.ball);
   }

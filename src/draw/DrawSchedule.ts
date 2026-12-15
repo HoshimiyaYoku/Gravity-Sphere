@@ -1,6 +1,6 @@
 import { EXPERIMENT_CONFIG } from '../config/experiment';
 
-const ordinary = ['gate', 'balance', 'mini', 'trip'] as const;
+const ordinary = ['balance', 'mini', 'trip'] as const;
 type Ordinary = (typeof ordinary)[number];
 export type DrawKind = Ordinary | 'jp';
 export type Waiting = Record<DrawKind, number>;
@@ -10,7 +10,7 @@ export class DrawSchedule {
   private cursor = 0;
   private afterJp = false;
 
-  next(waiting: Waiting, cooldown: number, chestOpen: boolean): DrawKind | undefined {
+  next(waiting: Waiting, cooldown: number, chestOpen: boolean, showingPrize = false): DrawKind | undefined {
     const anyOrdinary = ordinary.some(kind => waiting[kind] > 0);
     if (waiting.jp && (!this.afterJp || !anyOrdinary)) {
       this.afterJp = true;
@@ -21,6 +21,7 @@ export class DrawSchedule {
       const index = (this.cursor + i) % ordinary.length;
       const kind = ordinary[index]!;
       if (!waiting[kind] || (kind === 'trip' && chestOpen)) continue;
+      if (kind === 'mini' && waiting.mini > 1 && showingPrize) continue;
       this.cursor = (index + 1) % ordinary.length;
       this.afterJp = false;
       return kind;
@@ -32,6 +33,6 @@ export class DrawSchedule {
 export function batchInterval(waiting: Waiting, batch: number, adaptive: boolean) {
   const base = EXPERIMENT_CONFIG.ball.autoFeedInterval;
   if (!adaptive) return base;
-  const count = waiting.jp + waiting.gate + waiting.balance + waiting.mini + waiting.trip;
+  const count = waiting.jp + waiting.balance + Math.ceil(waiting.mini / 3) + waiting.trip;
   return Math.max(base, Math.min(count, 3) * batch);
 }
