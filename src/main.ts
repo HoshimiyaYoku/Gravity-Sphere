@@ -259,7 +259,7 @@ async function boot(): Promise<void> {
     const waiting = queued ? `普通待投 ${queued}` : '';
     feed.textContent = [stress, waiting, snapshot.rewardQueued ? `上层奖励待放 ${snapshot.rewardQueued}` : ''].filter(Boolean).join(' · ');
     feed.hidden = !feed.textContent;
-    for (const id of ['test-ring', 'test-bridge', 'test-resonance']) {
+    for (const id of ['test-ring', 'test-bridge', 'test-resonance', 'test-double']) {
       element<HTMLButtonElement>(id).disabled = stressMode || !jpc.idle;
     }
     element<HTMLButtonElement>('test-chest').disabled = stressMode || vault.opening;
@@ -406,12 +406,12 @@ async function boot(): Promise<void> {
       }
       appendLog(`星仪奖格 · ${result.label}`);
     },
-    onExpedition: (game, amount) => {
-      playPrize(false);
+    onExpedition: (game, amount, multiplier) => {
       miniCooldown = MINI_DRAW_INTERVAL;
       experiment.cabinet.screen.showTripResult(game, amount);
+      playPrize(amount >= 200);
       experiment.awardBalls(amount);
-      appendLog(`${EXPEDITIONS[game]} · WIN ${amount} 球`);
+      appendLog(`${EXPEDITIONS[game]}${multiplier === 2 ? ' ×2' : ''} · WIN ${amount} 球`);
     },
     onJackpotTower: (reward) => {
       playPrize(reward.payout >= STAR_TOWER_RELEASE_BALLS);
@@ -598,6 +598,9 @@ async function boot(): Promise<void> {
       if (!stressMode && jpc.idle) jpc.open(game);
     });
   }
+  element('test-double').addEventListener('click', () => {
+    if (!stressMode && jpc.idle) jpc.previewDouble();
+  });
   element('test-chest').addEventListener('click', () => {
     if (stressMode || vault.opening) return;
     vault.add(energyDraw(crypto.getRandomValues(new Uint32Array(1))[0]! / 0x100000000, account.net));

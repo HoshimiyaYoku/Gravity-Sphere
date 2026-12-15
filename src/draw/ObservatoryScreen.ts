@@ -11,7 +11,7 @@ import { indexAtWheelAngle, MINI_DRAW_CHARGE, type MiniDrawOption } from './mini
 import { dialSectors, type SupplyReward } from './rewardArt';
 import { SupplyReceipt } from './SupplyReceipt';
 import { FrontDropBanner } from './FrontDropBanner';
-import { CHESTS_PER_TRIP, EXPEDITIONS, expeditionSample, type Expedition } from './Expedition';
+import { CHESTS_PER_TRIP, EXPEDITIONS, expeditionSample, GOLD_AWARD, type Expedition, type Trip } from './Expedition';
 
 export const SCREEN_WIDTH = 4.18;
 export const SCREEN_HEIGHT = SCREEN_WIDTH * H / W;
@@ -79,7 +79,7 @@ export class ObservatoryScreen {
   private readonly atlas = canvasMap(sealAtlas());
   private readonly wheel: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   private readonly supply = new SupplyReceipt(pixel);
-  private trip?: Expedition;
+  private trip?: Trip;
   private tripResult = false;
   private tripAngle = 0;
   private nextTrip: Expedition = 'bridge';
@@ -187,6 +187,7 @@ export class ObservatoryScreen {
     if (this.page !== 'dial') return;
     if (this.trip) {
       this.tripAngle = radians;
+      if (locked) this.dirty = true;
       const index = expeditionSample(this.trip, radians).index;
       if (this.sectorIndex !== undefined && index !== this.sectorIndex) this.onSectorChange?.();
       this.sectorIndex = index;
@@ -214,7 +215,7 @@ export class ObservatoryScreen {
     this.highlight.visible = true;
   }
 
-  setDial(mode: Dial | Expedition | 'idle') {
+  setDial(mode: Dial | Trip | 'idle') {
     this.show.nearMouth = false;
     if (mode === 'idle') this.show.reset();
     this.hold = 0;
@@ -225,7 +226,7 @@ export class ObservatoryScreen {
     this.trip = undefined;
     this.tripResult = false;
     this.tripAngle = 0;
-    if (mode === 'bridge' || mode === 'resonance') {
+    if (typeof mode === 'object') {
       this.trip = mode;
     } else if (mode !== 'idle') {
       this.dial = mode;
@@ -272,7 +273,7 @@ export class ObservatoryScreen {
   }
 
   showTripResult(game: Expedition, amount: number) {
-    this.win(EXPEDITIONS[game], amount);
+    this.win(EXPEDITIONS[game] + (this.trip?.multiplier === 2 ? ' ×2' : ''), amount);
     this.trip = undefined;
     this.tripResult = true;
     this.showResult('core');
@@ -479,7 +480,11 @@ export class ObservatoryScreen {
       caption = '机台维护'; glyph = 'cool';
     } else if (this.page === 'dial') {
       caption = this.trip ? '遗迹远征 · 穿孔锁定' : this.dial === 'jp' ? '遗迹航向 · 入孔确定 JP' : '星仪观测 · 入孔停盘';
-      if (this.trip && !this.locked) status = this.trip === 'bridge' ? '穿孔时，获得光球下方桥墩的球数' : '穿孔时，两星越近奖励越高。重合可得 50 球';
+      if (this.trip && !this.locked) {
+        const bridge = this.trip.game === 'bridge';
+        const hint = this.trip.round === 3 ? `末轮正中金线得 ${GOLD_AWARD[this.trip.game]} 球` : bridge ? '命中箭头可续抽' : '落入绿弧可续抽';
+        status = (bridge ? '穿孔锁定桥墩。' : '双星越近奖越高。') + hint;
+      }
     } else {
       caption = (this.tripResult ? '遗迹远征' : caption) + ' · 揭晓';
     }
@@ -508,6 +513,19 @@ export class ObservatoryScreen {
       ctx.font = `500 36px ${sans}`;
       ctx.fillStyle = '#f6e8ce';
       fitLines(ctx, status, 43, 217, 546, 44);
+    }
+    if (this.page === 'dial' && this.trip) {
+      const { bank, multiplier, round } = this.trip;
+      const total = this.locked ? expeditionSample(this.trip, this.tripAngle).total : bank * multiplier;
+      for (let i = 0; i < 3; i++) {
+        ctx.fillStyle = i < round ? multiplier === 2 ? '#ff9e5c' : '#72edcc' : '#374f5b';
+        ctx.fillRect(42 + i * 65, 281, 56, 6);
+      }
+      ctx.font = `bold 32px ${sans}`; ctx.fillStyle = accent;
+      ctx.fillText(`第 ${round} / 3 轮`, 43, 327);
+      ctx.fillStyle = gold;
+      ctx.fillText(`累计 ${total} 球`, 260, 327);
+      if (!this.credit) note = multiplier === 2 ? '整局翻倍 · 累计球数已含加成' : '本局结束后，奖球从上轨发出';
     }
     if (challenge) {
       ctx.fillStyle = accent; ctx.font = `bold 26px ${sans}`;

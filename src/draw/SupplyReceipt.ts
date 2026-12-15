@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { PANEL_HEIGHT, PANEL_WIDTH } from '../art/observatory';
 import { catchSpark, coffer, expeditionArt, jewel } from '../art/relics';
-import { CHEST_DURATION, OPEN_AT, type Expedition } from './Expedition';
+import { CHEST_DURATION, OPEN_AT, type Trip } from './Expedition';
 import { MINI_DRAW_CHARGE, MINI_GAME_BALLS, type MiniGameBall } from './miniGameDraw';
 import { loadRewardIcon, supplyIcon, type SupplyReward } from './rewardArt';
 
@@ -208,7 +208,7 @@ export class SupplyReceipt {
   }
 
   tick(dt: number, still: boolean, idle: boolean, charge: number, compact: boolean,
-    game: Expedition | undefined, angle: number, locked: boolean) {
+    trip: Trip | undefined, angle: number, locked: boolean) {
     this.clock += dt;
     this.animateFlights(dt, still);
     this.stripLife = Math.max(0, this.stripLife - dt);
@@ -236,14 +236,14 @@ export class SupplyReceipt {
       }
     }
     const { mesh, ctx: c, texture } = this.window;
-    mesh.visible = !!game || (idle && !this.visible);
-    const view = [game ?? (mesh.visible ? 'idle' : ''), charge, locked, still].join('/');
+    mesh.visible = !!trip || (idle && !this.visible);
+    const view = [trip?.game ?? (mesh.visible ? 'idle' : ''), trip?.round, trip?.multiplier, charge, locked, still].join('/');
     const changed = this.lastView !== view;
     this.lastView = view;
-    if (!mesh.visible || (!changed && (still || locked || this.clock - this.lastWindow < 1 / (game || this.orbs.length ? 30 : 15)))) return;
+    if (!mesh.visible || (!changed && (still || locked || this.clock - this.lastWindow < 1 / (trip || this.orbs.length ? 30 : 15)))) return;
     c.clearRect(0, 0, 424, 350);
     c.save(); c.translate(212, 181);
-    if (game) expeditionArt(c, game, angle, locked, still);
+    if (trip) expeditionArt(c, trip, angle, locked, still);
     else {
       let impact = 0;
       if (!still) for (const orb of this.orbs) {

@@ -1,11 +1,12 @@
 import { STAR_BALLS_PER_LEVEL, STAR_TOWER_RELEASE_BALLS, type BallTowerReward } from '../config/ballTower';
 import { FixedStepRunner } from '../core/FixedStepRunner';
-import { IGNITION_MISS_BALLS, passesAtWheelAngle, type ChanceMode } from '../draw/GateChallenge';
+import { IGNITION_MISS_BALLS, passesAtWheelAngle } from '../draw/GateChallenge';
 import { StarTowerDraw, STAR_POCKET_INCREMENT, EMBER_JACKPOT, EMBER_STAGE_AWARDS, JP_TYPES, RED_TARGETS, redAdvances, jpTypeAtWheelAngle, type JpType, type JpId } from '../draw/JpTypeDraw';
 import { BALANCE_DRAW_OPTIONS, MINI_DRAW_OPTIONS, indexAtWheelAngle, miniDrawIndexAtWheelAngle, type MiniDrawOption } from '../draw/miniGameDraw';
 import { DRAW_LAYOUT, DRAW_FEED_RAIL, DRAW_RAIL, isNearDrawMouth, SingleHolePhysics } from '../draw/SingleHolePhysics';
 import type { SingleHoleView } from '../draw/SingleHoleView';
-import { EXPEDITIONS, expeditionSample, type Expedition } from '../draw/Expedition';
+import type { Dial } from '../draw/ObservatoryScreen';
+import { beginTrip, EXPEDITIONS, expeditionSample, type Expedition, type Trip } from '../draw/Expedition';
 import { JACKPOT_WHEEL, JackpotWheelPhysics } from './JackpotWheelPhysics';
 import type { JackpotWheelView } from './JackpotWheelView';
 
@@ -19,14 +20,14 @@ interface Callbacks {
   onGateResult: (passed: boolean, completed: boolean, supplyBalls: number) => void;
   onTypeLocked: (label: string) => void;
   onMiniResult: (result: MiniDrawOption) => void;
-  onExpedition: (game: Expedition, amount: number) => void;
+  onExpedition: (game: Expedition, amount: number, multiplier: Trip['multiplier']) => void;
   onPrize: (payout: number) => void;
   onJackpotTower: (reward: BallTowerReward) => void;
   onReport: (message: string, settled: boolean) => void;
 }
 
-type Mode = 'mini' | 'balance' | ChanceMode | 'jp' | Expedition;
-type Phase = 'idle' | 'rolling' | 'revealing' | 'challenge' | 'complete' | 'error';
+type Mode = Dial | Trip;
+type Phase = 'idle' | 'rolling' | 'revealing' | 'between' | 'challenge' | 'complete' | 'error';
 
 export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, boards: Record<JpId, JackpotWheelView>, callbacks: Callbacks) {
   function get<T extends HTMLElement>(id: string): T {
@@ -56,7 +57,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
   let simulatedSeconds = 0;
   let entering = false;
   let nearMouth = false;
-  let result: { passed?: boolean; mini?: MiniDrawOption; jp?: JpType; trip?: { game: Expedition; amount: number } } | undefined;
+  let result: { passed?: boolean; mini?: MiniDrawOption; jp?: JpType; trip?: ReturnType<typeof expeditionSample> } | undefined;
   let revealElapsed = 0;
   let wheelStartAngle = 0;
 
@@ -65,7 +66,14 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
   }
 
   function drawTitle(): string {
-    return { ...EXPEDITIONS, mini: '星图轮盘', balance: '配重星盘', gate: `遗迹复燃 · ${lights}/3`, jp: '遗迹航向' }[mode];
+    if (typeof mode === 'object') return EXPEDITIONS[mode.game] + (mode.multiplier === 2 ? ' ×2' : '');
+    return { mini: '星图轮盘', balance: '配重星盘', gate: `遗迹复燃 · ${lights}/3`, jp: '遗迹航向' }[mode];
+  }
+
+  function announceRoll(action: string) {
+    const progress = typeof mode === 'object' ? `第 ${mode.round} 轮 · 已攒 ${mode.bank * mode.multiplier} 球 · ` : '';
+    status.textContent = `${drawTitle()} · ${progress}${action}`;
+    cabinet.setDisplay(drawTitle(), action);
   }
 
   function disposePhysics(): void {
@@ -81,6 +89,8 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     board = undefined;
     if (activeJp) boards[activeJp.id].update();
     activeJp = undefined;
+    mode = 'mini';
+    result = undefined;
     nextBallIn = 0;
     boardRunner.reset();
     phase = 'idle';
@@ -101,8 +111,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     revealElapsed = 0;
     retry.hidden = true;
     cabinet.setDial(mode);
-    status.textContent = '星仪发球 · 沿双轨驶入环道。';
-    cabinet.setDisplay(drawTitle(), '上轨发球');
+    announceRoll('上轨发球');
     try {
       const seeds = crypto.getRandomValues(new Uint32Array(2));
       physics = new SingleHolePhysics(seeds[0]!);
@@ -124,11 +133,17 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     if (!result) return;
     const { mini, jp, passed, trip } = result;
     disposePhysics();
-    if (trip) {
-      status.textContent = `${drawTitle()} · WIN ${trip.amount} 球 · 上轨发放`;
-      cabinet.setDisplay(drawTitle(), `WIN ${trip.amount} 球`);
-      holdResult();
-      callbacks.onExpedition(trip.game, trip.amount);
+    if (trip && typeof mode === 'object') {
+      if (trip.next) {
+        mode = trip.next;
+        phase = 'between';
+        nextBallIn = 1.65;
+      } else {
+        status.textContent = `${drawTitle()} · WIN ${trip.total} 球 · 上轨发放`;
+        cabinet.setDisplay(drawTitle(), `WIN ${trip.total} 球`);
+        holdResult();
+        callbacks.onExpedition(mode.game, trip.total, mode.multiplier);
+      }
     } else if (mini) {
       cabinet.setDisplay(drawTitle(), mini.label);
       const detail = { mini: '沿上轨送入推台', balls: '补给球分批沿上轨入台', tower: '塔基已增加储量' }[mini.kind];
@@ -154,8 +169,8 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
 
   function capture(angle: number): void {
     retry.hidden = true;
-    if (mode === 'bridge' || mode === 'resonance') {
-      result = { trip: { game: mode, amount: expeditionSample(mode, angle).amount } };
+    if (typeof mode === 'object') {
+      result = { trip: expeditionSample(mode, angle) };
     } else if (mode === 'mini') {
       const index = miniDrawIndexAtWheelAngle(angle);
       result = { mini: MINI_DRAW_OPTIONS[index]! };
@@ -170,8 +185,16 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     cabinet.setWheelAngle(angle, true);
     callbacks.onCue?.('lock');
     phase = 'revealing';
-    status.textContent = result.trip ? `${drawTitle()} · 已锁定 ${result.trip.amount} 球` : '轮盘已停止 · 看球沿双钢轨落下。';
-    cabinet.setDisplay(drawTitle(), result.trip ? `穿孔锁定 · ${result.trip.amount} 球` : '双轨接球');
+    if (result.trip && typeof mode === 'object') {
+      const { value, total, next } = result.trip;
+      const gain = mode.multiplier === 2 ? `${value} × 2 = ${value * 2}` : `+${value}`;
+      const outcome = `${gain} 球 · ${next ? '进入第 ' + next.round + ' 轮' : '合计 ' + total + ' 球'}`;
+      status.textContent = `${drawTitle()} · ${outcome}`;
+      cabinet.setDisplay(drawTitle(), outcome);
+    } else {
+      status.textContent = '轮盘已停止 · 看球沿双钢轨落下。';
+      cabinet.setDisplay(drawTitle(), '双轨接球');
+    }
   }
 
   function spinningAngle(): number {
@@ -184,6 +207,11 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
   }
 
   function tick(seconds: number): void {
+    if (phase === 'between') {
+      nextBallIn = Math.max(0, nextBallIn - Math.min(seconds, 0.1));
+      if (!nextBallIn) start();
+      return;
+    }
     if (phase === 'complete') {
       revealElapsed += Math.min(seconds, 0.1);
       if (revealElapsed >= 1.25) {
@@ -211,22 +239,19 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     if (phase === 'rolling' && !reducedMotion.matches) cabinet.setWheelAngle(spinningAngle());
     if (phase === 'rolling' && entering && draw.ballPosition.y < DRAW_FEED_RAIL.endY) {
       entering = false;
-      status.textContent = drawTitle() + ' · 滑入弧碗';
-      cabinet.setDisplay(drawTitle(), '滑入弧碗');
+      announceRoll('滑入弧碗');
     }
     if (phase === 'rolling' && !nearMouth) {
       const { x, y, z } = draw.ballPosition;
       if (isNearDrawMouth(Math.hypot(x, z), y)) {
         nearMouth = true;
         callbacks.onCue?.('rim');
-        status.textContent = drawTitle() + ' · 贴孔绕行';
-        cabinet.setDisplay(drawTitle(), '贴孔绕行');
+        announceRoll('贴孔绕行');
       }
     }
     if (phase === 'rolling' && retry.hidden && simulatedSeconds >= RETRY_AFTER_SECONDS) {
       retry.hidden = false;
-      status.textContent = '球尚未穿孔，可以继续等待或复位。';
-      cabinet.setDisplay(drawTitle(), '等待穿孔 · 可复位抽选球');
+      announceRoll('等待穿孔 · 可复位抽选球');
     }
     if (phase === 'revealing') {
       if (draw.ballPosition.z >= DRAW_RAIL.endZ || revealElapsed >= MAX_RAIL_SECONDS) finishReveal();
@@ -381,11 +406,20 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     clearIgnitionProgress(): void { lights = 0; },
     get idle() { return phase === 'idle'; },
     get braking() { return board?.braking ?? false; },
-    open(next: Mode): void {
+    previewDouble(): void {
+      if (phase !== 'idle') return;
+      reset();
+      mode = { game: 'bridge', round: 1, bank: 0, multiplier: 2 };
+      start();
+    },
+    open(next: Dial | Expedition): void {
       if (phase !== 'idle') return;
       if (activeJp) boards[activeJp.id].update();
       activeJp = undefined;
-      mode = next;
+      // Draw once on entry. Neither a new physical ball nor retry calls open().
+      mode = next === 'bridge' || next === 'resonance'
+        ? beginTrip(next, crypto.getRandomValues(new Uint32Array(1))[0]! / 0x100000000)
+        : next;
       start();
     },
     tick,

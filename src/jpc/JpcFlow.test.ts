@@ -2,6 +2,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 
 import { DRAW_LAYOUT, SingleHolePhysics } from '../draw/SingleHolePhysics';
+import type { Trip } from '../draw/Expedition';
 import { towerLevels } from '../config/ballTower';
 import type { SingleHoleView } from '../draw/SingleHoleView';
 import type { JackpotWheelView } from './JackpotWheelView';
@@ -22,31 +23,32 @@ function collectionSeconds(seed: number): number {
   return steps * DRAW_LAYOUT.stepSeconds;
 }
 
-function runDraw(mode: 'gate' | 'jp' | 'balance' | 'star' | 'ember' | 'bridge' | 'resonance', seed: number, target: number, reducedMotion = true, boardSeeds: number[] = [], gateTargets = [target]) {
+function prepareDraw(seed: number, targets: readonly number[], reducedMotion: boolean, boardSeeds: number[]) {
   const elapsed = collectionSeconds(seed);
   const turn = 2 * Math.PI;
-  const phases = gateTargets.map(angle => {
+  const phases = targets.map(angle => {
     const phase = ((angle - elapsed) % turn + turn) % turn;
     return Math.floor(phase / turn * 0x100000000);
   });
   vi.stubGlobal('window', globalThis);
   vi.stubGlobal('matchMedia', () => ({ matches: reducedMotion }));
-  vi.stubGlobal('crypto', { getRandomValues: (buffer: Uint32Array) => {
+  const random = vi.fn((buffer: Uint32Array) => {
     buffer[0] = buffer.length === 1 ? boardSeeds.shift() ?? seed : seed;
     if (buffer.length > 1) buffer[1] = phases.shift() ?? 0;
     return buffer;
-  } });
-  const controls = new Map();
+  });
+  vi.stubGlobal('crypto', { getRandomValues: random });
+  const controls = new Map<string, EventTarget & { hidden: boolean; textContent: string }>();
   const panel = { querySelector(id: string) {
-    if (!controls.has(id)) controls.set(id, { addEventListener() {}, hidden: true });
+    if (!controls.has(id)) controls.set(id, Object.assign(new EventTarget(), { hidden: true, textContent: '' }));
     return controls.get(id);
-  } } as HTMLElement;
-  const dials: string[] = [];
+  } } as unknown as HTMLElement;
+  const dials: (string | Trip)[] = [];
   const wheelAngles: number[] = [];
   let crossingAngle: number | undefined;
   const display = {
     setChallengeProgress() {}, setStarPockets() {},
-    setDial(name: string) { dials.push(name); }, setDisplay() {},
+    setDial(name: string | Trip) { dials.push(name); }, setDisplay() {},
     setWheelAngle(angle: number) { wheelAngles.push(angle); },
     screen: { showJpResult() {} },
     updateBall(physics?: { collectionPoint?: { x: number; z: number } }) {
@@ -58,13 +60,21 @@ function runDraw(mode: 'gate' | 'jp' | 'balance' | 'star' | 'ember' | 'bridge' |
   const board = { update() {}, settle: landings, setLayers() {}, setPocketAwards() {} } as unknown as JackpotWheelView;
   const callbacks = { onCue: vi.fn(), onGateResult: vi.fn(), onPrize: vi.fn(), onJackpotTower: vi.fn(), onReport: vi.fn(), onTypeLocked: vi.fn(), onMiniResult: vi.fn(), onExpedition: vi.fn() };
   const flow = createJpcFlow(panel, display, { ember: board, star: board }, callbacks);
-  for (const _ of gateTargets) {
-    if (mode === 'star' || mode === 'ember') flow.previewChallenge(mode);
-    else flow.open(mode);
+  function finish() {
     for (let frame = 0; frame < 60 * 600 && !flow.idle; frame += 1) flow.tick(1 / 60);
     expect(flow.idle).toBe(true);
   }
-  return { dials, callbacks, wheelAngles, crossingAngle, landings };
+  return { flow, finish, controls, dials, callbacks, wheelAngles, get crossingAngle() { return crossingAngle; }, landings, random };
+}
+
+function runDraw(mode: 'gate' | 'jp' | 'balance' | 'star' | 'ember', seed: number, target: number, reducedMotion = true, boardSeeds: number[] = [], gateTargets = [target]) {
+  const draw = prepareDraw(seed, gateTargets, reducedMotion, boardSeeds);
+  for (const _ of gateTargets) {
+    if (mode === 'star' || mode === 'ember') draw.flow.previewChallenge(mode);
+    else draw.flow.open(mode);
+    draw.finish();
+  }
+  return draw;
 }
 
 it.each([[0, true], [Math.PI / 3, false]] as const)('resolves the automatic gate from screen angle %f with the same ball trajectory', (angle, passed) => {
@@ -73,14 +83,43 @@ it.each([[0, true], [Math.PI / 3, false]] as const)('resolves the automatic gate
   expect(callbacks.onTypeLocked).not.toHaveBeenCalled();
 });
 
-it.each([['bridge', Math.PI / 2, 40], ['resonance', Math.PI / 2, 10], ['resonance', Math.PI, 50]] as const)(
-  'freezes %s at the physical crossing and delivers once', (mode, angle, amount) => {
-    const { callbacks, wheelAngles } = runDraw(mode, 1, angle, mode === 'resonance');
-    expect(wheelAngles.at(-1)).toBeCloseTo(angle);
-    expect(callbacks.onExpedition.mock.calls).toEqual([[mode, amount]]);
-    expect(callbacks.onMiniResult).not.toHaveBeenCalled();
-    expect(callbacks.onPrize).not.toHaveBeenCalled();
-  });
+it.each([
+  ['bridge', [0.1], 1, 3],
+  ['resonance', [Math.PI / 2], 2, 6],
+  ['bridge', [Math.PI / 2, 0.1], 2, 96],
+  ['resonance', [Math.PI, Math.PI, Math.PI], 1, 300],
+  ['bridge', [Math.PI / 2, Math.PI / 2, Math.PI / 2], 2, 600],
+] as const)('locks %s at each crossing, rolls the multiplier once and delivers only the total', (mode, targets, multiplier, amount) => {
+  const roll = multiplier === 2 ? 0 : 0xffffffff;
+  const { flow, finish, callbacks, dials, wheelAngles, random } = prepareDraw(1, targets, mode === 'resonance', [roll]);
+  flow.open(mode);
+  finish();
+  expect(random.mock.calls.map(([buffer]) => buffer.length)).toEqual([1, ...targets.map(() => 2)]);
+  expect(dials).toEqual(targets.map((_, i) => expect.objectContaining({ game: mode, round: i + 1, multiplier })));
+  expect(wheelAngles.at(-1)).toBeCloseTo(targets.at(-1)!);
+  expect(callbacks.onCue.mock.calls.filter(([cue]) => cue === 'lock')).toHaveLength(targets.length);
+  expect(callbacks.onExpedition.mock.calls).toEqual([[mode, amount, multiplier]]);
+  expect(callbacks.onMiniResult).not.toHaveBeenCalled();
+  expect(callbacks.onPrize).not.toHaveBeenCalled();
+});
+
+it('keeps the bank and multiplier on a second-round relaunch, then resets both for a new trip', () => {
+  const { flow, finish, callbacks, controls, dials } = prepareDraw(1, [Math.PI / 2, 0.1, 0.1, 0.1], true, [0, 0xffffffff]);
+  flow.open('bridge');
+  for (let i = 0; i < 60 * 80 && dials.length < 2; i++) flow.tick(1 / 60);
+  expect(callbacks.onExpedition).not.toHaveBeenCalled();
+  expect(dials[1]).toEqual({ game: 'bridge', round: 2, multiplier: 2, bank: 40 });
+  const retry = controls.get('#jp-draw-retry')!;
+  retry.hidden = false;
+  retry.dispatchEvent(new Event('click'));
+  expect(dials[2]).toEqual(dials[1]);
+  expect(controls.get('#jpc-status')!.textContent).toContain('第 2 轮 · 已攒 80 球');
+  finish();
+  flow.reset();
+  flow.open('bridge');
+  finish();
+  expect(callbacks.onExpedition.mock.calls).toEqual([['bridge', 96, 2], ['bridge', 3, 1]]);
+});
 
 it('starts the physical type draw directly', () => {
   const win = runDraw('jp', 1, 0);

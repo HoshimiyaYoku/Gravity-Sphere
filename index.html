@@ -121,7 +121,8 @@
             <summary>查看炉芯补给表</summary>
             <p class="debug-note">每次满格有 60% 发紫色转盘球，25% 发 3 球，10% 发 6 球，5% 发 10 球。救援补给生效时，10 球改为 3%，另有 2% 发 50 球。</p>
             <p id="supply-relief" class="debug-note"></p>
-            <p class="debug-note">每开三个炉芯宝箱，额外开启一次遗迹远征。星桥寻宝和双星共鸣交替进行，实体球穿孔时锁定奖额。星桥从左至右为 10、15、20、40、20、15、10 球。双星按相对角度分八格，从重合起依次为 50、30、20、10、10、10、20、30 球。</p>
+            <p class="debug-note">每开三个炉芯宝箱，交替开启星桥寻宝或双星共鸣。每轮穿孔锁定球数，命中箭头桥墩或双星绿弧可续抽，最多三轮。普通局共奖 3～300 球。开局有 1/16 机会点亮 ×2，整局翻倍。</p>
+            <p class="debug-note">前两轮都拿最高分，末轮正中金线才能拿满。金线占中心格的 1/6。含开局翻倍在内，600 球的理论机会为星桥 1/32928、双星 1/49152。</p>
             <p class="debug-note">紫球推落正面才启动星图轮盘。十二格中，四格给 20 球，三格给 30 球，一格给 50 球。其余四格是火种球两格、配重球一格、塔值 +50 一格。</p>
           </details>
           <p id="energy-result" class="debug-note" role="status"></p>
@@ -163,6 +164,7 @@
           <button id="test-chest" class="button stress-button" type="button">测试开箱 · 发奖并累计远征</button>
           <button id="test-bridge" class="button stress-button" type="button">试玩星桥寻宝</button>
           <button id="test-resonance" class="button stress-button" type="button">试玩双星共鸣</button>
+          <button id="test-double" class="button stress-button" type="button">试玩星桥 ×2 · 固定翻倍</button>
           <button id="test-ember" class="button stress-button" type="button">试玩余烬三段 JP</button>
           <button id="test-star" class="button stress-button" type="button">试玩星轨叠塔 JP</button>
           <button id="tower-star" class="button stress-button" type="button">测试 3000 球星轨高塔</button>

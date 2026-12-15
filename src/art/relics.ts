@@ -1,4 +1,4 @@
-import { BRIDGE, bridgePosition, expeditionSample, type Expedition } from '../draw/Expedition';
+import { bridgePosition, expeditionSample, GOLD_SHARE, tripCells, type Trip } from '../draw/Expedition';
 import { MINI_DRAW_CHARGE } from '../draw/miniGameDraw';
 
 type Ink = CanvasRenderingContext2D;
@@ -185,24 +185,48 @@ export function catchSpark(c: Ink, age: number, cell: number) {
   c.restore();
 }
 
-// Coordinates are centred on the 424 x 350 observatory window.
-export function expeditionArt(c: Ink, game: Expedition, angle: number, locked: boolean, still: boolean) {
-  const { amount, index } = expeditionSample(game, angle);
-  c.textAlign = 'center';
+function doubleSeal(c: Ink, angle: number) {
   c.save();
-  if (game === 'bridge') {
+  c.translate(149, -118);
+  halo(c, 0, 0, 62, '#ff631b');
+  gear(c, 38, -angle * 0.3, 12);
+  shape(c, band(c, -31, 31, ['#ffac46', '#b6382a', '#7f2038']),
+    [-53,0,-32,-29,32,-29,53,0,32,29,-32,29], gold, 3);
+  c.fillStyle = '#fff9cb'; c.font = '1000 41px system-ui'; c.fillText('×2', 0, 14);
+  flare(c, -36, -24, 9);
+  c.restore();
+}
+
+// Coordinates are centred on the 424 x 350 observatory window.
+export function expeditionArt(c: Ink, trip: Trip, angle: number, locked: boolean, still: boolean) {
+  const { value, index, next, gold: bullseye } = expeditionSample(trip, angle);
+  const cells = tripCells(trip);
+  const visible = !still || locked;
+  c.save();
+  c.textAlign = 'center';
+  if (trip.game === 'bridge') {
     const x = (bridgePosition(angle) - 3.5) * 55;
-    for (let i = 0; i < BRIDGE.length; i++) {
+    for (let i = 0; i < cells.length; i++) {
+      const tile = cells[i]!;
       const dx = 55 * (i - 3), y = 20 + (i - 3) ** 2 * 5;
-      const hit = i === index && (!still || locked);
+      const hit = i === index && visible;
       if (hit) halo(c, dx, y, 61, '#ffc144');
-      const color = hit ? '#ffcf60' : '#56c5bb';
+      const color = hit ? '#ffcf60' : tile.next ? '#63ffc9' : '#5098b5';
       shape(c, band(c, y, y + 90, [color,'#13253b','#13253b00']),
         [dx-24,y,dx+24,y,dx+16,y+69,dx,y+96,dx-16,y+69]);
       shape(c, hit ? '#ffdc75' : '#174555', [dx-25,y-26,dx+25,y-26,dx+25,y+20,dx,y+30,dx-25,y+20], color, 3);
-      c.fillStyle = hit ? '#4a2230' : '#f5fcff'; c.font = '900 29px system-ui'; c.fillText(String(BRIDGE[i]), dx, y+10);
+      c.fillStyle = hit ? '#4a2230' : '#f5fcff'; c.font = '900 29px system-ui'; c.fillText(String(hit ? value : tile.value), dx, y+10, 45);
+      if (tile.next) {
+        shape(c, '#70ffcb', [dx-14,y+49,dx,y+36,dx+14,y+49,dx+14,y+59,dx,y+47,dx-14,y+59]);
+      }
     }
-    if (!still || locked) {
+    if (trip.round === 3) {
+      const width = 55 * GOLD_SHARE;
+      halo(c, 0, -14, 42, '#ffb329');
+      c.fillStyle = '#fff394'; c.fillRect(-width / 2, -49, width, 42);
+      flare(c, 0, -11, 10);
+    }
+    if (visible) {
       const y = -58 + 5 * (x / 55) ** 2;
       halo(c, x, y, 55, '#ffb12c');
       jewel(c, x, y, 20, '#fa9b4b');
@@ -210,18 +234,37 @@ export function expeditionArt(c: Ink, game: Expedition, angle: number, locked: b
     }
   } else {
     gear(c, 137, angle * 0.25, 36);
-    for (const r of [93, 118]) circle(c, r, '#ffa764', 2);
-    if (!still || locked) {
+    circle(c, 118, '#ffa764', 2);
+    // The target sectors ride with the orange star, so the inner star's
+    // position against them is exactly the relative angle used by the draw.
+    const step = tau / cells.length;
+    for (let i = 0; i < cells.length; i++) {
+      const center = i * step - angle - tau / 4;
+      c.lineWidth = cells[i]!.next ? 12 : 6;
+      c.strokeStyle = cells[i]!.next ? '#62efb4' : i === index && visible ? gold : '#5786a2';
+      c.beginPath(); c.arc(0, 0, 93, center - step * 0.48, center + step * 0.48); c.stroke();
+    }
+    if (trip.round === 3) {
+      const center = -angle - tau / 4, half = step * GOLD_SHARE / 2;
+      c.lineWidth = 29; c.strokeStyle = '#fff394';
+      c.beginPath(); c.arc(0, 0, 93, center - half, center + half); c.stroke();
+    }
+    if (visible) {
       const ax = 93 * Math.sin(angle), ay = -93 * Math.cos(angle);
       const bx = -118 * Math.sin(angle), by = -118 * Math.cos(angle);
       for (const [x, y, color] of [[ax,ay,'#56fadb'],[bx,by,'#ff9638']] as const) {
         halo(c, x, y, 49, color); jewel(c, x, y, 15, color);
       }
-      if (amount === 50) { halo(c, 0, 0, 95, '#fcb345'); fan(c, angle, 0.38); }
+      if (index === 0) { halo(c, 0, 0, 95, '#fcb345'); fan(c, angle, 0.38); }
     }
   }
-  c.translate(0, game === 'bridge' ? -103 : 0);
-  c.fillStyle = locked ? gold : '#fff7dc'; c.font = '900 54px system-ui';
-  c.fillText(still && !locked ? '？' : String(amount), 0, 16);
+  if (trip.multiplier === 2) doubleSeal(c, angle);
+  c.translate(0, trip.game === 'bridge' ? -135 : -13);
+  c.fillStyle = locked ? gold : '#fff7dc'; c.font = '900 52px system-ui';
+  c.fillText(visible ? String(value) : '？', 0, 15);
+  if (visible) {
+    c.fillStyle = next ? '#8bffd4' : gold; c.font = 'bold 24px system-ui';
+    c.fillText(next ? '续抽' : bullseye ? '金线' : '结算', 0, 47);
+  }
   c.restore();
 }

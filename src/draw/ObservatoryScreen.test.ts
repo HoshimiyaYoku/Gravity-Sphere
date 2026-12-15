@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 
 import { ObservatoryScreen } from './ObservatoryScreen';
 import { StarTowerDraw } from './JpTypeDraw';
-import { CHEST_DURATION } from './Expedition';
+import { beginTrip, CHEST_DURATION } from './Expedition';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -158,7 +158,7 @@ it('presents consecutive full-charge supplies in order alongside the live dial',
 
 it('retains the trip and charge feedback during a delivery, then clears the overlays on reset', () => {
   const { screen, labels } = instrument();
-  screen.setDial('bridge');
+  screen.setDial(beginTrip('bridge', 0.5));
   screen.setWheelAngle(Math.PI / 2, true);
   screen.catchBall(4);
   screen.onRewardLaunch(1200, 91);
@@ -170,9 +170,36 @@ it('retains the trip and charge feedback during a delivery, then clears the over
   expect(labels).toContain('上轨发放  91 / 1200');
   expect(labels).toContain('40');
   expect(labels).not.toContain('秘藏  0 / 3');
-  expect(labels).not.toContain('穿孔时，获得光球下方桥墩的球数');
+  expect(labels).toContain('累计 40 球');
+  expect(labels).not.toContain('×2');
+  expect(labels).not.toContain('穿孔锁定桥墩。命中箭头可续抽');
   screen.setEnergyResult('');
   screen.renderIfDirty();
   expect(labels).toContain('秘藏  0 / 3');
   for (const name of ['炉芯星火', '秘藏揭晓', '上轨派彩']) expect(screen.group.getObjectByName(name)!.visible).toBe(false);
+});
+
+it('shows ×2 from the first launch, even in reduced motion, and clears it on the next ordinary trip', () => {
+  const { screen, labels } = instrument(true);
+  screen.setDial(beginTrip('resonance', 0));
+  screen.tick(0.05);
+  screen.renderIfDirty();
+  expect(labels).toContain('×2');
+  expect(labels).toContain('？');
+  screen.setDial({ ...beginTrip('resonance', 0), round: 3, bank: 100 });
+  screen.setWheelAngle(0, true);
+  screen.tick(0.05);
+  screen.renderIfDirty();
+  expect(labels).toContain('金线');
+  expect(labels).toContain('累计 600 球');
+  screen.showTripResult('resonance', 600);
+  expect(labels).toContain('双星共鸣 ×2');
+  expect(labels).toContain('WIN 600');
+  for (let i = 0; i < 55; i++) screen.tick(0.1);
+  labels.length = 0;
+  screen.setDial(beginTrip('bridge', 0.5));
+  screen.tick(0.05);
+  screen.renderIfDirty();
+  expect(labels).toContain('累计 0 球');
+  expect(labels.join('')).not.toMatch(/×2|翻倍/);
 });
