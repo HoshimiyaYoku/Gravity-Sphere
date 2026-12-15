@@ -212,6 +212,9 @@ button, select, input { font: inherit; }
 select { min-width: 0; padding: 6px; color: var(--ink); background: #f6f3e8; border: 1px solid #a8ac9c; border-radius: 2px; }
 .feed-controls .button { background: #dae4d8; border-color: #9bab99; }
 .feed-controls { grid-template-columns: 1fr auto; }
+.adaptive-feed { display: flex; align-items: center; gap: 5px; font-size: 12px; margin-top: 9px; cursor: pointer; }
+.adaptive-feed input { margin: 0; accent-color: #25594e; }
+.adaptive-feed span { margin-left: auto; color: #296256; font-variant-numeric: tabular-nums; }
 #cabinet-music::before { content: '♫'; mask: none; background: none; vertical-align: baseline; }
 #cabinet-music[aria-pressed="true"] { background: #2a4b50; color: #ffdc99; }
 #auto-feed { --engraving: url('./art/icons/play.svg'); }

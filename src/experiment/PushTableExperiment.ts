@@ -251,6 +251,8 @@ export class PushTableExperiment {
 
   get autoFeeding(): boolean { return this.simulation.autoFeeding; }
 
+  set autoInterval(seconds: number) { this.simulation.autoInterval = seconds; }
+
   startAutoFeed(reserve: () => number): void {
     this.simulation.startAutoFeed(() => {
       const count = reserve();

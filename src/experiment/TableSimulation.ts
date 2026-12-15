@@ -79,7 +79,8 @@ export class TableSimulation {
   private reserveAutoBatch?: () => PlayerBatch | undefined;
   private autoOrder?: FeedOrder;
   private nextAutoSide: FeedSide = 'left';
-  private nextAutoAt = 0;
+  private lastAutoAt = -Infinity;
+  autoInterval: number = ball.autoFeedInterval;
   private nextRewardRail: UpperFeed = 'playerLeft';
   private driveSeconds = 0;
   private readonly pendingExits = new Map<number, Outlet>();
@@ -154,7 +155,7 @@ export class TableSimulation {
   startAutoFeed(reserve: () => PlayerBatch | undefined): void {
     if (this.stressTotal || this.autoFeeding) return;
     this.reserveAutoBatch = reserve;
-    this.nextAutoAt = this.seconds;
+    this.lastAutoAt = -Infinity;
     this.nextAutoSide = 'left';
     this.running = true;
   }
@@ -169,7 +170,7 @@ export class TableSimulation {
   }
 
   private scheduleAutoFeed(): void {
-    if (!this.reserveAutoBatch || !this.running || this.seconds < this.nextAutoAt || this.autoOrder?.remaining) return;
+    if (!this.reserveAutoBatch || !this.running || this.seconds < this.lastAutoAt + this.autoInterval || this.autoOrder?.remaining) return;
     if (this.feedOrders.some(order => order.route === 'playerLeft' || order.route === 'playerRight')) return;
     const batch = this.reserveAutoBatch();
     if (!batch) {
@@ -178,7 +179,7 @@ export class TableSimulation {
     }
     this.autoOrder = this.enqueue(batch.count, batch.shape, this.nextAutoSide);
     this.nextAutoSide = this.nextAutoSide === 'left' ? 'right' : 'left';
-    this.nextAutoAt = this.seconds + ball.autoFeedInterval;
+    this.lastAutoAt = this.seconds;
   }
 
   requestTower(reward: BallTowerReward = REGULAR_BALL_TOWER): void {

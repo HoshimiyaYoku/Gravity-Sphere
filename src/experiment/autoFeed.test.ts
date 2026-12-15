@@ -8,6 +8,23 @@ import { TableSimulation } from './TableSimulation';
 const dt = EXPERIMENT_CONFIG.physics.fixedStepSeconds;
 beforeAll(async () => { await RAPIER.init(); });
 
+it('paces the next automatic batch without holding manual balls or rail rewards', () => {
+  const sim = new TableSimulation(DEFAULT_TUNING, 'sphere', false);
+  try {
+    sim.autoInterval = 12;
+    sim.startAutoFeed(() => ({ count: 1, shape: 'sphere' }));
+    sim.step(dt);
+    sim.enqueue(1, 'sphere', 'right');
+    sim.enqueueJackpotBalls(2);
+    for (let i = 0; i < 180; i++) sim.step(dt);
+    expect(sim.totalSpawned).toBe(4);
+    sim.autoInterval = 2;
+    sim.step(dt);
+    expect(sim.totalSpawned).toBe(5);
+    expect(sim.queued).toBe(0);
+  } finally { sim.dispose(); }
+});
+
 it('alternates paid player batches, reads the new batch size and stops with insufficient funds', () => {
   const account = new BallAccount();
   account.record('spent', account.balance - 3);

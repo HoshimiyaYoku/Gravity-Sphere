@@ -8,6 +8,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import './style.css';
 import { DEFAULT_TUNING, EXPERIMENT_CONFIG } from './config/experiment';
 import { SeededRandom } from './core/SeededRandom';
+import { batchInterval, DrawSchedule } from './draw/DrawSchedule';
 import { EMBER_JACKPOT } from './draw/JpTypeDraw';
 import { CHESTS_PER_TRIP, EXPEDITIONS, RelicVault } from './draw/Expedition';
 import { earnsCharge, energyDraw, FRONT_CHARGE_CHANCE, MINI_DRAW_CHARGE, MINI_DRAW_INTERVAL, MINI_GAME_BALLS, SUPPLY_RELIEF_LOSS } from './draw/miniGameDraw';
@@ -37,6 +38,8 @@ async function boot(): Promise<void> {
   const drive = element<HTMLButtonElement>('toggle-drive');
   const pause = element<HTMLButtonElement>('toggle-pause');
   const autoButton = element<HTMLButtonElement>('auto-feed');
+  const adaptive = element<HTMLInputElement>('adaptive-feed');
+  const intervalLabel = element('auto-interval');
   const feedCount = element<HTMLSelectElement>('feed-count');
   const eventLog = element('event-log');
   const qualify = element<HTMLButtonElement>('qualify');
@@ -124,6 +127,7 @@ async function boot(): Promise<void> {
   chargeMeter.max = MINI_DRAW_CHARGE;
   let miniCharge = 0;
   const vault = new RelicVault();
+  let schedule = new DrawSchedule();
   let wheelBallsOutstanding = 0;
   let pendingWheels = 0;
   let miniCooldown = 0;
@@ -136,6 +140,10 @@ async function boot(): Promise<void> {
   let collectedGoldThisFrame = 0;
   let ordinaryTowerValue = 0;
   let earnedQualifications = 0;
+
+  function waitingDraws() {
+    return { jp: pendingJpc, gate: gateStock, balance: Math.floor(balanceStock / 3), mini: pendingWheels, trip: vault.pending };
+  }
 
   const appendLog = (message: string, warning = false): void => {
     if (eventLog.children.length === 1 && eventLog.firstElementChild?.classList.contains('log-placeholder')) eventLog.replaceChildren();
@@ -253,6 +261,9 @@ async function boot(): Promise<void> {
     audio.setPaused(cabinetPaused || document.hidden);
     showQuality();
     const autoActive = experiment.autoFeeding;
+    const interval = batchInterval(waitingDraws(), Number(feedCount.value), adaptive.checked);
+    experiment.autoInterval = interval;
+    intervalLabel.textContent = `每 ${interval} 秒一批`;
     if ((autoButton.getAttribute('aria-pressed') === 'true') !== autoActive) {
       autoButton.setAttribute('aria-pressed', String(autoActive));
       autoButton.textContent = autoActive ? '停止自动投球' : '自动投球 · 左右交替';
@@ -365,24 +376,20 @@ async function boot(): Promise<void> {
         updateAccount();
       }
       if (!stressMode && jpc.idle) {
-        if (pendingJpc) {
-          pendingJpc -= 1;
-          qualificationReport = '资格球已从正面落下。';
-          jpc.open('jp');
-        } else if (earnedQualifications > 0 && experiment.requestQualification()) {
+        if (earnedQualifications > 0 && experiment.requestQualification()) {
           earnedQualifications -= 1;
           qualificationReport = '核心复燃成功，已赢得金色资格球。';
-        } else if (gateStock) {
-          gateStock -= 1;
-          jpc.open('gate');
-        } else if (balanceStock >= 3 && miniCooldown === 0) {
-          balanceStock -= 3;
-          jpc.open('balance');
-        } else if (vault.pending && !vault.opening && miniCooldown === 0) {
-          jpc.open(vault.take()!);
-        } else if (pendingWheels > 0 && miniCooldown === 0) {
-          pendingWheels -= 1;
-          jpc.open('mini');
+        }
+        switch (schedule.next(waitingDraws(), miniCooldown, vault.opening)) {
+          case 'jp':
+            pendingJpc--;
+            qualificationReport = '资格球已从正面落下。';
+            jpc.open('jp');
+            break;
+          case 'gate': gateStock--; jpc.open('gate'); break;
+          case 'balance': balanceStock -= 3; jpc.open('balance'); break;
+          case 'trip': jpc.open(vault.take()!); break;
+          case 'mini': pendingWheels--; jpc.open('mini'); break;
         }
       }
       showCharge(Math.min(miniCharge, MINI_DRAW_CHARGE), Math.ceil(miniCooldown));
@@ -499,6 +506,7 @@ async function boot(): Promise<void> {
   }
 
   function clearPending(): void {
+    schedule = new DrawSchedule();
     coreInPlay = false;
     vault.reset();
     experiment.cabinet.screen.frontDrop.clear();
