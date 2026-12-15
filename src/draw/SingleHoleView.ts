@@ -253,9 +253,9 @@ export class SingleHoleView {
   tickPresentation(seconds: number): void {
     this.screen.tick(seconds);
     const show = this.screen.show;
-    this.rimLights.update(show, this.reducedMotion.matches, this.ball.visible && !this.ballCollected, this.ball.position);
+    this.rimLights.update(show, this.ball.visible && !this.ballCollected, this.ball.position);
     this.lamps.color.copy(show.tint);
-    if (!this.reducedMotion.matches) this.lamps.color.multiplyScalar(0.88 + 0.15 * Math.cos(show.time * 2) + show.burst);
+    this.lamps.color.multiplyScalar(0.5 + show.lightPower * 0.75);
     if (this.ball.visible) {
       const glow = this.ballCollected ? 1.35 : 0.48;
       this.ball.material.emissiveIntensity = this.reducedMotion.matches ? glow

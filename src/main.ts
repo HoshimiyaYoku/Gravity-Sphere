@@ -1,5 +1,5 @@
 import { rewardIcons, supplyIcon, type SupplyReward } from './draw/rewardArt';
-import { isQuality, qualityProfiles, RenderQuality } from './config/renderQuality';
+import { isLighting, isQuality, qualityProfiles, RenderQuality } from './config/renderQuality';
 import { BallAccount, BALL_TOP_UP } from './core/BallAccount';
 import { CabinetAudio } from './audio/CabinetAudio';
 import { STAR_TOWER_RELEASE_BALLS, towerLevels } from './config/ballTower';
@@ -47,6 +47,11 @@ async function boot(): Promise<void> {
   const quality = new RenderQuality(storage);
   const qualitySelect = element<HTMLSelectElement>('render-quality');
   const autoQuality = element<HTMLInputElement>('auto-quality');
+  const lighting = element<HTMLSelectElement>('cabinet-lighting');
+  lighting.value = quality.lighting;
+  lighting.addEventListener('change', () => {
+    if (isLighting(lighting.value)) quality.setLighting(lighting.value);
+  });
   const effectiveQuality = element('effective-quality');
   qualitySelect.value = quality.preferred;
   autoQuality.checked = quality.automatic;

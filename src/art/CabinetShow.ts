@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Lighting } from '../config/renderQuality';
 import { STAGES, TABLE_BOXES } from '../experiment/tableLayout';
 
 export type ShowMode = 'idle' | 'draw' | 'rim' | 'locked' | 'ember' | 'star' | 'reward' | 'grand';
@@ -19,6 +20,11 @@ export class CabinetShow {
   proximity = 0;
   private grandTime = 0;
   mode: ShowMode = 'idle';
+  lighting: Lighting = 'vivid';
+  steady = false;
+  lightPower = 0;
+  chase = 0;
+  private beat = 0;
 
   celebrate(grand = false) {
     this.burst = 1;
@@ -28,6 +34,7 @@ export class CabinetShow {
   reset() {
     this.nearMouth = false;
     this.proximity = 0;
+    this.beat = 0;
     this.grandTime = this.pulse = this.burst = 0;
   }
 
@@ -37,6 +44,24 @@ export class CabinetShow {
     this.tint.setHex(palette[this.mode]);
     this.burst = Math.max(0, this.burst - dt / 1.15);
     this.pulse = Math.max(0, this.pulse - dt / 0.42);
+    this.steady = still || this.lighting === 'steady';
+    if (this.steady) {
+      this.lightPower = 0.44;
+      this.chase = 0;
+    } else {
+      const idle = this.mode === 'idle';
+      const grand = this.mode === 'grand';
+      const rim = this.mode === 'rim' ? this.proximity : 0;
+      const soft = this.lighting === 'soft';
+      // Continuous phase across mode changes. A local pulse never blacks out the cabinet.
+      const rate = grand ? 2 : idle ? 0.32 : 0.85 + rim * 0.85;
+      this.beat = (this.beat + dt * rate * (soft ? 0.5 : 1)) % 1;
+      const peak = (0.5 - 0.5 * Math.cos(this.beat * 2 * Math.PI)) ** 3;
+      const hit = Math.max(this.pulse * 0.68, this.burst * 1.25);
+      const lift = peak * (grand ? 1.55 : idle ? 0.18 : 0.66 + rim * 0.55) + hit;
+      this.lightPower = soft ? 0.36 + lift * 0.18 : Math.min(2.8, (idle ? 0.56 : 0.76) + lift);
+      this.chase = soft ? 0.18 : grand ? 1.38 : idle ? 0.58 : 1;
+    }
     if (still) return;
     this.time += dt;
     let speed = 0.7;
@@ -79,7 +104,7 @@ export class OrbitLights {
   constructor(map: THREE.Texture, radius: number, height: number, tint: number) {
     this.base = new THREE.Color(tint);
     const count = 48;
-    const size = radius * 0.285;
+    const size = radius * 0.33;
     this.lamps = new THREE.InstancedMesh(new THREE.PlaneGeometry(size, size * 0.78), lensMaterial(map), count);
     const pose = new THREE.Matrix4().makeRotationX(-0.48);
     for (let i = 0; i < count; i++) {
@@ -90,12 +115,12 @@ export class OrbitLights {
     this.lamps.instanceColor!.setUsage(THREE.DynamicDrawUsage);
   }
 
-  update(show: CabinetShow, still: boolean, active: boolean, target: THREE.Vector3) {
+  update(show: CabinetShow, active: boolean, target: THREE.Vector3) {
     const bearing = active ? Math.atan2(target.z, target.x) : show.time * 0.65;
     for (let i = 0; i < this.lamps.count; i++) {
       const a = i * Math.PI * 2 / this.lamps.count;
-      const peak = still ? 0 : (0.5 + 0.5 * Math.cos(a - bearing)) ** 14;
-      const intensity = active ? 0.85 + peak * 1.6 : 0.3 + peak * 0.46;
+      const peak = show.steady ? 0 : (0.5 + 0.5 * Math.cos(a - bearing)) ** 14 * show.chase;
+      const intensity = active ? 0.42 + show.lightPower * 0.88 + peak * 1.8 : 0.19 + show.lightPower * 0.34 + peak * 0.56;
       this.color.copy(this.base).lerp(this.white, active ? peak : 0);
       this.lamps.setColorAt(i, this.color.multiplyScalar(intensity));
     }
@@ -148,15 +173,13 @@ export function cabinetLights(halfWidth: number, sill: number, crown: number, wi
   lamps.instanceColor.setUsage(THREE.DynamicDrawUsage);
   const color = new THREE.Color();
   const gold = new THREE.Color(0xffe29a);
-  function update(show: CabinetShow, still: boolean) {
-    const idle = show.mode === 'idle';
+  function update(show: CabinetShow) {
     for (let i = 0; i < positions.length; i++) {
       const phase = positions[i]!;
-      const wave = still ? 0 : (0.5 + 0.5 * Math.cos(2 * Math.PI * (show.sweep - phase))) ** 5;
+      const wave = show.chase * (0.5 + 0.5 * Math.cos(2 * Math.PI * (show.sweep - phase))) ** 5;
       const inside = i >= casingCount;
-      const flare = still ? 0 : show.burst + (inside || phase < 0.23 ? show.pulse : 0);
-      color.copy(show.tint).lerp(gold, Math.min(1, wave * 0.45 + flare * 0.55));
-      color.multiplyScalar((idle ? 0.48 : 0.78) + wave * 0.95 + flare + (inside ? 0.21 : 0));
+      color.copy(show.tint).lerp(gold, Math.min(0.65, wave * 0.38));
+      color.multiplyScalar(show.lightPower * (inside ? 1.18 : 0.98) + wave * 1.05);
       lamps.setColorAt(i, color);
     }
     lamps.instanceColor!.needsUpdate = true;

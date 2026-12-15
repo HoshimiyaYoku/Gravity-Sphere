@@ -19,6 +19,12 @@ export const MECHANISM_MOUNTS = {
   ember: { x: wingX, y: 1.14, z: 1.62, scale: 0.68 },
   star: { x: wingX, y: 1.99, z: -2.52, scale: 0.68 },
 } as const;
+const { ring, ember, star } = MECHANISM_MOUNTS;
+export const STATION_SHELVES = [
+  { id: 'ring', x: ring.x, back: rearZ + 0.18, end: ring.z + 3.95, top: ring.y - 2.32 * ring.scale },
+  { id: 'ember', x: ember.x, back: star.z + 1.76, end: ember.z + 1.78, top: ember.y - 1.10 * ember.scale },
+  { id: 'star', x: star.x, back: rearZ + 0.18, end: star.z + 1.76, top: star.y - 1.10 * star.scale },
+] as const;
 
 export function createObservatoryCabinet() {
   const group = new THREE.Group();
@@ -172,10 +178,7 @@ export function createObservatoryCabinet() {
       box(porcelain, x + side * 1.69, top - 0.082, end + 0.035, 0.18, 0.068, 0.04);
     }
   }
-  const { ring, ember, star } = MECHANISM_MOUNTS;
-  shelf(ring.x, rearZ + 0.18, ring.z + 3.95, ring.y - 2.32 * ring.scale, glass);
-  shelf(ember.x, star.z + 1.76, ember.z + 1.78, ember.y - 1.10 * ember.scale, emberLight);
-  shelf(star.x, rearZ + 0.18, star.z + 1.76, star.y - 1.10 * star.scale, glass);
+  for (const { id, x, back, end, top } of STATION_SHELVES) shelf(x, back, end, top, id === 'ember' ? emberLight : glass);
 
   // Flush inlay in the receiving basin, visible between actual falling balls.
   // A hairline brass bevel picks out the low V at the collection bay.

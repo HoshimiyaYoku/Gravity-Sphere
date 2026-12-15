@@ -4,6 +4,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
 
 import { CABINET_FLOOR_Y, createObservatoryCabinet, MECHANISM_MOUNTS, SCREEN_MOUNT } from '../art/ObservatoryCabinet';
+import { PlayfieldLights } from '../art/PlayfieldLights';
 import { DEFAULT_TUNING, EXPERIMENT_CONFIG } from '../config/experiment';
 import { qualityProfiles, RenderQuality, type Quality } from '../config/renderQuality';
 import { FixedStepRunner } from '../core/FixedStepRunner';
@@ -100,8 +101,8 @@ export class PushTableExperiment {
   private towerRings!: THREE.InstancedMesh;
   private towerFoot!: THREE.Mesh;
   private readonly towerViews: THREE.Group[] = [];
-  private readonly pusherMaterial = new THREE.MeshStandardMaterial({ color: 0xb99060, metalness: 0.56, roughness: 0.32 });
-  private readonly pusherLights = new THREE.MeshBasicMaterial({ color: 0x54e6cb, toneMapped: false });
+  private readonly fieldLights = new PlayfieldLights();
+  private readonly pusherMaterial = this.fieldLights.illuminate(new THREE.MeshStandardMaterial({ color: 0xb99060, metalness: 0.56, roughness: 0.32 }));
   private readonly accent = new THREE.DirectionalLight(0x80c4ff, 2.35);
   private readonly floorMap = this.createFloorMap();
   private simulation: TableSimulation;
@@ -163,7 +164,7 @@ export class PushTableExperiment {
     this.cabinet.displayGroup.rotation.x = SCREEN_MOUNT.rake;
     this.scene.add(this.cabinet.group, this.cabinet.displayGroup, ember.group, star.group);
     this.scene.add(this.housing.group);
-    const material = new THREE.MeshStandardMaterial({ metalness: 0.32, roughness: 0.38 });
+    const material = this.fieldLights.illuminate(new THREE.MeshStandardMaterial({ metalness: 0.32, roughness: 0.38 }));
     for (const shape of [...PIECE_SHAPES, 'reward', 'qualification'] as const) {
       const instances = new THREE.InstancedMesh(pieceGeometry(shape, quality.current), material, shape === 'qualification' ? 1 : ball.hardLimit);
       instances.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -367,7 +368,7 @@ export class PushTableExperiment {
   private createTable(): void {
     const colors = { upper: 0x496e76, lower: 0x314e57, rail: 0x283b4b, chute: 0x203642, rewardGuide: 0xd5a55d };
     const materials = Object.fromEntries(Object.entries(colors).map(([name, color]) => [name,
-      new THREE.MeshStandardMaterial({ color, metalness: 0.4, roughness: 0.51 })]));
+      this.fieldLights.illuminate(new THREE.MeshStandardMaterial({ color, metalness: 0.4, roughness: 0.51 }))]));
     for (const { box, material } of TABLE_BOXES) this.scene.add(this.boxMesh(box, materials[material]!));
     const { vertices, indices } = createLowerDeckMeshData();
     const deck = new THREE.BufferGeometry();
@@ -439,18 +440,10 @@ export class PushTableExperiment {
     const transform = new THREE.Matrix4();
     trim.forEach(({ size, center }, i) => bands.setMatrixAt(i, transform.makeScale(...size).setPosition(...center)));
     this.scene.add(bands);
-    const xEdge = PUSHER_BOX.size[0] / 2;
-    const zEdge = PUSHER_BOX.size[2] / 2;
-    const yTop = PUSHER_BOX.size[1] / 2 + 0.006;
+    this.scene.add(this.fieldLights.cabinet());
     STAGES.forEach(() => {
       const pusher = this.boxMesh(PUSHER_BOX, this.pusherMaterial);
-      const trim = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), this.pusherLights, 6);
-      for (const [i, side] of [-1, 1].entries()) {
-        trim.setMatrixAt(i, transform.makeScale(0.048, 0.012, 2 * zEdge - 0.30).setPosition(side * (xEdge - 0.09), yTop, 0));
-        trim.setMatrixAt(i + 2, transform.makeScale(0.55, 0.012, 0.052).setPosition(side * (xEdge - 0.35), yTop, zEdge - 0.09));
-        trim.setMatrixAt(i + 4, transform.makeScale(1.20, 0.056, 0.026).setPosition(side * (xEdge - 0.72), 0.06, zEdge));
-      }
-      pusher.add(trim);
+      pusher.add(this.fieldLights.pusher());
       this.pusherViews.push(pusher);
       this.scene.add(pusher);
     });
@@ -489,7 +482,7 @@ export class PushTableExperiment {
       new THREE.MeshBasicMaterial({ color: 0x93dcca, transparent: true, opacity: 0.12, depthWrite: false }));
     this.towerRings = new THREE.InstancedMesh(new THREE.TorusGeometry(radius, 0.023, 5, 24), this.pusherMaterial, 4);
     this.column = new THREE.InstancedMesh(new THREE.SphereGeometry(ball.radius, 10, 8),
-      new THREE.MeshStandardMaterial({ color: 0xffc65b, metalness: 0.63, roughness: 0.23 }), MAX_TOWER_LEVELS * 9);
+      this.fieldLights.illuminate(new THREE.MeshStandardMaterial({ color: 0xffc65b, metalness: 0.63, roughness: 0.23 })), MAX_TOWER_LEVELS * 9);
     this.towerFoot = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius * 0.96, 0.07, 24), this.pusherMaterial);
     this.towerView.add(this.column, this.towerCase, this.towerRings, this.towerFoot);
     this.towerView.visible = false;
@@ -508,13 +501,12 @@ export class PushTableExperiment {
       }
       this.droppedSeconds += report.droppedSeconds;
       this.callbacks.onFrame(frameSeconds);
-      this.cabinet.tickPresentation(frameSeconds);
       const show = this.cabinet.screen.show;
-      this.housing.updateLights(show, this.reducedMotion.matches);
+      show.lighting = this.quality.lighting;
+      this.cabinet.tickPresentation(frameSeconds);
+      this.housing.updateLights(show);
       this.accent.color.setHex(0x80c4ff).lerp(show.tint, show.mode === 'idle' ? 0.12 : 0.52);
-      this.accent.intensity = 2.35 + (this.reducedMotion.matches ? 0 : show.burst * 1.25);
-      this.pusherLights.color.copy(show.tint);
-      if (!this.reducedMotion.matches) this.pusherLights.color.multiplyScalar(0.8 + show.pulse + show.burst);
+      this.accent.intensity = 2.12 + show.lightPower * 0.52;
       this.jackpotBoards.ember.tickPresentation(frameSeconds, this.reducedMotion.matches, show);
       this.jackpotBoards.star.tickPresentation(frameSeconds, this.reducedMotion.matches, show);
     }
@@ -633,6 +625,7 @@ export class PushTableExperiment {
       const position = body.translation();
       view.position.set(position.x, position.y, position.z);
     });
+    this.fieldLights.update(this.cabinet.screen.show, this.pusherViews[0]!.position.z, this.pusherViews[1]!.position.z);
   }
 
   private updateDebugLines(): void {

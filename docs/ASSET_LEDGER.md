@@ -32,6 +32,7 @@
 | 翼形机械宝箱、发光星石与锁芯、七座星桥、双星轨道、金线和翻倍徽章 | 本仓库 `src/art/relics.ts`，自绘 Canvas 几何与渐变 | 待机、落球、蓄能、开盖、多轮实体抽选及倍率指示 |
 | WIN 立体字、派彩进度条、奖励星芒 | 本仓库 `src/draw/SupplyReceipt.ts`，Canvas 2D 与系统字体，复用项目原创 SVG | 补给揭晓与上轨真实出球计数 |
 | 抽选碗和 JP 追光、孔沿色环、推台灯带 | 本仓库 `src/art/CabinetShow.ts`、`src/jpc/JackpotWheelView.ts`，共享光晕贴图和实例化几何 | 指示实体球位置、当段目标孔与抽选进度 |
+| 台缘、内壁、推块、接球槽和抽选台灯带 | 本仓库 `src/art/PlayfieldLights.ts`，原创 GLSL 灯芯、光晕及台面受光，沿用 Three.js 标准材质 | 抽选、发球和派奖时让邻近球面、金球与台面同步着色 |
 | 抽选乐段与合成鼓组 | 本仓库 `src/audio/ObservatoryScore.ts`，Web Audio 合成铜管、贝斯、琶音及鼓组 | 八小节原创旋律，按贴孔、JP 类型和机械制动变化，无外部采样 |
 
 以上素材由本项目使用 Codex 编写生成代码，随源码复现，文字使用系统字体。未导入外部底图、字体或模型。项目素材的公开授权仍待决定。

@@ -201,7 +201,7 @@ export class JackpotWheelView {
 
   tickPresentation(seconds: number, reducedMotion: boolean, show: CabinetShow): void {
     const target = this.highlight.visible ? this.highlight : this.ball;
-    this.rimLights.update(show, reducedMotion, target.visible, target.position);
+    this.rimLights.update(show, target.visible, target.position);
     if (this.revealSeconds <= 0) return;
     this.revealSeconds = reducedMotion ? 0 : Math.max(0, this.revealSeconds - Math.min(seconds, 0.1));
     const remaining = this.revealSeconds / 0.72;

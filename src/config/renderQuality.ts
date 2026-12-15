@@ -5,6 +5,10 @@ export const qualityProfiles = {
 } as const;
 
 export type Quality = keyof typeof qualityProfiles;
+export type Lighting = 'vivid' | 'soft' | 'steady';
+export function isLighting(value: unknown): value is Lighting {
+  return value === 'vivid' || value === 'soft' || value === 'steady';
+}
 export function isQuality(value: unknown): value is Quality {
   return value === 'low' || value === 'medium' || value === 'high';
 }
@@ -14,6 +18,7 @@ export class RenderQuality {
   preferred: Quality = 'medium';
   current: Quality = 'medium';
   automatic = true;
+  lighting: Lighting = 'vivid';
   private elapsed = 0;
   private frames = 0;
   private slow = 0;
@@ -24,6 +29,7 @@ export class RenderQuality {
       const saved = JSON.parse(storage?.getItem(key) ?? 'null');
       if (isQuality(saved?.preferred)) this.preferred = this.current = saved.preferred;
       if (typeof saved?.automatic === 'boolean') this.automatic = saved.automatic;
+      if (isLighting(saved?.lighting)) this.lighting = saved.lighting;
     } catch { /* Unavailable or older preferences use the defaults. */ }
   }
 
@@ -31,7 +37,17 @@ export class RenderQuality {
     this.preferred = this.current = preferred;
     this.automatic = automatic;
     this.resetSample();
-    try { this.storage?.setItem(key, JSON.stringify({ preferred, automatic })); } catch { /* Session setting still applies. */ }
+    this.save();
+  }
+
+  setLighting(lighting: Lighting) {
+    this.lighting = lighting;
+    this.save();
+  }
+
+  private save() {
+    const { preferred, automatic, lighting } = this;
+    try { this.storage?.setItem(key, JSON.stringify({ preferred, automatic, lighting })); } catch { /* Session setting still applies. */ }
   }
 
   resetSample(): void {
