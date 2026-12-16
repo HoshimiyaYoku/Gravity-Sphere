@@ -234,6 +234,12 @@ export function createObservatoryCabinet() {
     const wall = new THREE.PlaneGeometry(ceilingDepth,10.6).rotateY(-side * Math.PI / 2);
     part(wall, backing, side * (halfWidth + 0.03), 5.25, ceilingZ);
   }
+  // The underside of the canopy fills the upper field in a portrait screen close-up.
+  part(new THREE.PlaneGeometry(width - 0.3, ceilingDepth - 0.2), backing, 0, crownY - 0.35, ceilingZ, 0, Math.PI / 2);
+  for (const zz of [-7.4,-5.9,-2.8,0.6,4]) {
+    box(brass, 0, crownY - 0.40, zz, width - 0.24, 0.05, 0.085);
+    for (const x of [-3.85, 3.85]) box(glass, x, crownY - 0.44, zz, 1.24, 0.04, 0.053);
+  }
   const horizon = new THREE.MeshBasicMaterial({ map: atlas, color: 0x69778c, toneMapped: false });
   part(new THREE.PlaneGeometry(78,40), horizon, 0, 7.4, rearZ - 1.6);
   // A miniature armillary sphere in the unused forward bay, outside the ball paths.

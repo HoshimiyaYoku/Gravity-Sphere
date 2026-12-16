@@ -138,7 +138,9 @@ export class PushTableExperiment {
     this.scene.environment = quality.current === 'low' ? null : this.reflection;
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.target.copy(this.director.target);
-    this.controls.addEventListener('start', () => {
+    // OrbitControls also emits 'start' on a tap with no drag. Keep tracking
+    // until the controls actually move the camera.
+    this.controls.addEventListener('change', () => {
       if (this.director.orbiting) return;
       this.director.orbit();
       this.callbacks.onOrbit();
@@ -205,8 +207,10 @@ export class PushTableExperiment {
 
   selectCamera(mode: CameraMode): void {
     // Flush residual OrbitControls momentum before returning to a guided shot.
-    this.controls.enableDamping = false;
-    this.controls.update();
+    if (this.director.orbiting) {
+      this.controls.enableDamping = false;
+      this.controls.update();
+    }
     this.director.select(mode, this.controls.target);
   }
 

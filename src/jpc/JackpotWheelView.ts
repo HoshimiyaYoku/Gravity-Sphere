@@ -39,6 +39,11 @@ export class JackpotWheelView {
       [2.13, -0.22], [2.29, -0.15], [2.30, -0.055], [2.20, -0.02], [0, -0.02]];
     const base = new THREE.Mesh(new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), 48), rim);
     base.position.y = floorY;
+    // A solid dial skirt supports the rotating numerals outside the raised glass.
+    // Its inner edge clears the bank and never enters the physical track.
+    const skirt = [[2.21,-0.52],[2.28,-0.35],[2.61,-0.23],[2.65,-0.17],[2.65,0.13],
+      [2.62,0.16],[2.58,0.16],[2.56,0.14],[2.03,0.14],[1.99,0.16],[1.99,-0.50]];
+    this.rotor.add(new THREE.Mesh(new THREE.LatheGeometry(skirt.map(([r,y]) => new THREE.Vector2(r,y)), 72), rim));
     const hub = new THREE.Mesh(new THREE.CylinderGeometry(innerRadius - 0.032, innerRadius - 0.032, 0.22, 36),
       new THREE.MeshStandardMaterial({ color: 0x102037, metalness: 0.32, roughness: 0.35 }));
     hub.position.y = -0.16;
@@ -74,13 +79,13 @@ export class JackpotWheelView {
     this.group.add(base, hub, guides, rimTop, this.rotor);
 
     const dial = document.createElement('canvas');
-    dial.width = dial.height = 1024;
+    dial.width = dial.height = 1152;
     const ink = this.ink = dial.getContext('2d')!;
     ink.scale(2,2);
-    ink.translate(256, 256);
+    ink.translate(288, 288);
     ink.textAlign = 'center';
     ink.textBaseline = 'middle';
-    ink.font = 'bold 27px system-ui, sans-serif';
+    ink.font = 'bold 29px system-ui, sans-serif';
     ink.strokeStyle = '#d8bc83';
     ink.lineWidth = 2;
     for (const radius of [52, 58, 188]) {
@@ -104,6 +109,13 @@ export class JackpotWheelView {
       ink.rotate(Math.PI / 32);
     }
     ink.restore();
+    ink.beginPath();
+    ink.arc(0, 0, 242, 0, 2 * Math.PI);
+    ink.strokeStyle = variant === 'star' ? '#092641' : '#430f1b';
+    ink.lineWidth = 50;
+    ink.stroke();
+    ink.lineWidth = 1.5;
+    ink.strokeStyle = '#e4bf74';
     // Twelve radial divisions align with physical holes, never with a predicted result.
     for (let i=0; i<slots; i++) {
       ink.save();
@@ -130,7 +142,7 @@ export class JackpotWheelView {
     this.labels.colorSpace = THREE.SRGBColorSpace;
     if (variant === 'star') this.setPocketAwards(STAR_POCKET_AWARDS);
     else this.paintPockets();
-    const labelPlate = new THREE.Mesh(new THREE.PlaneGeometry(4.90, 4.90),
+    const labelPlate = new THREE.Mesh(new THREE.PlaneGeometry(5.5125, 5.5125),
       new THREE.MeshBasicMaterial({ map: this.labels, transparent: true, depthWrite: false }));
     labelPlate.rotation.x = -Math.PI / 2;
     labelPlate.position.y = 0.17;
@@ -170,11 +182,11 @@ export class JackpotWheelView {
       ink.rotate(pocketPitch * i + Math.PI / 2);
       ink.fillStyle = amount === undefined ? '#92472e' : amount > 0 ? '#296879' : '#77513d';
       ink.beginPath();
-      ink.ellipse(0, -223, awards ? 42 : 24, 24, 0, 0, Math.PI * 2);
+      ink.ellipse(0, -242, awards ? 48 : 28, 22, 0, 0, Math.PI * 2);
       ink.fill();
       ink.stroke();
       ink.fillStyle = '#fff3d8';
-      ink.fillText(label, 0, -223, awards ? 71 : 42);
+      ink.fillText(label, 0, -242, awards ? 81 : 44);
       ink.restore();
     }
     this.labels.needsUpdate = true;

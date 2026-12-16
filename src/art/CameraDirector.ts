@@ -35,7 +35,9 @@ export function shotPose(shot: Shot, aspect: number): Pose {
     aim.y += 0.19;
     return makePose(new Vector3(x, y + 5.28, z + 1.55), aim, fit(40, 0.332));
   }
-  return makePose(new Vector3(x, y + 4.5, z + (shot === 'star' ? 1.9 : 1.47)), aim, fit(39, 0.329));
+  // Offset the rear close-up to clear the end of the right feed rail.
+  const eye = shot === 'star' ? new Vector3(x + 1.12, y + 5.7, z + 1.2) : new Vector3(x, y + 5.62, z + 0.96);
+  return makePose(eye, aim, fit(39, 0.35));
 }
 
 export class CameraDirector {

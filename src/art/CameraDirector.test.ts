@@ -29,7 +29,7 @@ it.each([0.52, 0.72, 1, 1.5, 2.3])('frames active mechanisms and landmarks at as
   }
   for (const shot of ['forge','ember','star','ring'] as const) {
     const {x,y,z,scale} = MECHANISM_MOUNTS[shot];
-    const radius = scale * ({ ring:1, forge:1.78, ember:1.96, star:1.96 })[shot];
+    const radius = scale * ({ ring:1, forge:1.78, ember:2.66, star:2.66 })[shot];
     frame(shot);
     for (let i=0; i<32; i++) check(shot,x+radius*Math.sin(i),y+(shot === 'ring'?0.98:0),z+radius*Math.cos(i));
   }
