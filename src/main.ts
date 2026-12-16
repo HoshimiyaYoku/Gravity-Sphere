@@ -10,7 +10,7 @@ import './style.css';
 import { DEFAULT_TUNING, EXPERIMENT_CONFIG } from './config/experiment';
 import { SeededRandom } from './core/SeededRandom';
 import { batchInterval, DrawSchedule } from './draw/DrawSchedule';
-import { EMBER_JACKPOT, JP_TYPES } from './draw/JpTypeDraw';
+import { EMBER_JACKPOT, JP_TYPES, THREE_JP } from './draw/JpTypeDraw';
 import { explorationAt, EXPEDITIONS, RelicVault } from './draw/Expedition';
 import { earnsCharge, energyDraw, FRONT_CHARGE_CHANCE, MINI_DRAW_CHARGE, MINI_DRAW_INTERVAL, MINI_GAME_BALLS } from './draw/miniGameDraw';
 import { PushTableExperiment, type ExperimentEvent, type ExperimentSnapshot } from './experiment/PushTableExperiment';
@@ -80,6 +80,11 @@ async function boot(): Promise<void> {
   autoQuality.addEventListener('change', configureQuality);
   showQuality();
   const account = new BallAccount(storage);
+  const jackpotMeters = THREE_JP.map(({ id }) => ({ id, meter: element('jp-' + id) }));
+  function updateJackpots() {
+    for (const { id, meter } of jackpotMeters) meter.textContent = account.jackpot(id).toFixed(2);
+  }
+  updateJackpots();
   const repairStatus = element('repair-status');
   const repairProgress = element<HTMLProgressElement>('repair-progress');
   const repairGuide = element('repair-guide');
@@ -396,6 +401,7 @@ async function boot(): Promise<void> {
       experiment.cabinet.screen.show.pulse = 1;
       const prior = account.repair;
       account.launch();
+      updateJackpots();
       rhythm.launch(account.net, prizeOutstanding);
       if (prior !== account.repair && account.repair % PART_COST === 0) {
         const part = REPAIR_PARTS[(account.repair || CORE_COST) / PART_COST - 1];
@@ -465,6 +471,10 @@ async function boot(): Promise<void> {
   experiment.cabinet.screen.onSectorChange = () => { void audio.play('sector'); };
   const jpc = createJpcFlow(element('jpc-controls'), experiment.cabinet, experiment.jackpotBoards, {
     initialIgnition: account.ignition,
+    lockJackpot: id => {
+      const entry = account.lockJackpot(id);
+      return { amount: entry.amount, claim() { entry.claim(); updateJackpots(); } };
+    },
     onCue: (cue) => {
       if (cue === 'bounce') { void audio.play('catch'); return; }
       const show = experiment.cabinet.screen.show;
@@ -519,10 +529,10 @@ async function boot(): Promise<void> {
       playPrize(reward.payout >= STAR_TOWER_RELEASE_BALLS);
       experiment.requestTower(reward);
     },
-    onPrize: (payout) => {
-      playPrize(payout === EMBER_JACKPOT);
-      experiment.cabinet.screen.win(payout === EMBER_JACKPOT ? '余烬 JP' : '余烬补给', payout);
-      experiment.awardBalls(payout, payout === EMBER_JACKPOT ? 'ember' : 'supply');
+    onPrize: (payout, jackpot) => {
+      playPrize(jackpot);
+      experiment.cabinet.screen.win(jackpot ? '余烬 JP' : '余烬补给', payout);
+      experiment.awardBalls(payout, jackpot ? 'ember' : 'supply');
     },
     onReport: (message) => {
       qualificationReport = message;

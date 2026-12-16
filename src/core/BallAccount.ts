@@ -1,3 +1,5 @@
+import { JP_BASE, JP_SHOTS_PER_BALL, type JackpotEntry, type JackpotId } from '../config/jackpot';
+
 const accountKey = 'gravity-sphere:ball-account-v2';
 const legacyAccountKey = 'gravity-sphere:ball-account';
 const openingBalls = 300;
@@ -8,14 +10,20 @@ export const PART_COST = 120;
 export const CORE_COST = REPAIR_PARTS.length * PART_COST;
 
 type Counter = 'spent' | 'returned' | 'towerAwards' | 'topUps';
-type AccountTotals = Record<Counter, number> & { carried: number; repair: number; restored: number; sparks: number; pendingJpc: number };
+type AccountTotals = Record<Counter, number> & {
+  jpPaidThrough: Record<JackpotId, number>;
+  carried: number; repair: number; restored: number; sparks: number; pendingJpc: number;
+};
 
 function validCount(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 }
 
 export class BallAccount {
-  private totals: AccountTotals = { carried: 0, spent: 0, returned: 0, towerAwards: 0, topUps: 0, repair: 0, restored: 0, sparks: 0, pendingJpc: 0 };
+  private totals: AccountTotals = {
+    jpPaidThrough: { ember: 0, star: 0, forge: 0 },
+    carried: 0, spent: 0, returned: 0, towerAwards: 0, topUps: 0, repair: 0, restored: 0, sparks: 0, pendingJpc: 0,
+  };
   queued = 0;
 
   constructor(private readonly storage?: Pick<Storage, 'getItem' | 'setItem'>) {
@@ -29,7 +37,13 @@ export class BallAccount {
         const repair = validCount(saved.repair) && saved.repair <= saved.spent ? saved.repair : 0;
         const sparks = validCount(saved.sparks) ? saved.sparks : 0;
         const pendingJpc = validCount(saved.pendingJpc) ? saved.pendingJpc : 0;
-        this.totals = { ...saved, topUps, repair, restored, sparks, pendingJpc };
+        // Old accounts start at base, without retroactively counting earlier launches.
+        const paidThrough = (id: JackpotId) => {
+          const count = saved.jpPaidThrough?.[id];
+          return validCount(count) && count <= saved.spent ? count : saved.spent;
+        };
+        const jpPaidThrough = { ember: paidThrough('ember'), star: paidThrough('star'), forge: paidThrough('forge') };
+        this.totals = { ...saved, topUps, repair, restored, sparks, pendingJpc, jpPaidThrough };
       } else {
         const legacy = Number(storage?.getItem(legacyAccountKey) ?? 0);
         if (validCount(legacy)) this.totals.carried = legacy;
@@ -54,6 +68,25 @@ export class BallAccount {
   get ignition(): number { return this.totals.sparks % 3; }
   get ignitionDue(): number { return Math.floor(this.totals.sparks / 3); }
   get pendingJpc(): number { return this.totals.pendingJpc; }
+
+  jackpot(id: JackpotId): number {
+    return JP_BASE[id] + (this.spent - this.totals.jpPaidThrough[id]) / JP_SHOTS_PER_BALL;
+  }
+
+  lockJackpot(id: JackpotId): JackpotEntry {
+    const paid = this.totals.jpPaidThrough;
+    const bonus = Math.floor((this.spent - paid[id]) / JP_SHOTS_PER_BALL);
+    const through = paid[id] + bonus * JP_SHOTS_PER_BALL;
+    return {
+      amount: JP_BASE[id] + bonus,
+      claim: () => {
+        // Several towers can leave in a single challenge. Consume the snapshot once.
+        if (through <= paid[id]) return;
+        paid[id] = through;
+        this.save();
+      },
+    };
+  }
 
   ignite(amount: number): void {
     this.totals.sparks += amount;

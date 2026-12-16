@@ -1,3 +1,4 @@
+import { JP_BASE } from '../config/jackpot';
 import { indexAtWheelAngle } from './miniGameDraw';
 import { STAR_TOWER_RELEASE_BALLS } from '../config/ballTower';
 
@@ -7,7 +8,8 @@ const WHEEL_TYPES = [
 ] as const;
 
 export type JpType = (typeof WHEEL_TYPES)[number];
-export const THREE_JP = [...WHEEL_TYPES, { id: 'forge', label: '星炉 JP', machine: '九槽星炉' }] as const;
+export const FORGE_DESTINATION = { id: 'forge', label: '星炉 JP', machine: '九槽星炉' } as const;
+export const THREE_JP = [...WHEEL_TYPES, FORGE_DESTINATION] as const;
 export type Destination = (typeof THREE_JP)[number];
 // One immutable navigation table per page for the artwork and the stop sensor.
 export const JP_TYPES: readonly Destination[] = typeof location !== 'undefined' && new URLSearchParams(location.search).get('jp') === '3'
@@ -18,13 +20,12 @@ export const STAR_POCKET_AWARDS = [20, 30, 0, 20, 50, 30, 20, 30, 0, 20, 50, 20]
 export const STAR_POCKET_INCREMENT = 50;
 
 export class StarTowerDraw {
-  balls = 375;
+  constructor(public balls: number = JP_BASE.star) {}
   readonly pockets: number[] = [...STAR_POCKET_AWARDS];
 
   land(slot: number) {
     const gained = this.pockets[slot]!;
-    if (gained === 0) return { gained, fullTowers: 0 };
-    this.pockets[slot] = gained + STAR_POCKET_INCREMENT;
+    if (gained) this.pockets[slot] = gained + STAR_POCKET_INCREMENT;
     this.balls += gained;
     const fullTowers = Math.floor(this.balls / STAR_TOWER_RELEASE_BALLS);
     this.balls %= STAR_TOWER_RELEASE_BALLS;
@@ -33,7 +34,7 @@ export class StarTowerDraw {
 }
 export const RED_TARGETS = ['单数', '双数', '3 的倍数'] as const;
 export const EMBER_STAGE_AWARDS = [200, 200, 300] as const;
-export const EMBER_JACKPOT = 1200;
+export const EMBER_JACKPOT = JP_BASE.ember;
 
 export function redAdvances(round: number, slot: number): boolean {
   const number = slot + 1;

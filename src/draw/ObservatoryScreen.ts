@@ -698,7 +698,7 @@ export class ObservatoryScreen {
       if (this.jp === 'star') {
         this.paintStarPockets(ctx);
         ctx.fillStyle = '#43525e'; ctx.fillRect(43, 275, 318, 5);
-        ctx.fillStyle = accent; ctx.fillRect(43, 275, 318 * this.progress / STAR_TOWER_RELEASE_BALLS, 5);
+        ctx.fillStyle = accent; ctx.fillRect(43, 275, 318 * Math.min(1, this.progress / STAR_TOWER_RELEASE_BALLS), 5);
       } else {
         for (let i = 0; i < 3; i++) {
           ctx.fillStyle = i < this.progress ? accent : '#43525e';

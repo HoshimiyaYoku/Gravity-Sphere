@@ -1,3 +1,4 @@
+import { JP_BASE } from '../config/jackpot';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { ShapeUtils, Vector2 } from 'three';
 import { SeededRandom } from '../core/SeededRandom';
@@ -10,7 +11,7 @@ export const FORGE = {
 
 const tau = Math.PI * 2;
 const outer = [40, 60, 0, 80, 40, 60, 0, 80];
-export const wells = [1200, ...outer].map((award, i) => {
+export const wells = [JP_BASE.forge, ...outer].map((award, i) => {
   const angle = tau * (i - 1) / outer.length;
   const r = i ? FORGE.orbit : 0;
   return { x: r * Math.cos(angle), z: r * Math.sin(angle), radius: i ? 0.36 : 0.31,
@@ -22,10 +23,14 @@ export const bumpers = Array.from({ length: 7 }, (_, i) => {
   return { x: 1.605 * Math.cos(a), y: 0.28, z: 1.605 * Math.sin(a), radius: 0.17 };
 });
 
-export function forgeScore(landings: readonly number[]) {
+export function forgeAward(slot: number, central: number): number {
+  return slot === 0 ? central : wells[slot]!.award;
+}
+
+export function forgeScore(landings: readonly number[], central: number = JP_BASE.forge) {
   let total = 0, shots: number = FORGE.initial;
   for (const slot of landings) {
-    const { award } = wells[slot]!;
+    const award = forgeAward(slot, central);
     total += award;
     if (!award) shots++;
   }
@@ -82,7 +87,7 @@ export class Forge {
   bounces = 0;
   angle: number;
 
-  constructor(seed: number, occupied: readonly number[] = []) {
+  constructor(seed: number, occupied: readonly number[] = [], readonly central: number = JP_BASE.forge) {
     this.random = new SeededRandom(seed);
     this.angle = this.random.range(0, tau);
     this.speed = this.random.range(0.78, 1.09) * (this.random.next() < 0.5 ? 1 : -1);
@@ -99,7 +104,7 @@ export class Forge {
       this.world.createCollider(RAPIER.ColliderDesc.ball(b.radius).setTranslation(b.x, b.y, b.z).setRestitution(0.78));
     }
     this.landings = [...occupied];
-    this.tally = forgeScore(occupied);
+    this.tally = forgeScore(occupied, this.central);
     for (const slot of occupied) this.retain(slot);
   }
 
@@ -156,7 +161,7 @@ export class Forge {
       this.live.splice(i, 1);
       this.retain(slot);
       this.landings.push(slot);
-      this.tally = forgeScore(this.landings);
+      this.tally = forgeScore(this.landings, this.central);
       this.lastProgress = this.seconds;
     }
   }

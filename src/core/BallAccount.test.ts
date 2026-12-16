@@ -81,3 +81,41 @@ it('no longer issues four qualifications per 1920 paid shots', () => {
   a.launch();
   expect([a.repair, a.coresDue]).toEqual([0, 1]);
 });
+
+it('counts launched balls only and carries fractions and mid-challenge launches across reloads', () => {
+  let json = '';
+  const reload = () => new BallAccount({ getItem: () => json, setItem: (_, value) => { json = value; } });
+  const account = reload();
+  account.record('topUps', 300);
+  account.record('returned', 80);
+  account.record('towerAwards', 3000);
+  account.launch();
+  expect(account.reserve(300)).toBe(true);
+  expect(account.jackpot('ember')).toBe(1200);
+  for (let i = 0; i < 199; i++) account.launch();
+  expect(reload().jackpot('ember')).toBe(1201.99);
+  const entry = account.lockJackpot('ember');
+  expect(entry.amount).toBe(1201);
+  account.launch();
+  entry.claim();
+  entry.claim();
+  const after = reload();
+  expect(after.jackpot('ember')).toBe(1201);
+  expect(after.jackpot('star')).toBe(377);
+  expect(after.jackpot('forge')).toBe(1202);
+  expect(after.net).toBe(2880);
+  after.lockJackpot('ember').claim();
+  expect(reload().jackpot('ember')).toBe(1200);
+});
+
+it('starts legacy and invalid JP counters at base without discarding current account progress', () => {
+  let json = JSON.stringify({ spent: 293, carried: 0, returned: 0, towerAwards: 0, repair: 21,
+    jpPaidThrough: { ember: -5, star: 400 } });
+  const reload = () => new BallAccount({ getItem: () => json, setItem: (_, value) => { json = value; } });
+  const account = reload();
+  expect([account.jackpot('ember'), account.jackpot('star'), account.jackpot('forge')]).toEqual([1200, 375, 1200]);
+  expect([account.available, account.repair]).toEqual([7, 21]);
+  account.reserve(1);
+  account.launch();
+  expect(reload().jackpot('forge')).toBe(1200.01);
+});

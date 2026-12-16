@@ -19,6 +19,11 @@
           <h1>GRAVITY <span>SPHERE</span></h1>
         </div>
       </header>
+      <div class="jackpots" role="group" aria-label="累积 JP 球数" aria-describedby="jp-guide">
+        <div>余烬 <small>JP</small><strong id="jp-ember">—</strong></div>
+        <div>星轨 <small>起塔</small><strong id="jp-star">—</strong></div>
+        <div>星炉 <small>JP</small><strong id="jp-forge">—</strong></div>
+      </div>
 
       <div class="stage">
         <canvas id="scene" aria-label="遗迹星仪推台、观测屏与实体抽选轮盘"></canvas>
@@ -141,6 +146,7 @@
             <div><dt>补球</dt><dd id="account-top-ups">0</dd></div>
             <div><dt>净输赢</dt><dd id="account-net">0</dd></div>
           </dl>
+          <p id="jp-guide" class="debug-note">每实投 1 球，三项 JP 各涨 0.01。开抽锁定整球数，星轨计入起塔值。中奖后保留小数和新投入，未中奖继续累积。独立试玩共用奖池。</p>
           <div class="repair">
             <label for="repair-progress" id="repair-status">古代核心修复</label>
             <progress id="repair-progress"></progress>
@@ -184,7 +190,7 @@
             <div id="recovery-star"></div>
             <p>回收率按正面球值除以实发球值计算。留台含轨道、整塔和在途球。重置清空统计，测试发奖照常计账。</p>
           </section>
-          <button id="test-payout" class="button stress-button" type="button">测试余烬 JP · 上轨发 1200 球</button>
+          <button id="test-payout" class="button stress-button" type="button">回收测试 · 固定发 1200 球</button>
           <button id="tower-star" class="button stress-button" type="button">测试 3000 球星轨高塔</button>
           <label class="tuning-row" for="friction">
             <span>接触摩擦 <output id="friction-value" for="friction"></output></span>

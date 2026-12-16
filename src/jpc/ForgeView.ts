@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { bumpers, FORGE, forgeMesh, wells, type Forge } from './Forge';
+import { bumpers, FORGE, forgeAward, forgeMesh, wells, type Forge } from './Forge';
 
 const tau = Math.PI * 2;
 type Ink = CanvasRenderingContext2D;
@@ -260,7 +260,7 @@ export function paintForge(c: Ink, board: Forge, pending: string, paused: boolea
   }
   text(paused ? '机台暂停' : '遗 迹 铸 造 所', 214, 58, 24, brass);
   text('星 炉  JP', 214, 128, 66);
-  text((jackpot ? '中央命中  +' : '中央  JP  +') + wells[0]!.award, 214, 179, 34, brass);
+  text((jackpot ? '中央命中  +' : '中央  JP  +') + board.central, 214, 179, 34, brass);
   c.fillStyle = '#153342'; c.fillRect(36,207,356,108);
   text('已落槽  ' + hits.length + ' / ' + shots, 214, 247, 30);
   for (let i = 0; i < shots; i++) {
@@ -270,7 +270,7 @@ export function paintForge(c: Ink, board: Forge, pending: string, paused: boolea
     else if (i < board.released) text('●', x, 288, 20, mint);
   }
   text(board.finished ? '全数入槽' : last === undefined ? '绿色 +1  追加一球'
-    : !wells[last]!.award ? '追加一球' : '入槽  +' + wells[last]!.award + ' 球', 214, 366, 34, mint);
+    : !wells[last]!.award ? '追加一球' : '入槽  +' + forgeAward(last, board.central) + ' 球', 214, 366, 34, mint);
   text(total ? 'WIN  ' + total : '等 待 入 槽', 214, 447, total ? 62 : 43, brass);
   text(board.finished ? '即将从上轨发奖' : '待投 ' + (shots - board.released) + '  ·  盘中 ' + board.airborne, 214, 489, 26);
   c.fillStyle = '#0b1925';

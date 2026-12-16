@@ -20,8 +20,8 @@ button, select, input { font: inherit; }
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) clamp(326px, 29vw, 418px);
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  grid-template-areas: 'brand panel' 'scene panel' 'meters panel';
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-areas: 'brand panel' 'jackpots panel' 'scene panel' 'meters panel';
   height: 100vh;
   height: 100dvh;
   /* Fragment links and keyboard focus must scroll only the control panel. */
@@ -32,7 +32,7 @@ button, select, input { font: inherit; }
   display: flex;
   align-items: center;
   gap: 15px;
-  padding: 20px clamp(16px, 2.7vw, 46px);
+  padding: 10px clamp(16px, 2.7vw, 46px);
   border-bottom: 1px solid #45504c;
   background: linear-gradient(105deg, #1c2c2d, #111e22 72%);
 }
@@ -73,6 +73,32 @@ button, select, input { font: inherit; }
 .route-circuit i { position: relative; height: 4px; flex: 1; background: linear-gradient(to right, #76e1c5 var(--done), #365252 var(--done)); }
 .route-circuit i::after { content: ''; position: absolute; right: 0; top: -2px; width: 6px; height: 6px; transform: rotate(45deg); border: 1px solid #728783; background: #162529; }
 .route-circuit .lit::after { background: #ffe09f; border-color: #ffd576; box-shadow: 0 0 8px #ffce6caa; }
+.jackpots {
+  grid-area: jackpots;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  background: #091519;
+  border-bottom: 1px solid #695d43;
+  container-type: inline-size;
+}
+.jackpots div {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35em;
+  font-size: clamp(11px, 2.5cqw, 14px);
+  color: #ffa17d;
+  padding-block: 0.38em;
+  background: linear-gradient(to top, #ff835110, transparent);
+}
+.jackpots div + div { border-left: 1px solid #384848; }
+.jackpots div:nth-child(2) { color: #79dcff; background: linear-gradient(to top, #41bfff12, transparent); }
+.jackpots div:last-child { color: #ffda7b; background: linear-gradient(to top, #ffd16a10, transparent); }
+.jackpots small { font-size: 0.85em; }
+.jackpots strong { font: bold clamp(13px, 3.4cqw, 19px)/1.1 var(--dial-font); text-shadow: 0 0 10px color-mix(in srgb, currentColor 40%, transparent); }
+@container (max-width: 385px) {
+  .jackpots small { display: none; }
+}
 .stage { grid-area: scene; min-height: 0; min-width: 0; position: relative; }
 .stage::after {
   position: absolute;
@@ -320,8 +346,8 @@ select { min-width: 0; padding: 6px; color: var(--ink); background: #f6f3e8; bor
 @media (max-width: 760px) and (orientation: portrait) {
   .stage { padding-top: 28px; background: #111e2b; }
   .view-switch, .graphics { top: 4px; }
-  #app { grid-template: 'brand' auto 'scene' minmax(0, 1fr) 'meters' auto 'panel' minmax(0, 42%) / minmax(0, 1fr); }
-  .brand { gap: 9px; padding: 9px 14px; }
+  #app { grid-template: 'brand' auto 'jackpots' auto 'scene' minmax(0, 1fr) 'meters' auto 'panel' minmax(0, 42%) / minmax(0, 1fr); }
+  .brand { gap: 9px; padding: 5px 14px; }
   .brand__mark { width: 32px; }
   .brand h1 { font-size: 19px; }
   .eyebrow { font-size: 9px; }

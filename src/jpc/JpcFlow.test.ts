@@ -1,3 +1,4 @@
+import { BallAccount } from '../core/BallAccount';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 
@@ -62,13 +63,14 @@ function prepareDraw(seed: number, targets: readonly number[], reducedMotion: bo
   } as unknown as SingleHoleView;
   const landings = vi.fn<(pocket: number, angle: number) => void>();
   const board = { update() {}, settle: landings, setLayers() {}, setPocketAwards() {} } as unknown as JackpotWheelView;
-  const callbacks = { onCue: vi.fn(), onIgnition: vi.fn(), onPrize: vi.fn(), onJackpotTower: vi.fn(), onReport: vi.fn(), onTypeLocked: vi.fn(), onMiniResult: vi.fn(), onExpedition: vi.fn(), onTrialPrize: vi.fn() };
+  const account = new BallAccount();
+  const callbacks = { lockJackpot: account.lockJackpot.bind(account), onCue: vi.fn(), onIgnition: vi.fn(), onPrize: vi.fn(), onJackpotTower: vi.fn(), onReport: vi.fn(), onTypeLocked: vi.fn(), onMiniResult: vi.fn(), onExpedition: vi.fn(), onTrialPrize: vi.fn() };
   const flow = createJpcFlow(panel, display, { ember: board, star: board }, callbacks);
   function finish() {
     for (let frame = 0; frame < 60 * 600 && !flow.idle; frame += 1) flow.tick(1 / 60);
     expect(flow.idle).toBe(true);
   }
-  return { flow, finish, controls, dials, callbacks, wheelAngles, get crossingAngle() { return crossingAngle; },
+  return { account, flow, finish, controls, dials, callbacks, wheelAngles, get crossingAngle() { return crossingAngle; },
     get waterfall() { return waterfall; }, get forge() { return forge; }, landings, random };
 }
 
@@ -247,32 +249,32 @@ it('settles a blue physical stacking challenge into one matching cylinder', () =
 
 it('pays a single wave after winning all three physical ember rounds', () => {
   const { callbacks } = runDraw('ember', 0, 0, true, [emberOdd, emberEvenTriple, emberEvenTriple]);
-  expect(callbacks.onPrize.mock.calls).toEqual([[1200]]);
+  expect(callbacks.onPrize.mock.calls).toEqual([[1200, true]]);
   expect(callbacks.onJackpotTower).not.toHaveBeenCalled();
 });
 
 it('relaunches after each new ember challenge’s first miss and pays 200 once on a second miss', () => {
   const { callbacks, landings } = runDraw('ember', 1, 0, true, Array(4).fill(emberEvenTriple), [0, 0]);
   expect(landings).toHaveBeenCalledTimes(4);
-  expect(callbacks.onPrize.mock.calls).toEqual([[200], [200]]);
+  expect(callbacks.onPrize.mock.calls).toEqual([[200, false], [200, false]]);
 });
 
 it('can win all three ember stages after a rescued physical launch', () => {
   const { callbacks, landings } = runDraw('ember', 1, 0, true, [emberEvenTriple, emberOdd, emberEvenTriple, emberEvenTriple]);
   expect(landings).toHaveBeenCalledTimes(4);
-  expect(callbacks.onPrize.mock.calls).toEqual([[1200]]);
+  expect(callbacks.onPrize.mock.calls).toEqual([[1200, true]]);
 });
 
 it('pays 200 at the second stage without an extra retry', () => {
   const { callbacks, landings } = runDraw('ember', 0, 0, true, [emberOdd, emberOdd]);
   expect(landings).toHaveBeenCalledTimes(2);
-  expect(callbacks.onPrize.mock.calls).toEqual([[200]]);
+  expect(callbacks.onPrize.mock.calls).toEqual([[200, false]]);
 });
 
 it('keeps the third-stage consolation at 300', () => {
   const { callbacks, landings } = runDraw('ember', 0, 0, true, [emberOdd, emberEvenTriple, emberOdd]);
   expect(landings).toHaveBeenCalledTimes(3);
-  expect(callbacks.onPrize.mock.calls).toEqual([[300]]);
+  expect(callbacks.onPrize.mock.calls).toEqual([[300, false]]);
 });
 
 it('releases a 3000-value tower and keeps drawing until a stop pocket', () => {
@@ -332,8 +334,11 @@ it('pays the forge once after the last landing and never queues a tower or ember
 
 it('retains occupied slots on a mechanical retry and does not pay after a table reset', () => {
   const draw = prepareDraw(1, [], true, [12, 142]);
-  const { flow, controls, callbacks } = draw;
+  const { flow, controls, callbacks, account } = draw;
+  account.reserve(200);
+  for (let i = 0; i < 199; i++) account.launch();
   flow.previewForge();
+  account.launch();
   for (let frame = 0; frame < 1800 && draw.forge!.landings.length < 2; frame++) flow.tick(1 / 60);
   const original = [...draw.forge!.landings];
   expect(original).toEqual([7, 1]);
@@ -343,10 +348,55 @@ it('retains occupied slots on a mechanical retry and does not pay after a table 
   retry.dispatchEvent(new Event('click'));
   expect(draw.forge!.landings).toEqual(original);
   expect(draw.forge!.score.shots).toBe(5);
+  expect(draw.forge!.central).toBe(1201);
   expect(draw.forge!.airborne).toBe(0);
   flow.reset();
   for (let i = 0; i < 600; i++) flow.tick(0.1);
   expect(flow.idle).toBe(true);
   expect(draw.forge).toBeUndefined();
+  expect(account.jackpot('forge')).toBe(1202);
   expect(callbacks.onTrialPrize).not.toHaveBeenCalled();
+});
+
+it('keeps missed pools and pays the locked bonus only for a physical JP win', () => {
+  const draw = prepareDraw(1, [], true, [emberOdd, emberOdd, emberOdd, emberEvenTriple, emberEvenTriple, 0, 12, starTwenty, starStop]);
+  const { flow, finish, account, callbacks } = draw;
+  account.reserve(202);
+  for (let i = 0; i < 199; i++) account.launch();
+  flow.previewChallenge('ember');
+  finish();
+  expect(account.jackpot('ember')).toBe(1201.99);
+  flow.previewChallenge('ember');
+  account.launch();
+  finish();
+  expect(callbacks.onPrize.mock.calls).toEqual([[200, false], [1201, true]]);
+  expect(account.jackpot('ember')).toBe(1201);
+
+  flow.previewForge();
+  finish();
+  expect(account.jackpot('forge')).toBe(1202);
+  flow.previewForge();
+  account.launch();
+  expect(draw.forge!.central).toBe(1202);
+  finish();
+  expect(callbacks.onTrialPrize.mock.calls).toEqual([['星炉补给', 260], ['星炉 JP', 1382]]);
+  expect(account.jackpot('forge')).toBe(1200.01);
+
+  flow.previewChallenge('star');
+  account.launch();
+  finish();
+  expect(callbacks.onJackpotTower.mock.calls.map(([tower]) => tower.payout)).toEqual([397]);
+  expect(account.jackpot('star')).toBe(375.02);
+  expect(account.jackpot('ember')).toBe(1201.02);
+  expect(account.balance).toBe(98);
+});
+
+it('splits a progressive starting tower above the limit even on a first-ball stop', () => {
+  const { flow, account, callbacks, finish } = prepareDraw(1, [], true, [starStop]);
+  account.record('topUps', 262600);
+  account.record('spent', 262601);
+  flow.previewChallenge('star');
+  finish();
+  expect(callbacks.onJackpotTower.mock.calls.map(([tower]) => tower.payout)).toEqual([3000, 1]);
+  expect(account.jackpot('star')).toBe(375.01);
 });

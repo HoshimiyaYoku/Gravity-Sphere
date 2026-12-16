@@ -1,10 +1,11 @@
-import { Forge, FORGE, wells } from './Forge';
+import type { JackpotEntry, JackpotId } from '../config/jackpot';
+import { Forge, FORGE, forgeAward } from './Forge';
 import type { PrizeBand } from '../draw/SessionRhythm';
 import { STAR_BALLS_PER_LEVEL, STAR_TOWER_RELEASE_BALLS, type BallTowerReward } from '../config/ballTower';
 import { FixedStepRunner } from '../core/FixedStepRunner';
 import { beginTide, TIDE, TideMaze, tideLanding, type TideRound } from '../draw/TideMaze';
 import { beginWaterfall, FALLS, Waterfall, waterfallScore, type WaterfallState } from '../draw/Waterfall';
-import { StarTowerDraw, STAR_POCKET_INCREMENT, EMBER_JACKPOT, EMBER_STAGE_AWARDS, JP_TYPES, RED_TARGETS, redAdvances, jpTypeAtWheelAngle, type Destination, type JpType, type JpId } from '../draw/JpTypeDraw';
+import { StarTowerDraw, STAR_POCKET_INCREMENT, FORGE_DESTINATION, EMBER_STAGE_AWARDS, JP_TYPES, RED_TARGETS, redAdvances, jpTypeAtWheelAngle, type Destination, type JpType, type JpId } from '../draw/JpTypeDraw';
 import { BALANCE_DRAW_OPTIONS, MINI_BOARDS, indexAtWheelAngle, miniDrawIndexAtWheelAngle, type MiniDrawOption } from '../draw/miniGameDraw';
 import { DRAW_LAYOUT, DRAW_FEED_RAIL, DRAW_RAIL, isNearDrawMouth, SingleHolePhysics } from '../draw/SingleHolePhysics';
 import type { SingleHoleView } from '../draw/SingleHoleView';
@@ -20,13 +21,14 @@ const FULL_TURN = 2 * Math.PI;
 
 interface Callbacks {
   initialIgnition?: number;
+  lockJackpot: (id: JackpotId) => JackpotEntry;
   onCue?: (cue: 'launch' | 'rim' | 'lock' | 'pocket' | 'spark' | 'bounce') => void;
   onIgnition: (amount: number, completed: boolean) => void;
   onTypeLocked: (label: string) => void;
   onMiniResult: (result: MiniDrawOption) => void;
   onExpedition: (game: Expedition, amount: number, multiplier: Trip['multiplier']) => void;
   onTrialPrize: (title: string, amount: number) => void;
-  onPrize: (payout: number) => void;
+  onPrize: (payout: number, jackpot: boolean) => void;
   onJackpotTower: (reward: BallTowerReward) => void;
   onReport: (message: string, settled: boolean) => void;
 }
@@ -64,6 +66,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
   let physics: SingleHolePhysics | undefined;
   let board: JackpotWheelPhysics | undefined;
   let activeJp: JpType | undefined;
+  let entry: JackpotEntry;
   let lights = callbacks.initialIgnition ?? 0;
   let round = 1;
   let firstStageRetried = false;
@@ -372,10 +375,10 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     revealElapsed = 0;
     retry.hidden = true;
     try {
-      forge = new Forge(crypto.getRandomValues(new Uint32Array(1))[0]!, occupied);
+      forge = new Forge(crypto.getRandomValues(new Uint32Array(1))[0]!, occupied, entry.amount);
       phase = 'forge';
       cabinet.screen.updateForge(forge);
-      status.textContent = FORGE.name + ' · ' + (forge.score.shots - occupied.length) + ' 球待投 · 中央 +' + wells[0]!.award + ' · 绿槽追加一球';
+      status.textContent = FORGE.name + ' · ' + (forge.score.shots - occupied.length) + ' 球待投 · 中央 +' + forge.central + ' · 绿槽追加一球';
     } catch (error) {
       console.error(error);
       phase = 'error';
@@ -390,6 +393,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
       revealElapsed += Math.min(seconds, 0.1);
       if (revealElapsed < 2) return;
       const { total, jackpot } = live.score;
+      if (jackpot) entry.claim();
       clearForge();
       finishTrial(jackpot ? FORGE.name : '星炉补给', total, 1);
       return;
@@ -401,7 +405,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     if (live.landings.length > before) {
       for (const slot of live.landings.slice(before)) {
         callbacks.onCue?.(slot === 0 ? 'pocket' : 'spark');
-        const reward = wells[slot]!.award;
+        const reward = forgeAward(slot, live.central);
         callbacks.onReport('星炉 ' + (slot ? slot + ' 号槽' : '中央 JP') +
           (reward ? ' +' + reward + ' 球' : ' · 追加一球'), false);
       }
@@ -484,12 +488,17 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     return `${target} · 未中补给 ${EMBER_STAGE_AWARDS[round - 1]} 球`;
   }
 
+  function challengeTitle(jp: JpType): string {
+    return jp.id === 'ember' ? jp.label + ' · ' + entry.amount : jp.label;
+  }
+
   function beginChallenge(jp: Destination): void {
+    entry = callbacks.lockJackpot(jp.id);
     if (jp.id === 'forge') return launchForge();
     round = 1;
     firstStageRetried = false;
-    star = new StarTowerDraw();
     if (jp.id === 'star') {
+      star = new StarTowerDraw(entry.amount);
       boards.star.setPocketAwards(star.pockets);
       cabinet.setStarPockets(star.pockets);
     }
@@ -508,7 +517,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
       board = new JackpotWheelPhysics(crypto.getRandomValues(new Uint32Array(1))[0]!, jp.id);
       boards[jp.id].update(board, round);
       callbacks.onCue?.('launch');
-      cabinet.setDisplay(jp.label, challengeGoal(jp));
+      cabinet.setDisplay(challengeTitle(jp), challengeGoal(jp));
       if (jp.id === 'star') boards.star.setLayers(star.balls / STAR_BALLS_PER_LEVEL);
       cabinet.setChallengeProgress(jp.id, jp.id === 'star' ? star.balls : round - 1);
       status.textContent = `${jp.machine} · ${challengeGoal(jp)}${jp.id === 'star' ? ` · 塔内 ${star.balls} 球` : ''}。`;
@@ -518,7 +527,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
       console.error(error);
       phase = 'error';
       status.textContent = 'JP 抽选装置启动失败，可以复位。';
-      cabinet.setDisplay(jp.label, status.textContent, true);
+      cabinet.setDisplay(challengeTitle(jp), status.textContent, true);
       retry.hidden = false;
     }
   }
@@ -546,12 +555,12 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     if (elapsed === lastChallengeSecond) return;
     lastChallengeSecond = elapsed;
     const detail = physics.braking ? '机械制动' : '轮盘运行';
-    cabinet.setDisplay(jp.label, `${challengeGoal(jp)} · ${detail}`);
+    cabinet.setDisplay(challengeTitle(jp), `${challengeGoal(jp)} · ${detail}`);
     if (physics.braking && elapsed <= Math.ceil(physics.brakeStart)) status.textContent = challengeGoal(jp) + " · " + detail;
     if (physics.seconds >= physics.brakeEnd + 18) {
       retry.hidden = false;
       status.textContent = '球尚未入孔。可以继续等待，或复位这一轮。';
-      cabinet.setDisplay(jp.label, '等待实体落孔 · 可复位本轮');
+      cabinet.setDisplay(challengeTitle(jp), '等待实体落孔 · 可复位本轮');
     }
   }
 
@@ -573,16 +582,18 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
         message = `${slot + 1} 号未点亮 · 余火重燃，首段再投一球`;
         nextBallIn = 1;
       } else {
-        const payout = pass ? EMBER_JACKPOT : EMBER_STAGE_AWARDS[round - 1]!;
+        const payout = pass ? entry.amount : EMBER_STAGE_AWARDS[round - 1]!;
         message = `${slot + 1} 号 · ${pass ? '余烬 JP' : '余烬补给'} · 上轨发放 ${payout} 球`;
-        callbacks.onPrize(payout);
+        if (pass) entry.claim();
+        callbacks.onPrize(payout, pass);
       }
     } else {
       const { gained, fullTowers } = star.land(slot);
+      if (fullTowers || !gained) entry.claim();
       for (let i = 0; i < fullTowers; i++) {
         callbacks.onJackpotTower({ kind: 'jackpot', shape: 'cylinder', payout: STAR_TOWER_RELEASE_BALLS });
       }
-      if (fullTowers) callbacks.onReport(`${fullTowers} 座 ${STAR_TOWER_RELEASE_BALLS} 球高塔待升 · 余量 ${star.balls} 球，继续抽选。`, false);
+      if (fullTowers && gained) callbacks.onReport(`${fullTowers} 座 ${STAR_TOWER_RELEASE_BALLS} 球高塔待升 · 余量 ${star.balls} 球，继续抽选。`, false);
       boards.star.setLayers(star.balls / STAR_BALLS_PER_LEVEL);
       cabinet.setChallengeProgress(jp.id, star.balls, slot, gained);
       cabinet.setStarPockets(star.pockets, slot);
@@ -596,7 +607,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
       }
     }
     status.textContent = message;
-    cabinet.setDisplay(jp.label, message);
+    cabinet.setDisplay(challengeTitle(jp), message);
     if (!nextBallIn) {
       holdResult();
       cabinet.screen.showJpResult();
@@ -620,7 +631,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     previewForge(): void {
       if (phase !== 'idle') return;
       reset();
-      launchForge();
+      beginChallenge(FORGE_DESTINATION);
     },
     previewWaterfall(): void {
       if (phase !== 'idle') return;
