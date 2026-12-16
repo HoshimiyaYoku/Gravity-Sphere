@@ -1,3 +1,4 @@
+import { cabinetReflections, pusherInlay } from '../art/StarAtlas';
 import { MAX_TOWER_LEVELS, towerLevels, type BallTowerReward } from '../config/ballTower';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -104,6 +105,8 @@ export class PushTableExperiment {
   private towerFoot!: THREE.Mesh;
   private readonly towerViews: THREE.Group[] = [];
   private readonly fieldLights = new PlayfieldLights();
+  private readonly inlay = pusherInlay();
+  private readonly reflection = cabinetReflections();
   private readonly pusherMaterial = this.fieldLights.illuminate(new THREE.MeshStandardMaterial({ color: 0xb99060, metalness: 0.56, roughness: 0.32 }));
   private readonly accent = new THREE.DirectionalLight(0x80c4ff, 2.35);
   private readonly floorMap = this.createFloorMap();
@@ -124,10 +127,15 @@ export class PushTableExperiment {
   private normalCapacity: number | undefined;
 
   constructor(canvas: HTMLCanvasElement, private readonly callbacks: ExperimentCallbacks, private readonly quality: RenderQuality) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+    // Smooth the thin inlay on low-DPI desktop panels. Phones use the scalable drawing buffer.
+    const antialias = quality.current !== 'low' && window.devicePixelRatio <= 1 && matchMedia('(pointer:fine)').matches;
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias, powerPreference: 'high-performance' });
     this.renderedQuality = quality.current;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, qualityProfiles[quality.current].pixelRatio));
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 0.78;
+    this.scene.environmentIntensity = 0.83;
+    this.scene.environment = quality.current === 'low' ? null : this.reflection;
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.target.copy(this.director.target);
     this.controls.addEventListener('start', () => {
@@ -171,7 +179,7 @@ export class PushTableExperiment {
     this.cabinet.displayGroup.rotation.x = SCREEN_MOUNT.rake;
     this.scene.add(this.cabinet.group, this.cabinet.displayGroup, ember.group, star.group, forge);
     this.scene.add(this.housing.group);
-    const material = this.fieldLights.illuminate(new THREE.MeshStandardMaterial({ metalness: 0.32, roughness: 0.38 }));
+    const material = this.fieldLights.illuminate(new THREE.MeshStandardMaterial({ metalness: 0.48, roughness: 0.21 }));
     for (const shape of [...PIECE_SHAPES, 'reward', 'qualification'] as const) {
       const instances = new THREE.InstancedMesh(pieceGeometry(shape, quality.current), material, shape === 'qualification' ? 1 : ball.hardLimit);
       instances.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -315,6 +323,8 @@ export class PushTableExperiment {
       if (object instanceof THREE.InstancedMesh) object.dispose();
     });
     materials.forEach((material) => material.dispose());
+    this.inlay.dispose();
+    this.reflection.dispose();
     this.floorMap.dispose();
     this.housing.disposeTextures();
     this.renderer.dispose();
@@ -362,7 +372,7 @@ export class PushTableExperiment {
   }
 
   private createTable(): void {
-    const colors = { upper: 0x496e76, lower: 0x314e57, rail: 0x283b4b, chute: 0x203642, rewardGuide: 0xd5a55d };
+    const colors = { upper: 0x244562, lower: 0x172f48, rail: 0x283b4b, chute: 0x203642, rewardGuide: 0xd5a55d };
     const materials = Object.fromEntries(Object.entries(colors).map(([name, color]) => [name,
       this.fieldLights.illuminate(new THREE.MeshStandardMaterial({ color, metalness: 0.4, roughness: 0.51 }))]));
     for (const { box, material } of TABLE_BOXES) this.scene.add(this.boxMesh(box, materials[material]!));
@@ -439,9 +449,13 @@ export class PushTableExperiment {
     trim.forEach(({ size, center }, i) => bands.setMatrixAt(i, transform.makeScale(...size).setPosition(...center)));
     this.scene.add(bands);
     this.scene.add(this.fieldLights.cabinet());
+    const insert = this.fieldLights.illuminate(new THREE.MeshStandardMaterial({ map: this.inlay, metalness: 0.37, roughness: 0.35 }));
     STAGES.forEach(() => {
       const pusher = this.boxMesh(PUSHER_BOX, this.pusherMaterial);
-      pusher.add(this.fieldLights.pusher());
+      const top = new THREE.Mesh(new THREE.PlaneGeometry(PUSHER_BOX.size[0]-0.17, PUSHER_BOX.size[2]-0.19), insert);
+      top.rotation.x = -Math.PI/2;
+      top.position.y = PUSHER_BOX.size[1]/2 + 0.012;
+      pusher.add(top, this.fieldLights.pusher());
       this.pusherViews.push(pusher);
       this.scene.add(pusher);
     });
@@ -540,6 +554,7 @@ export class PushTableExperiment {
 
   private applyQuality(): void {
     this.renderedQuality = this.quality.current;
+    this.scene.environment = this.renderedQuality === 'low' ? null : this.reflection;
     for (const [shape, mesh] of this.instances) {
       if (PIECES[shape].vertices) continue;
       const previous = mesh.geometry;

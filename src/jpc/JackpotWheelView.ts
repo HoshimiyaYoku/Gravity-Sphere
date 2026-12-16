@@ -31,16 +31,16 @@ export class JackpotWheelView {
   constructor(variant: JpId, lensMap: THREE.Texture) {
     const { innerRadius, outerRadius, ballRadius, wallTop, floorY, pocketRadius, pocketOrbit, slots } = JACKPOT_WHEEL;
     if (variant === 'star') this.group.rotation.x = STAR_TILT;
-    const accent = variant === 'ember' ? 0xbb744f : 0x4a9aa6;
+    const accent = variant === 'ember' ? 0xb72a21 : 0x126bbb;
     const frame = new THREE.MeshStandardMaterial({ color: accent, metalness: 0.32, roughness: 0.39, side: THREE.DoubleSide });
-    const rim = new THREE.MeshStandardMaterial({ color: 0xad8852, roughness: 0.34, metalness: 0.59, side: THREE.DoubleSide });
+    const rim = new THREE.MeshStandardMaterial({ color: 0xe5ac57, roughness: 0.34, metalness: 0.59, side: THREE.DoubleSide });
     // Turned bearing housing with a raised lip and recessed waist in a single mesh.
     const profile = [[2.05, -0.70], [2.22, -0.66], [2.22, -0.60], [2.13, -0.55],
       [2.13, -0.22], [2.29, -0.15], [2.30, -0.055], [2.20, -0.02], [0, -0.02]];
     const base = new THREE.Mesh(new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), 48), rim);
     base.position.y = floorY;
     const hub = new THREE.Mesh(new THREE.CylinderGeometry(innerRadius - 0.032, innerRadius - 0.032, 0.22, 36),
-      new THREE.MeshStandardMaterial({ color: 0x173a37, metalness: 0.32, roughness: 0.35 }));
+      new THREE.MeshStandardMaterial({ color: 0x102037, metalness: 0.32, roughness: 0.35 }));
     hub.position.y = -0.16;
     if (variant === 'star') {
       const preview = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.48, 0.48, 0.082, 20), rim, MAX_TOWER_LEVELS);
@@ -74,8 +74,9 @@ export class JackpotWheelView {
     this.group.add(base, hub, guides, rimTop, this.rotor);
 
     const dial = document.createElement('canvas');
-    dial.width = dial.height = 512;
+    dial.width = dial.height = 1024;
     const ink = this.ink = dial.getContext('2d')!;
+    ink.scale(2,2);
     ink.translate(256, 256);
     ink.textAlign = 'center';
     ink.textBaseline = 'middle';
@@ -103,6 +104,28 @@ export class JackpotWheelView {
       ink.rotate(Math.PI / 32);
     }
     ink.restore();
+    // Twelve radial divisions align with physical holes, never with a predicted result.
+    for (let i=0; i<slots; i++) {
+      ink.save();
+      ink.rotate(pocketPitch*i);
+      ink.strokeStyle = '#ffdb8a';
+      ink.lineWidth = 1.3;
+      for (const r of [25,28]) {
+        ink.beginPath();
+        ink.arc(142,0,r,0,Math.PI*2);
+        ink.stroke();
+      }
+      ink.fillStyle = '#f7c26c';
+      ink.translate(93,0);
+      ink.rotate(Math.PI/4);
+      ink.fillRect(-5,-5,10,10);
+      ink.restore();
+      ink.save();
+      ink.rotate(pocketPitch*(i+0.5));
+      ink.fillStyle = '#ffe7a888';
+      ink.fillRect(65,-0.6,122,1.2);
+      ink.restore();
+    }
     this.labels = new THREE.CanvasTexture(dial);
     this.labels.colorSpace = THREE.SRGBColorSpace;
     if (variant === 'star') this.setPocketAwards(STAR_POCKET_AWARDS);

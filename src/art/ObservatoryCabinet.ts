@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { EXPERIMENT_CONFIG } from '../config/experiment';
 import { backingRearZ, CATCH_FLOOR_Y, FRONT_CATCH_TRAY, TRAY_FRONT_Z, TRAY_WINGS, UPPER_RAILS, upperRailGeometry } from '../experiment/tableLayout';
 import { castBrass, observatoryPlate } from './observatory';
+import { atlasMap } from './StarAtlas';
 import { cabinetLights } from './CabinetShow';
 
 // World-space mount shared by the glass and the casting that supports it.
@@ -33,12 +34,12 @@ export function createObservatoryCabinet() {
   const brassMap = new THREE.CanvasTexture(castBrass());
   brassMap.colorSpace = THREE.SRGBColorSpace;
   const brass = new THREE.MeshStandardMaterial({ color: 0xf0c582, map: brassMap, metalness: 0.52, roughness: 0.42 });
-  const enamel = new THREE.MeshStandardMaterial({ color: 0x386568, metalness: 0.32, roughness: 0.31 });
-  const iron = new THREE.MeshStandardMaterial({ color: 0x25323f, metalness: 0.35, roughness: 0.57 });
-  const copper = new THREE.MeshStandardMaterial({ color: 0xaa6746, metalness: 0.5, roughness: 0.4 });
+  const enamel = new THREE.MeshStandardMaterial({ color: 0x104e58, metalness: 0.32, roughness: 0.31 });
+  const iron = new THREE.MeshStandardMaterial({ color: 0x14233a, metalness: 0.35, roughness: 0.57 });
+  const copper = new THREE.MeshStandardMaterial({ color: 0xab6036, metalness: 0.5, roughness: 0.4 });
   const emberLight = new THREE.MeshStandardMaterial({ color: 0xffbf80, emissive: 0xd06a28, emissiveIntensity: 0.68, roughness: 0.39 });
   const glass = new THREE.MeshStandardMaterial({ color: 0x9ce4cf, emissive: 0x43ad91, emissiveIntensity: 0.6, roughness: 0.32 });
-  const porcelain = new THREE.MeshStandardMaterial({ color: 0xd4c6a7, roughness: 0.39, metalness: 0.23 });
+  const porcelain = new THREE.MeshStandardMaterial({ color: 0xc99755, roughness: 0.39, metalness: 0.23 });
   const windowGlass = new THREE.MeshBasicMaterial({ color: 0xafe4e3, transparent: true, opacity: 0.048, depthWrite: false, side: THREE.DoubleSide });
   windowGlass.forceSinglePass = true;
   const castings = new Map<THREE.Material, THREE.BufferGeometry[]>();
@@ -153,6 +154,16 @@ export function createObservatoryCabinet() {
     for (let j = 0; j < 7; j++) {
       box(copper, side * (halfWidth - 0.29), 3.32 + j * 0.48, z + 0.27, 0.24, 0.085, 0.04);
     }
+    // Mirror the mounting bars and jewel lamps across both gallery windows.
+    for (let i = 0; i < 6; i++) {
+      const stationZ = -6.9 + 2.51 * i;
+      const ribX = side * (halfWidth - 0.06);
+      part(new THREE.CylinderGeometry(0.055, 0.06, 10.88, 10), brass, ribX, 5.15, stationZ);
+      for (let j = 0; j < 7; j++) {
+        part(new THREE.SphereGeometry(0.069, 8, 5), j % 3 ? emberLight : glass, ribX - side * 0.05, 1.43 + j * 1.365, stationZ);
+      }
+      for (const y of [0.35, 9.86]) part(new THREE.CylinderGeometry(0.12, 0.13, 0.34, 8), copper, ribX, y, stationZ);
+    }
     // Inset service doors and louvres on the operator's side of the cabinet.
     box(iron, side * 4.65, doorY, front + 0.025, 3.12, doorHeight, 0.065);
     box(enamel, side * 4.65, doorY, front + 0.066, 3.03, doorHeight - 0.08, 0.04);
@@ -209,6 +220,47 @@ export function createObservatoryCabinet() {
     for (let i = 0; i < 6; i++) box(copper, side * (1.15 + i * 0.22), fasciaY, trayFront + 0.12, 0.085, 0.31, 0.05, side * -0.35);
     box(brass, side * 2.55, fasciaY, trayFront + 0.13, 0.11, 0.53, 0.09);
   }
+  for (const mount of [star, ember]) {
+    const {x,y,z} = mount;
+    // Stationary bearing collar ends below the tilted table and the physical sockets.
+    for (const [r,dy,h,material] of [[1.46, -0.44, 0.59, enamel], [1.49,-0.54,0.065,brass], [1.50,-0.68,0.077,copper]] as const) {
+      part(new THREE.CylinderGeometry(r,r,h,64),material,x,y+dy,z);
+    }
+  }
+  // Illuminated, printed backing beyond the side glass. All panes share one atlas.
+  const atlas = atlasMap();
+  const backing = new THREE.MeshBasicMaterial({ map: atlas, side: THREE.DoubleSide, toneMapped: false });
+  for (const side of [-1,1]) {
+    const wall = new THREE.PlaneGeometry(ceilingDepth,10.6).rotateY(-side * Math.PI / 2);
+    part(wall, backing, side * (halfWidth + 0.03), 5.25, ceilingZ);
+  }
+  const horizon = new THREE.MeshBasicMaterial({ map: atlas, color: 0x69778c, toneMapped: false });
+  part(new THREE.PlaneGeometry(78,40), horizon, 0, 7.4, rearZ - 1.6);
+  // A miniature armillary sphere in the unused forward bay, outside the ball paths.
+  const pedestalZ = 5.39;
+  const baseY = sill + 0.50;
+  const dialY = -0.12;
+  part(new THREE.CylinderGeometry(1.39,1.54,dialY-baseY,56), iron, wingX,(baseY+dialY)/2,pedestalZ);
+  for (const r of [0.49,0.57,0.92,1.30,1.38]) {
+    part(new THREE.TorusGeometry(r,0.022,6,64),brass,wingX,dialY+0.014,pedestalZ,0,Math.PI/2);
+  }
+  for (const y of [dialY-0.1,baseY+0.09]) {
+    part(new THREE.CylinderGeometry(1.54,1.54,0.078,48),brass,wingX,y,pedestalZ);
+  }
+  for (let j=0;j<40;j++) {
+    const angle = j*Math.PI/20;
+    const marking = new THREE.BoxGeometry(0.033,0.036,j%5?0.10:0.25).rotateY(angle);
+    part(marking,j%5?brass:glass,wingX+1.12*Math.sin(angle),dialY+0.019,pedestalZ+1.12*Math.cos(angle));
+  }
+  const sphere = new THREE.Group();
+  sphere.position.set(wingX,dialY+0.77,pedestalZ);
+  part(new THREE.CylinderGeometry(0.12,0.29,0.77,16),brass,wingX,dialY+0.385,pedestalZ);
+  part(new THREE.SphereGeometry(0.23,20,14),glass,wingX,dialY+0.77,pedestalZ);
+  const hoops = [0.48,0.60,0.72].map((r,i) =>
+    new THREE.TorusGeometry(r,0.032,6,52).rotateX(i*0.8).rotateZ(-0.6+i*0.63));
+  sphere.add(new THREE.Mesh(mergeGeometries(hoops)!,brass));
+  hoops.forEach(g => g.dispose());
+  group.add(sphere);
   for (const [material, pieces] of castings) {
     const mesh = new THREE.Mesh(mergeGeometries(pieces)!, material);
     group.add(mesh);
@@ -220,5 +272,8 @@ export function createObservatoryCabinet() {
     new THREE.MeshBasicMaterial({ map: plaqueMap, toneMapped: false }));
   plaque.position.set(0, crownY - 0.075, windowZ + 0.33);
   group.add(plaque);
-  return { group, lensMap: lights.map, updateLights: lights.update, disposeTextures() { brassMap.dispose(); plaqueMap.dispose(); lights.map.dispose(); } };
+  return { group, lensMap: lights.map, updateLights(show: Parameters<typeof lights.update>[0]) {
+    lights.update(show);
+    if (!show.steady) sphere.rotation.y = show.time * 0.38;
+  }, disposeTextures() { atlas.dispose(); brassMap.dispose(); plaqueMap.dispose(); lights.map.dispose(); } };
 }
