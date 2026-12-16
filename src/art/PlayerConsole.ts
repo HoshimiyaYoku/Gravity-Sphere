@@ -1,4 +1,4 @@
-import { rewardIcons } from '../draw/rewardArt';
+import { PlayerShow } from './PlayerShow';
 
 export function setReadout(id: string, text: string) {
   const node = document.getElementById(id)!;
@@ -44,23 +44,5 @@ export function playerConsole() {
   window.addEventListener('hashchange', openLinkedControl);
   openLinkedControl();
 
-  const banner = document.getElementById('prize-banner')!;
-  const seal = document.querySelector<HTMLImageElement>('#prize-seal')!;
-  let timer: number | undefined;
-  function clear() {
-    window.clearTimeout(timer);
-    banner.hidden = true;
-  }
-  return {
-    clear,
-    reveal(id: 'ember' | 'starTrack' | 'forge', amount: number) {
-      clear();
-      seal.src = rewardIcons[id];
-      setReadout('prize-name', { ember: '余烬 JP', starTrack: '星轨 JP', forge: '星炉 JP' }[id]);
-      setReadout('prize-value', amount.toLocaleString('zh-CN'));
-      setReadout('prize-delivery', id === 'starTrack' ? '球塔待升' : '球 · 上轨发放');
-      banner.hidden = false;
-      timer = window.setTimeout(clear, 1900);
-    },
-  };
+  return new PlayerShow();
 }

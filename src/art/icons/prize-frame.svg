@@ -1,0 +1,22 @@
+<svg viewBox="0 0 600 256" xmlns="http://www.w3.org/2000/svg">
+ <defs>
+  <linearGradient id="metal" x2="0" y2="1">
+   <stop stop-color="#fffbd1"/><stop offset=".18" stop-color="#ffda88"/><stop offset=".38" stop-color="#ab5b1e"/><stop offset=".52" stop-color="#fff3a6"/><stop offset=".69" stop-color="#d79536"/><stop offset=".9" stop-color="#ffeda7"/><stop offset="1" stop-color="#a25117"/>
+  </linearGradient>
+  <linearGradient id="sea" x2="0" y2="1">
+   <stop stop-color="#096187"/><stop offset=".32" stop-color="#103854"/><stop offset=".75" stop-color="#041229"/><stop offset="1" stop-color="#114064"/>
+  </linearGradient>
+  <path id="frame" d="M9 128 59 39 220 31 300 5 380 31 541 39 591 128 541 217 380 225 300 251 220 225 59 217Z"/>
+  <g id="wing" fill="url(#metal)">
+   <path d="m69 99 6 22 19 7-19 7-6 22-6-22-19-7 19-7zM106 119l2 6 7 3-7 3-2 6-2-6-7-3 7-3z"/>
+   <path d="M83 74h115v2H83zm0 107h96v2H83zM108 59h99v1H108zm0 138h80v1H108z"/>
+   <path d="M99 69l4-8m4 8 4-8m4 8 4-8m4 8 4-8m4 8 4-8m4 8 4-8m4 8 4-8" fill="none" stroke="#ffe79b" stroke-width="2"/>
+   <path d="M19 128h17l32-57zM19 128h17l32 57z" fill="#e0a149"/>
+  </g>
+ </defs>
+ <use href="#frame" fill="url(#metal)" stroke="#693611" stroke-width="3"/>
+ <use href="#frame" fill="url(#sea)" transform="translate(300 128) scale(.975 .951) translate(-300 -128)"/>
+ <use href="#frame" fill="none" stroke="#ffd284" stroke-width="2" transform="translate(300 128) scale(.943 .884) translate(-300 -128)"/>
+ <use href="#wing"/><use href="#wing" transform="translate(600 0) scale(-1 1)"/>
+ <path fill="#9cfff9" d="m300 217 4 8 7 2-7 3-4 8-4-8-7-3 7-2z"/>
+</svg>

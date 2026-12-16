@@ -204,7 +204,7 @@ export class ForgeView {
   }
 }
 
-export function paintForge(c: Ink, board: Forge, pending: string, paused: boolean) {
+export function paintForge(c: Ink, board: Forge, pending: string, paused: boolean, intro = false) {
   const { total, jackpot, shots } = board.score;
   const hits = board.landings, last = hits.at(-1);
   c.save();
@@ -216,7 +216,7 @@ export function paintForge(c: Ink, board: Forge, pending: string, paused: boolea
     c.fillStyle = '#fcc6563a'; c.fillRect(-1, 216, 3, i % 3 ? 28 : 48); c.restore();
   }
   ring(c, 689, 282, 245, '#ae7139', 2);
-  for (const sign of [-1, 1]) {
+  if (!intro) for (const sign of [-1, 1]) {
     c.fillStyle = '#dfaf66';
     c.fillRect(214 + sign * 100, 48, sign * 72, 2);
     c.save(); c.translate(214 + sign * 172, 49); c.rotate(Math.PI / 4);
@@ -227,8 +227,10 @@ export function paintForge(c: Ink, board: Forge, pending: string, paused: boolea
     c.fillStyle = color; c.font = 'bold ' + size + 'px system-ui,sans-serif';
     c.fillText(value, x, y, width);
   }
-  text(paused ? '机台暂停' : '遗 迹 铸 造 所', 214, 58, 24, brass);
-  text('星 炉  JP', 214, 128, 66);
+  if (!intro) {
+    text(paused ? '机台暂停' : '遗 迹 铸 造 所', 214, 58, 24, brass);
+    text('星 炉  JP', 214, 128, 66);
+  }
   text((jackpot ? '中央命中  +' : '中央  JP  +') + board.central, 214, 179, 34, brass);
   c.fillStyle = '#153342'; c.fillRect(36,207,356,108);
   text('已落槽  ' + hits.length + ' / ' + shots, 214, 247, 30);

@@ -91,6 +91,10 @@ export class DrawCamera {
     }
   }
 
+  onMonitor(point: THREE.Vector3) {
+    const position = point.project(this.lens);
+    return this.picture.localToWorld(position.setZ(0));
+  }
 
   dispose() { this.target.dispose(); }
 }

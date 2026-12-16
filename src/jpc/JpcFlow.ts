@@ -26,6 +26,8 @@ interface Callbacks {
   onCue?: (cue: 'launch' | 'rim' | 'lock' | 'pocket' | 'spark' | 'bounce') => void;
   onIgnition: (amount: number, completed: boolean) => void;
   onTypeLocked: (label: string) => void;
+  onForgeCenter?: () => void;
+  onChallenge?: (id: Destination['id']) => void;
   onMiniResult: (result: MiniDrawOption) => void;
   onExpedition: (game: Expedition, amount: number, multiplier: Trip['multiplier']) => void;
   onTrialPrize: (title: string, amount: number) => void;
@@ -405,6 +407,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     if (live.released > released) callbacks.onCue?.('launch');
     if (live.landings.length > before) {
       for (const slot of live.landings.slice(before)) {
+        if (slot === 0) callbacks.onForgeCenter?.();
         callbacks.onCue?.(slot === 0 ? 'pocket' : 'spark');
         const reward = forgeAward(slot, live.central);
         callbacks.onReport('星炉 ' + (slot ? slot + ' 号槽' : '中央 JP') +
@@ -495,7 +498,11 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
 
   function beginChallenge(jp: Destination): void {
     entry = callbacks.lockJackpot(jp.id);
-    if (jp.id === 'forge') return launchForge();
+    if (jp.id === 'forge') {
+      launchForge();
+      if (forge) callbacks.onChallenge?.(jp.id);
+      return;
+    }
     round = 1;
     firstStageRetried = false;
     if (jp.id === 'star') {
@@ -504,6 +511,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
       cabinet.setStarPockets(star.pockets);
     }
     launchChallengeBall(jp);
+    if (board) callbacks.onChallenge?.(jp.id);
   }
 
   function launchChallengeBall(jp: JpType): void {

@@ -18,6 +18,7 @@ function instrument(reducedMotion = false) {
     createRadialGradient: () => ({ addColorStop() {} }),
   };
   const ctx = new Proxy(brush, { get: (target, key) => Reflect.get(target, key) ?? (() => {}) });
+  vi.stubGlobal('Image', class {});
   vi.stubGlobal('document', { createElement() { return { getContext() { return Object.assign(ctx, { canvas: this }); } }; } });
   vi.stubGlobal('window', { matchMedia: () => ({ matches: reducedMotion }) });
   const map = new THREE.CanvasTexture();
@@ -138,13 +139,18 @@ it('keeps the actual JP pocket visible when a tower settles and clears the tempo
   screen.setDisplay('星轨 JP', '收塔 · 价值 500 球');
   screen.setChallengeProgress('star', 500, 2, 0);
   screen.showJpResult();
+  expect(screen.feed).toBe('star');
   screen.setTowerCredit(150, 450);
   screen.renderIfDirty();
   expect(labels).toContain('塔内 500/3000 球　落入 3 号孔 · 收塔');
   expect(labels).toContain('入账 +150 球　余额 450');
   expect(labels).not.toContain('球塔入账');
   labels.length = 0;
-  for (let i = 0; i < 51; i++) screen.tick(0.1);
+  for (let i = 0; i < 13; i++) screen.tick(0.1);
+  expect(screen.feed).toBeUndefined();
+  screen.renderIfDirty();
+  expect(labels).toContain('塔内 500/3000 球　落入 3 号孔 · 收塔');
+  for (let i = 0; i < 38; i++) screen.tick(0.1);
   screen.renderIfDirty();
   expect(labels).toContain('球塔入账');
   expect(labels).toContain('金球从正面落下');

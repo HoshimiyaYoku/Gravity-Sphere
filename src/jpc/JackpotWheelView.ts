@@ -231,6 +231,8 @@ export class JackpotWheelView {
     this.ball.position.set(x, y, z);
   }
 
+  landingPoint() { return this.highlight.getWorldPosition(new THREE.Vector3()); }
+
   settle(slot: number, wheelAngle: number): void {
     const angle = wheelAngle + slot * pocketPitch;
     const radius = JACKPOT_WHEEL.pocketOrbit;

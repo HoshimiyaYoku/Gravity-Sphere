@@ -124,25 +124,47 @@ h1 span { color: #fff8d5 }
   animation: gleam 1.6s ease-in-out infinite alternate;
 }
 @keyframes gleam { to { background-size: 125px 2px; filter: drop-shadow(0 0 10px var(--light)) brightness(1.6) } }
-#resume, .prize-banner { position: absolute; top: 50%; left: 50%; translate: -50% -50%; color: var(--gold) }
-#resume { padding: 18px 42px; font-size: 20px; box-shadow: 0 0 0 100vmax #020918aa }
+#resume {
+  position: absolute; top: 50%; left: 50%; translate: -50% -50%; color: var(--gold);
+  padding: 18px 42px; font-size: 20px; box-shadow: 0 0 0 100vmax #020918aa;
+}
+.stage { container-type: size }
+#win-scatter { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none }
 .prize-banner {
-  width: min(80%,400px); padding: 12px 0;
-  text-align: center; pointer-events: none; line-height: 1.2;
-  background: radial-gradient(ellipse closest-side,#644327,transparent),linear-gradient(90deg,transparent,#06111ff5 18% 82%,transparent);
-  border-block: 2px solid; border-image: linear-gradient(90deg,transparent,#ffe197,transparent) 1;
-  animation: announce 1.9s ease both;
+  position: absolute; top: 48%; left: 50%; width: min(92%,106cqh,720px); aspect-ratio: 600 / 256;
+  background: url('./art/icons/prize-frame.svg') center / contain no-repeat;
+  text-align: center; pointer-events: none; color: #ffebae; container-type: inline-size;
+  filter: drop-shadow(0 5px 8px #0009) drop-shadow(0 0 14px #ffbf294d);
 }
-@keyframes announce {
-  0% { scale: .77; opacity: 0 }
-  15% { scale: 1.05 }
-  30%, 80% { scale: 1; opacity: 1 }
-  100% { translate: -50% -62%; opacity: 0 }
+.prize-banner:not(.ribbon) > * { position: absolute; left: 50%; translate: -50% -50%; white-space: nowrap }
+.prize-banner:not(.ribbon) img { width: 11%; top: 3%; filter: drop-shadow(0 0 10px #ffa83da8) }
+.prize-banner:not(.ribbon) strong { top: 25%; font: bold 5.1cqw var(--title); letter-spacing: .1em }
+.prize-banner:not(.ribbon) b {
+  top: 50%; font: 12.7cqw var(--figures); color: #ffcf60;
+  background: linear-gradient(#fffcde 14%,#ffeaac 52%,#ffbb3d 56%,#ffde82);
+  background-clip: text; -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 0.6cqw #884118) drop-shadow(0 0 1.9cqw #ff9f144f);
 }
-.prize-banner img { width: 42px; vertical-align: middle; margin-right: 10px }
-.prize-banner strong { vertical-align: middle; font-size: 22px; letter-spacing: .12em }
-.prize-banner b { display: block; font: min(12vw,8vh,68px)/1.15 var(--figures); color: #fff4bb; text-shadow: 0 3px #ae521c, 0 0 24px #ffaf2d }
-.prize-banner span { letter-spacing: .25em }
+.prize-banner:not(.ribbon) b::before { content:'+' }
+.prize-banner:not(.ribbon) span { top: 76%; color: #adffed; letter-spacing: .08em; font: bold 3.6cqw system-ui }
+.prize-banner.ribbon {
+  container-type: normal; top: 85%; width: max-content; max-width: 95%;
+  aspect-ratio: auto; background: linear-gradient(#143b51f7,#041423f7);
+  border: 1px solid #f8d58e; border-radius: 8px; box-shadow: inset 0 0 0 3px #071926, inset 0 0 0 4px #fff2be66;
+  display: flex; align-items: center; justify-content: center; padding: 7px 15px; gap: .5em;
+  font-size: clamp(13px,min(4.2cqw,3.6cqh),26px);
+}
+.ribbon img { width: 1.65em }
+.ribbon strong { white-space: nowrap; font-family: var(--title) }
+.ribbon b { color: #ffdb80; font-size: 1.08em }
+.ribbon span { display: none }
+.ribbon[data-size=grand][data-icon=starTrack] b::before { content:'塔值 ' }
+.ribbon[data-size=entry] { top: 9%; background: linear-gradient(115deg,#09253ef5,#163952ee); border-color: #fcce73 }
+.ribbon[data-size=entry][data-icon=starTrack] { background: linear-gradient(115deg,#103965f5,#18498cee); border-color: #76cfff }
+.ribbon[data-size=entry][data-icon=ember] { background: linear-gradient(115deg,#662115f5,#461420ee); border-color: #ff9c52 }
+@container (max-width: 430px) {
+  .prize-banner.ribbon { font-size: 13px; padding-inline: 10px }
+}
 .tape {
   grid-area: tape; display: flex; align-items: center; gap: 12px; padding: 0 16px;
   font-size: 13px; background: #081522; color: #bcd0d8; border-block: 1px solid var(--rule);

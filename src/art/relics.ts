@@ -52,7 +52,7 @@ export function jewel(c: Ink, x: number, y: number, r: number, tint: string) {
   flare(c, x - r * 0.45, y - r * 0.57, r * 0.24);
 }
 
-function gear(c: Ink, r: number, t: number, teeth: number) {
+export function gear(c: Ink, r: number, t: number, teeth: number) {
   c.save(); c.rotate(t);
   c.fillStyle = '#ae743a';
   for (let i = 0; i < teeth; i++) {

@@ -1,3 +1,4 @@
+import { RelicShow } from '../art/RelicShow';
 import { cameraBezel, cameraWindow, DrawCamera, type Feed } from '../art/DrawCamera';
 import { ForgeView, paintForge } from '../jpc/ForgeView';
 import type { Forge } from '../jpc/Forge';
@@ -76,10 +77,11 @@ export class ObservatoryScreen {
   readonly group = new THREE.Group();
   readonly show = new CabinetShow();
   readonly live = new DrawCamera();
+  readonly story = new RelicShow(pixel);
 
   get feed(): Feed | undefined {
     if (this.page === 'dial') return this.locked ? 'rail' : 'ring';
-    if (this.page === 'challenge') return this.jp;
+    if (this.page === 'challenge' || (this.page === 'jp-result' && this.hold > 3.8)) return this.jp;
     if (this.page === 'forge') return 'forge';
     return undefined;
   }
@@ -112,7 +114,10 @@ export class ObservatoryScreen {
   private readonly companions: { wheel: THREE.Mesh; pointer: THREE.Mesh; face: THREE.Mesh; outline: THREE.Mesh }[] = [];
   private companionIndices: number[] = [];
   get multiDraw() { return this.page === 'dial' && this.companionIndices.length > 0; }
-  readonly onRewardLaunch = this.supply.launch.bind(this.supply);
+  readonly onRewardLaunch: NonNullable<TableSimulation['onRewardLaunch']> = (total, sent, special) => {
+    this.supply.launch(total, sent, special);
+    if (special === 'qualification') this.story.launch();
+  };
   readonly catchBall = this.supply.catchBall.bind(this.supply);
   readonly win = this.supply.win.bind(this.supply);
   get revealingPrize() { return this.supply.visible; }
@@ -232,7 +237,7 @@ export class ObservatoryScreen {
       this.group.add(wheel, pointer);
     }
     this.notifications.add(this.supply.group, this.frontDrop.panel);
-    this.group.add(this.live.picture, glass, this.ring, this.seal, this.wheel, this.pointer, this.motes, this.notifications);
+    this.group.add(this.story.panel, this.live.picture, glass, this.ring, this.seal, this.wheel, this.pointer, this.motes, this.notifications);
     this.group.add(this.corona, this.sparks);
     this.renderIfDirty();
   }
@@ -487,9 +492,14 @@ export class ObservatoryScreen {
     this.supply.tick(dt, this.reducedMotion.matches, this.idleChest, this.charge,
       this.page === 'dial' || this.page === 'challenge' || this.page === 'jp-result',
       this.page === 'dial' ? this.trip : undefined, this.tripAngle, this.locked, !!this.feed);
-    if (showingSupply !== this.supply.visible) this.dirty = true;
+    const wasStory = this.story.panel.visible;
+    this.story.tick(dt, this.reducedMotion.matches || this.show.lighting === 'steady',
+      this.page, this.supply.visible, this.supply.dispensing);
+    if (wasStory !== this.story.panel.visible || showingSupply !== this.supply.visible) this.dirty = true;
     if (this.hold > 0) {
+      const feed = this.feed;
       this.hold = Math.max(0, this.hold - dt);
+      if (feed !== this.feed) this.dirty = true;
       if (this.hold === 0) { this.page = 'idle'; this.dirty = true; }
     }
     if (this.creditTime > 0) {
@@ -501,7 +511,7 @@ export class ObservatoryScreen {
   }
 
   private get idleChest() {
-    return this.page === 'idle' && !this.stress && !this.tower && !this.credit && this.qualification === 'idle';
+    return this.page === 'idle' && !this.story.panel.visible && !this.stress && !this.tower && !this.credit && this.qualification === 'idle';
   }
 
   private showMode(): ShowMode {
@@ -594,7 +604,10 @@ export class ObservatoryScreen {
     if (this.maze) this.maze.group.visible = this.page === 'maze';
     if (this.waterfall) this.waterfall.group.visible = this.page === 'waterfall';
     this.notifications.visible = !this.showingTrial;
+    const story = this.story.panel.visible;
     const feed = this.feed;
+    this.frontDrop.panel.scale.y = feed ? 0.68 : 1;
+    this.frontDrop.panel.position.y = (H/2 - (feed ? 34 : 51))*pixel;
     if (feed) {
       const {x,y,r} = cameraWindow(feed, this.companionIndices.length + 1);
       this.live.picture.position.set((x-W/2)*pixel, (H/2-y)*pixel, 0.022);
@@ -604,7 +617,7 @@ export class ObservatoryScreen {
       this.ring.visible = this.seal.visible = this.wheel.visible = this.pointer.visible = false;
       this.motes.visible = this.sparks.visible = this.corona.visible = false;
       for (const lane of this.companions) lane.pointer.visible = lane.wheel.visible = false;
-      if (this.page === 'forge') paintForge(ctx, this.forge!, this.pending, this.paused);
+      if (this.page === 'forge') paintForge(ctx, this.forge!, this.pending, this.paused, story);
       else if (this.page === 'waterfall') paintWaterfall(ctx, this.fallsState!, this.goldPhase, this.pending, this.paused);
       else paintTide(ctx, this.mazeRound!, this.mazeSlot, this.pending, this.paused);
       if (feed) cameraBezel(ctx, feed, 1, this.paused);
@@ -643,8 +656,8 @@ export class ObservatoryScreen {
     if (this.paused && this.page !== 'idle') caption += ' · 暂停';
     if (this.tower && !this.credit) note = `${towerLevels(this.tower)} 层圆柱塔 · 面值 ${this.tower.payout} 球`;
     const showStarPockets = challenge && this.jp === 'star';
-    this.seal.visible = !feed && !showStarPockets && !this.idleChest;
-    this.ring.visible = (!feed || this.page === 'dial') && !this.multiDraw && !showStarPockets && !this.trip && !this.idleChest;
+    this.seal.visible = !story && !feed && !showStarPockets && !this.idleChest;
+    this.ring.visible = !story && (!feed || this.page === 'dial') && !this.multiDraw && !showStarPockets && !this.trip && !this.idleChest;
     this.wheel.visible = this.page === 'dial' && !this.trip;
     if (this.activeSeal !== glyph) {
       this.activeSeal = glyph;
@@ -678,7 +691,7 @@ export class ObservatoryScreen {
         ctx.font = `bold 24px ${sans}`;
         ctx.fillText(caption, 77, 54);
       }
-      if (!this.supply.visible) {
+      if (!story && !this.supply.visible) {
         ctx.fillStyle = '#fff0ce'; ctx.font = `bold 68px ${serif}`;
         ctx.fillText(title, 39, 150, 558);
         ctx.font = `500 36px ${sans}`; ctx.fillStyle = '#f6e8ce';
@@ -687,14 +700,17 @@ export class ObservatoryScreen {
       if (challenge) {
         if (this.jp === 'star') this.paintStarPockets(ctx);
         ctx.fillStyle = accent; ctx.font = `bold 26px ${sans}`;
-        const stage = this.jp === 'ember' ? `已通过 ${this.progress} 段` : `塔内 ${this.progress}/${STAR_TOWER_RELEASE_BALLS} 球`;
-        const award = this.gained === undefined ? '' : this.gained ? ` · +${this.gained} 球` : ' · 收塔';
-        ctx.fillText(this.pocket === undefined ? stage : `${stage}　落入 ${this.pocket + 1} 号孔${award}`, 43, 312, 545);
+        ctx.fillText(this.landingSummary(), 43, 312, 545);
       }
-      if (note && (!this.supply.visible || note !== this.energy)) {
+      if (!story && note && (!this.supply.visible || note !== this.energy)) {
         ctx.fillStyle = this.credit ? gold : '#c5d7d6'; ctx.font = `24px ${sans}`;
         ctx.fillText(note, 43, 357, 545);
       }
+    }
+    if (feed && (story || this.supply.visible)) {
+      this.textMap.needsUpdate = true;
+      this.animateGlass();
+      return;
     }
     this.meter(42, 207, '蓄能', this.charge, MINI_DRAW_CHARGE, '#91dbc9');
     this.meter(282, 173, '点火', this.ignition, 3, '#ffba77');
@@ -719,14 +735,25 @@ export class ObservatoryScreen {
     this.animateGlass();
   }
 
+  private landingSummary() {
+    const stage = this.jp === 'ember' ? `已通过 ${this.progress} 段` : `塔内 ${this.progress}/${STAR_TOWER_RELEASE_BALLS} 球`;
+    const award = this.gained === undefined ? '' : this.gained ? ` · +${this.gained} 球` : ' · 收塔';
+    return this.pocket === undefined ? stage : `${stage}　落入 ${this.pocket + 1} 号孔${award}`;
+  }
+
   private paintTransmission(c: CanvasRenderingContext2D, feed: Feed, title: string, status: string, lanes: number) {
     const challenge = feed === 'ember' || feed === 'star';
-    const label = challenge ? '轮盘实况' : feed === 'rail' ? '双轨接球' : '单孔实况';
+    const label = challenge ? '轮盘实况' : feed === 'rail' ? '双轨接球' : '星仪观测 · 入孔停盘';
     c.save();
     if (!this.captionHidden) {
       c.fillStyle = '#78f5db';
       c.font = `bold 26px ${sans}`;
-      c.fillText(this.paused ? '机台暂停' : '●  ' + label, 42, 43);
+      c.beginPath(); c.arc(49,34,7,0,Math.PI*2); c.fill();
+      c.fillText(this.paused ? '机台暂停' : label, 68, 43);
+    }
+    if (challenge && this.credit) {
+      c.fillStyle = '#ffdd92'; c.font = `bold 25px ${sans}`;
+      c.fillText(this.credit, 597, 48, 379);
     }
     if (challenge) {
       c.fillStyle = '#ffdf99'; c.font = `bold 50px ${serif}`;
@@ -735,15 +762,21 @@ export class ObservatoryScreen {
       c.fillText(status, 385, 168, 580);
       if (feed === 'star') {
         c.fillStyle = '#81eaf5';
-        c.fillText('塔内 ' + this.progress + ' 球    ·    各孔下次奖励', 385, 220, 570);
+        c.font = `bold 26px ${sans}`;
+        c.fillText(this.landingSummary(), 385, 216, 571);
+        c.fillStyle = '#a7d6d8';
+        c.font = `bold 21px ${sans}`;
+        c.fillText('各孔下次奖励', 385, 251);
         c.font = `bold 24px ${sans}`;
         this.starPockets.forEach((amount,i) => {
-          const x = 385 + Math.floor(i/3)*146, y = 262 + i%3*40;
+          const x = 385 + Math.floor(i/3)*146, y = 286 + i%3*36;
           c.fillStyle = i === this.lastStarPocket ? '#ffe99e' : amount ? '#bce4f9' : '#ffac6f';
-          c.fillText((i+1) + '  ' + (amount ? '+' + amount : '收塔'), x, y, 124);
+          c.fillText(String(i + 1), x, y, 34);
+          c.fillText(amount ? '+' + amount : '收塔', x + 42, y, 88);
         });
       } else {
         c.font = `bold 28px ${sans}`;
+        c.fillText(this.landingSummary(), 385, 349, 570);
         for (let i=0;i<3;i++) {
           c.fillStyle = i < this.progress ? '#ffb447' : '#375365';
           c.fillRect(385 + i*185,235,160,8);
@@ -820,6 +853,7 @@ export class ObservatoryScreen {
 
   dispose() {
     for (const { wheel } of this.companions) (wheel.material as THREE.Material).dispose();
+    this.story.dispose();
     this.live.dispose();
     this.frontDrop.dispose();
     this.forgeView?.dispose();

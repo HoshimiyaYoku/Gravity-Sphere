@@ -64,7 +64,7 @@ function prepareDraw(seed: number, targets: readonly number[], reducedMotion: bo
   const landings = vi.fn<(pocket: number, angle: number) => void>();
   const board = { update() {}, settle: landings, setLayers() {}, setPocketAwards() {} } as unknown as JackpotWheelView;
   const account = new BallAccount();
-  const callbacks = { lockJackpot: account.lockJackpot.bind(account), onCue: vi.fn(), onIgnition: vi.fn(), onPrize: vi.fn(), onJackpotTower: vi.fn(), onReport: vi.fn(), onTypeLocked: vi.fn(), onMiniResult: vi.fn(), onExpedition: vi.fn(), onTrialPrize: vi.fn() };
+  const callbacks = { onChallenge: vi.fn(), onForgeCenter: vi.fn(), lockJackpot: account.lockJackpot.bind(account), onCue: vi.fn(), onIgnition: vi.fn(), onPrize: vi.fn(), onJackpotTower: vi.fn(), onReport: vi.fn(), onTypeLocked: vi.fn(), onMiniResult: vi.fn(), onExpedition: vi.fn(), onTrialPrize: vi.fn() };
   const flow = createJpcFlow(panel, display, { ember: board, star: board }, callbacks);
   function finish() {
     for (let frame = 0; frame < 60 * 600 && !flow.idle; frame += 1) flow.tick(1 / 60);
@@ -320,6 +320,8 @@ it('pays the forge once after the last landing and never queues a tower or ember
   expect(flow.trial).toBe('forge');
   for (let i = 0; i < 3600 && !draw.forge!.finished; i++) flow.tick(1 / 60);
   expect(draw.forge!.score.total).toBe(1380);
+  expect(callbacks.onForgeCenter).toHaveBeenCalledTimes(1);
+  expect(callbacks.onChallenge.mock.calls).toEqual([['forge']]);
   expect(callbacks.onTrialPrize).not.toHaveBeenCalled();
   finish();
   expect(draw.forge).toBeUndefined();
@@ -330,6 +332,7 @@ it('pays the forge once after the last landing and never queues a tower or ember
   flow.previewForge();
   finish();
   expect(callbacks.onTrialPrize.mock.calls[1]).toEqual(['星炉补给', 260]);
+  expect(callbacks.onForgeCenter).toHaveBeenCalledTimes(1);
 });
 
 it('retains occupied slots on a mechanical retry and does not pay after a table reset', () => {
@@ -347,6 +350,7 @@ it('retains occupied slots on a mechanical retry and does not pay after a table 
   retry.hidden = false;
   retry.dispatchEvent(new Event('click'));
   expect(draw.forge!.landings).toEqual(original);
+  expect(callbacks.onChallenge.mock.calls).toEqual([['forge']]);
   expect(draw.forge!.score.shots).toBe(5);
   expect(draw.forge!.central).toBe(1201);
   expect(draw.forge!.airborne).toBe(0);

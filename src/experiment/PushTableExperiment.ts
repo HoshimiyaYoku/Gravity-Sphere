@@ -209,6 +209,19 @@ export class PushTableExperiment {
     this.emitSnapshot();
   }
 
+  impactPoint(id: 'ember' | 'star' | 'forge') {
+    const { x,y,z } = MECHANISM_MOUNTS[id];
+    const point = id === 'forge' ? new THREE.Vector3(x,y,z) : this.jackpotBoards[id].landingPoint();
+    const screen = this.cabinet.screen;
+    if (this.director.current === 'screen' && !this.director.orbiting) {
+      if (screen.feed === id) screen.live.onMonitor(point);
+      else return { x: 0.5, y: 0.48 };
+    }
+    point.project(this.camera);
+    if (Math.max(Math.abs(point.x), Math.abs(point.y), Math.abs(point.z)) > 1) return { x: 0.5, y: 0.48 };
+    return { x: 0.5 + point.x / 2, y: 0.5 - point.y / 2 };
+  }
+
   selectCamera(mode: CameraMode): void {
     // Flush residual OrbitControls momentum before returning to a guided shot.
     if (this.director.orbiting) {

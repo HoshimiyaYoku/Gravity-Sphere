@@ -209,6 +209,7 @@ async function boot(): Promise<void> {
       reportEnergyDraw(MINI_GAME_BALLS[event.miniGame].label + '偏离正面，已排队补发');
     }
     if (event.qualified) {
+      experiment.cabinet.screen.story.leaveRails();
       if (qualificationSource) {
         if (!missedFront) account.qualifyFromFront(qualificationSource);
         qualificationSource = undefined;
@@ -430,7 +431,9 @@ async function boot(): Promise<void> {
       updateJackpots();
       rhythm.launch(account.net, prizeOutstanding);
       if (prior !== account.repair && account.repair % PART_COST === 0) {
-        const part = REPAIR_PARTS[(account.repair || CORE_COST) / PART_COST - 1];
+        const partIndex = (account.repair || CORE_COST) / PART_COST - 1;
+        const part = REPAIR_PARTS[partIndex];
+        experiment.cabinet.screen.story.restore(partIndex);
         appendLog(account.repair ? `${part}已复原 · 接下来修复${account.part}` : '核心修复完成 · 获得实体资格球');
         experiment.cabinet.screen.show.celebrate();
         void audio.play(account.repair ? 'spark' : 'award');
@@ -483,6 +486,7 @@ async function boot(): Promise<void> {
           }
         }
       }
+      panel.tick(seconds, quality.current, quality.lighting, jpc.shot !== 'play' && !jpc.idle);
       showCharge(Math.min(miniCharge, MINI_DRAW_CHARGE), Math.ceil(miniCooldown));
     },
   }, quality);
@@ -521,6 +525,11 @@ async function boot(): Promise<void> {
       else show.pulse = 1;
       void audio.play(cue === 'pocket' ? 'lock' : cue);
     },
+    onChallenge: id => {
+      experiment.cabinet.screen.story.enter(id);
+      panel.enter(id);
+    },
+    onForgeCenter: () => panel.impact(experiment.impactPoint('forge')),
     onIgnition: (amount, completed) => {
       account.ignite(amount);
       if (completed) {
@@ -535,6 +544,7 @@ async function boot(): Promise<void> {
     },
     onMiniResult: (result) => {
       void audio.play('reveal');
+      panel.sector(result.label);
       experiment.cabinet.screen.showMiniResult(result);
       miniCooldown = MINI_DRAW_INTERVAL;
       switch (result.kind) {
@@ -552,25 +562,28 @@ async function boot(): Promise<void> {
     },
     onExpedition: (game, amount, multiplier) => {
       miniCooldown = MINI_DRAW_INTERVAL;
+      panel.report(EXPEDITIONS[game] + (multiplier === 2 ? ' ×2' : ''), amount, 'star');
       experiment.cabinet.screen.showTripResult(game, amount);
       playPrize(amount >= 200);
       experiment.awardBalls(amount);
       appendLog(`${EXPEDITIONS[game]}${multiplier === 2 ? ' ×2' : ''} · WIN ${amount} 球`);
     },
     onTrialPrize: (title, amount) => {
-      if (title === FORGE.name) panel.reveal('forge', amount);
+      if (title === FORGE.name) panel.jackpot('forge', amount, experiment.impactPoint('forge'));
+      else panel.report(title, amount, title === '星炉补给' ? 'forge' : 'star');
       miniCooldown = MINI_DRAW_INTERVAL;
       playPrize(amount >= 200 && title !== '星炉补给');
       experiment.awardBalls(amount);
       appendLog(`${title} · WIN ${amount} 球 · 上轨待发`);
     },
     onJackpotTower: (reward) => {
-      panel.reveal('starTrack', reward.payout);
+      panel.jackpot('star', reward.payout, experiment.impactPoint('star'));
       playPrize(reward.payout >= STAR_TOWER_RELEASE_BALLS);
       experiment.requestTower(reward);
     },
     onPrize: (payout, jackpot) => {
-      if (jackpot) panel.reveal('ember', payout);
+      if (jackpot) panel.jackpot('ember', payout, experiment.impactPoint('ember'));
+      else panel.report('余烬补给', payout, 'ember');
       playPrize(jackpot);
       experiment.cabinet.screen.win(jackpot ? '余烬 JP' : '余烬补给', payout);
       experiment.awardBalls(payout, jackpot ? 'ember' : 'supply');
@@ -588,6 +601,7 @@ async function boot(): Promise<void> {
 
   function deliverSupply(result: SupplyReward) {
     void audio.play('reveal');
+    panel.report('炉芯补给', typeof result === 'string' ? MINI_GAME_BALLS[result].label : result, supplyIcon(result));
     experiment.cabinet.screen.show.celebrate();
     if (typeof result === 'string') {
       if (result === 'wheel') wheelBallsOutstanding++;
@@ -619,6 +633,7 @@ async function boot(): Promise<void> {
 
   function clearPending(): void {
     panel.clear();
+    experiment.cabinet.screen.story.clear();
     experiment.follow('play');
     schedule = new DrawSchedule();
     qualificationSource = undefined;
