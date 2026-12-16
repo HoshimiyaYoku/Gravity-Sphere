@@ -9,7 +9,7 @@ import { DEFAULT_TUNING, EXPERIMENT_CONFIG } from '../config/experiment';
 import { qualityProfiles, RenderQuality, type Quality } from '../config/renderQuality';
 import { FixedStepRunner } from '../core/FixedStepRunner';
 import { MINI_GAME_BALLS, type MiniGameBall } from '../draw/miniGameDraw';
-import { SCREEN_HEIGHT, SCREEN_WIDTH } from '../draw/ObservatoryScreen';
+import { CameraDirector, type CameraMode, type Shot } from '../art/CameraDirector';
 import { SingleHoleView } from '../draw/SingleHoleView';
 import { JackpotWheelView } from '../jpc/JackpotWheelView';
 import { PIECES, PIECE_SHAPES, type PieceShape, type ShapeSelection } from './pieces';
@@ -52,6 +52,7 @@ interface ExperimentCallbacks {
   onEvent: (event: ExperimentEvent) => void;
   onPlayerLaunch: () => void;
   onFrame: (seconds: number) => void;
+  onOrbit: () => void;
 }
 
 const { ball, physics } = EXPERIMENT_CONFIG;
@@ -112,8 +113,7 @@ export class PushTableExperiment {
   private paused = false;
   private showDebug = false;
   private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-  private screenFocus = false;
-  private introSeconds = 0;
+  private readonly director = new CameraDirector(this.camera);
   private lastFrame = 0;
   private lastSnapshot = 0;
   private lastDebugFrame = -Infinity;
@@ -128,14 +128,18 @@ export class PushTableExperiment {
     this.renderedQuality = quality.current;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, qualityProfiles[quality.current].pixelRatio));
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.camera.position.set(3.55, 10.35, TRAY_FRONT_Z + 22.8);
     this.controls = new OrbitControls(this.camera, canvas);
-    this.controls.target.set(0, 2.15, 1.8);
+    this.controls.target.copy(this.director.target);
+    this.controls.addEventListener('start', () => {
+      if (this.director.orbiting) return;
+      this.director.orbit();
+      this.callbacks.onOrbit();
+    });
     this.controls.rotateSpeed = 0.78;
     this.controls.zoomSpeed = 0.82;
     this.controls.enableDamping = !this.reducedMotion.matches;
-    this.controls.minDistance = 5.2;
-    this.controls.maxDistance = this.camera.position.distanceTo(this.controls.target) + 3;
+    this.controls.minDistance = 2.6;
+    this.controls.maxDistance = 36;
     this.controls.maxPolarAngle = Math.PI * 0.48;
 
     this.scene.background = new THREE.Color(0x111e2b);
@@ -191,29 +195,15 @@ export class PushTableExperiment {
     this.emitSnapshot();
   }
 
-  setScreenFocus(enabled: boolean): void {
-    if (enabled === this.screenFocus) return;
-    this.screenFocus = enabled;
-    if (enabled) {
-      this.controls.enabled = false;
-      this.introSeconds = 0.85;
-      this.camera.zoom = 1;
-      this.camera.updateProjectionMatrix();
-      this.controls.saveState();
-      this.frameScreen();
-    } else {
-      this.controls.enabled = true;
-      this.controls.reset();
-    }
+  selectCamera(mode: CameraMode): void {
+    // Flush residual OrbitControls momentum before returning to a guided shot.
+    this.controls.enableDamping = false;
+    this.controls.update();
+    this.director.select(mode, this.controls.target);
   }
 
-  private frameScreen(): void {
-    const halfHeight = Math.max(SCREEN_HEIGHT, SCREEN_WIDTH / this.camera.aspect) * SCREEN_MOUNT.scale * 0.56;
-    const distance = halfHeight / Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
-    this.controls.target.copy(this.cabinet.displayGroup.position);
-    this.camera.position.set(0, -Math.sin(SCREEN_MOUNT.rake), Math.cos(SCREEN_MOUNT.rake))
-      .multiplyScalar(distance).add(this.controls.target);
-    this.camera.lookAt(this.controls.target);
+  follow(shot: Shot): void {
+    this.director.follow(shot);
   }
 
   togglePause(): void {
@@ -529,14 +519,17 @@ export class PushTableExperiment {
       this.updateDebugLines();
     }
     const cameraSeconds = Math.min(frameSeconds, 0.1);
-    if (this.introSeconds < 0.85) {
-      this.introSeconds = this.reducedMotion.matches ? 0.85 : Math.min(0.85, this.introSeconds + cameraSeconds);
-      this.camera.zoom = 1 - 0.045 * (1 - this.introSeconds / 0.85) ** 3;
-      this.camera.updateProjectionMatrix();
+    if (this.director.orbiting) {
+      this.controls.enableDamping = !this.reducedMotion.matches;
+      this.controls.dampingFactor = 1 - Math.exp(-8 * cameraSeconds);
+      this.controls.update();
+    } else {
+      this.director.tick(cameraSeconds, this.reducedMotion.matches);
+      this.controls.target.copy(this.director.target);
     }
-    this.controls.enableDamping = !this.reducedMotion.matches;
-    this.controls.dampingFactor = 1 - Math.exp(-8 * cameraSeconds);
-    if (!this.screenFocus) this.controls.update();
+    const shot = this.director.orbiting ? 'free' : this.director.current;
+    const canvas = this.renderer.domElement;
+    if (canvas.dataset.shot !== shot) canvas.dataset.shot = shot;
     this.cabinet.screen.renderIfDirty();
     this.renderer.render(this.scene, this.camera);
     if (time - this.lastSnapshot >= 250) {
@@ -657,11 +650,7 @@ export class PushTableExperiment {
     const height = Math.max(canvas.clientHeight, 1);
     const ratio = Math.min(window.devicePixelRatio, qualityProfiles[this.renderedQuality].pixelRatio);
     this.renderer.setDrawingBufferSize(width, height, ratio);
-    this.camera.aspect = width / height;
-    const widthFov = 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(cabinetFov / 2)) / this.camera.aspect) * 180 / Math.PI;
-    this.camera.fov = Math.min(95, Math.max(cabinetFov, widthFov));
-    this.camera.updateProjectionMatrix();
-    if (this.screenFocus) this.frameScreen();
+    this.director.resize(width / height);
   }
 
   private emitSnapshot(): void {

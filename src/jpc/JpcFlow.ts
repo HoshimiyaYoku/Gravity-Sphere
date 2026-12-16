@@ -1,3 +1,4 @@
+import type { Shot } from '../art/CameraDirector';
 import type { JackpotEntry, JackpotId } from '../config/jackpot';
 import { Forge, FORGE, forgeAward } from './Forge';
 import type { PrizeBand } from '../draw/SessionRhythm';
@@ -631,6 +632,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     previewForge(): void {
       if (phase !== 'idle') return;
       reset();
+      mode = 'jp';
       beginChallenge(FORGE_DESTINATION);
     },
     previewWaterfall(): void {
@@ -648,6 +650,16 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
       reset();
       mode = 'jp';
       beginChallenge(JP_TYPES.find(jp => jp.id === id)!);
+    },
+    // Read only. Transitions and retries never wait for the presentation clock.
+    get shot(): Shot {
+      if (phase === 'idle') return 'play';
+      if (phase === 'forge') return forge?.finished && revealElapsed > 0.72 ? 'play' : 'forge';
+      if (phase === 'challenge' && activeJp) return activeJp.id;
+      if (phase === 'rolling' && (mode === 'jp' || mode === 'balance') && simulatedSeconds < 2.6) return 'ring';
+      if (phase === 'complete' && activeJp && revealElapsed < 0.65) return activeJp.id;
+      if (phase === 'complete' && (activeJp || mode === 'jp')) return 'play';
+      return 'screen';
     },
     get ignitionProgress() { return lights; },
     get idle() { return phase === 'idle'; },

@@ -43,7 +43,11 @@
             <span id="effective-quality" role="status">当前画质 · 均衡</span>
           </div>
         </details>
-        <button id="screen-focus" class="view-switch" type="button" aria-controls="scene" aria-pressed="false">主屏近景</button>
+        <select class="view-switch" id="camera-mode" aria-label="机台镜头" aria-controls="scene">
+          <option value="auto">自动运镜</option><option value="play">正面推台</option>
+          <option value="screen">主屏近景</option><option value="cabinet">整柜全景</option>
+          <option value="free" disabled>自由视角</option>
+        </select>
       </div>
       <div class="player-deck" role="group" aria-label="机台正面操纵台">
         <button id="spawn-left" class="feed-key" type="button">左侧投球</button>

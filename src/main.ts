@@ -1,3 +1,4 @@
+import { cameraModes, type CameraMode } from './art/CameraDirector';
 import { SessionRhythm } from './draw/SessionRhythm';
 import { rewardIcons, supplyIcon, type SupplyReward } from './draw/rewardArt';
 import { isLighting, isQuality, qualityProfiles, RenderQuality } from './config/renderQuality';
@@ -108,7 +109,6 @@ async function boot(): Promise<void> {
   const soundButton = element<HTMLButtonElement>('cabinet-sound');
   const musicButton = element<HTMLButtonElement>('cabinet-music');
   let cabinetPaused = false;
-  let returnFromTrial = false;
   const showSoundSetting = () => {
     musicButton.disabled = !audio.supported;
     musicButton.textContent = !audio.supported ? '音乐不可用' : audio.music ? '音乐 开' : '音乐 关';
@@ -395,6 +395,7 @@ async function boot(): Promise<void> {
 
   const experiment = new PushTableExperiment(element<HTMLCanvasElement>('scene'), {
     onSnapshot: updatePanel,
+    onOrbit: () => reflectCamera('free'),
     onEvent: appendEvent,
     onPlayerLaunch: () => {
       void audio.play('rail');
@@ -421,7 +422,7 @@ async function boot(): Promise<void> {
       }
       miniCooldown = Math.max(0, miniCooldown - Math.min(seconds, 0.1));
       jpc.tick(seconds);
-      if (returnFromTrial && jpc.idle && !experiment.cabinet.screen.revealingPrize) focusScreen(false);
+      experiment.follow(jpc.shot);
       while (!stressMode && miniCharge >= MINI_DRAW_CHARGE) {
         miniCharge -= MINI_DRAW_CHARGE;
         vault.add(energyDraw(chargeRandom.next(), rhythm.band));
@@ -460,14 +461,26 @@ async function boot(): Promise<void> {
       showCharge(Math.min(miniCharge, MINI_DRAW_CHARGE), Math.ceil(miniCooldown));
     },
   }, quality);
-  const screenFocus = element<HTMLButtonElement>('screen-focus');
-  function focusScreen(closeUp: boolean) {
-    returnFromTrial = false;
-    experiment.setScreenFocus(closeUp);
-    screenFocus.setAttribute('aria-pressed', String(closeUp));
-    screenFocus.textContent = closeUp ? '返回全景' : '主屏近景';
+  const cameraChoice = element<HTMLSelectElement>('camera-mode');
+  const cameraKey = 'gravity-sphere.camera.v1';
+  function reflectCamera(mode: CameraMode | 'free') {
+    cameraChoice.value = mode;
   }
-  screenFocus.addEventListener('click', () => focusScreen(screenFocus.getAttribute('aria-pressed') !== 'true'));
+  function selectCamera(mode: CameraMode) {
+    reflectCamera(mode);
+    experiment.selectCamera(mode);
+  }
+  try {
+    const saved = storage?.getItem(cameraKey);
+    const mode = cameraModes.find(m => m === saved);
+    if (mode) selectCamera(mode);
+  } catch { /* Keep automatic framing when storage is unavailable. */ }
+  cameraChoice.addEventListener('change', () => {
+    const mode = cameraModes.find(m => m === cameraChoice.value);
+    if (!mode) return;
+    selectCamera(mode);
+    try { storage?.setItem(cameraKey, mode); } catch { /* Session only. */ }
+  });
   experiment.cabinet.screen.onSectorChange = () => { void audio.play('sector'); };
   const jpc = createJpcFlow(element('jpc-controls'), experiment.cabinet, experiment.jackpotBoards, {
     initialIgnition: account.ignition,
@@ -577,7 +590,7 @@ async function boot(): Promise<void> {
   }
 
   function clearPending(): void {
-    if (returnFromTrial) focusScreen(false);
+    experiment.follow('play');
     schedule = new DrawSchedule();
     qualificationSource = undefined;
     vault.reset();
@@ -716,10 +729,6 @@ async function boot(): Promise<void> {
   for (const { id, button } of trials) {
     button.addEventListener('click', () => {
       if (trialBlocked()) return;
-      if (screenFocus.getAttribute('aria-pressed') !== 'true') {
-        focusScreen(true);
-        returnFromTrial = true;
-      }
       if (id === 'forge') jpc.previewForge();
       else if (id === 'waterfall') jpc.previewWaterfall();
       else jpc.previewTide();
