@@ -11,9 +11,10 @@ import { createBowlMeshData, createDrawGuideMeshData, DRAW_FEED_RAIL, DRAW_LAYOU
 
 function dialTexture(options: readonly DialSector[]): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 384;
+  canvas.width = canvas.height = 576;
   const ctx = canvas.getContext('2d')!;
   const step = Math.PI * 2 / options.length;
+  ctx.scale(1.5, 1.5);
   ctx.translate(192, 192);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -23,7 +24,14 @@ function dialTexture(options: readonly DialSector[]): THREE.CanvasTexture {
   for (const [index, { label, color }] of options.entries()) {
     ctx.save();
     ctx.rotate(-Math.PI / 2 + index * step);
-    ctx.fillStyle = `#${color.toString(16).padStart(6, '0')}`;
+    const inlay = ctx.createLinearGradient(30, 0, 188, 0);
+    const base = '#' + color.toString(16).padStart(6, '0');
+    inlay.addColorStop(0, '#304252');
+    inlay.addColorStop(0.22, base);
+    inlay.addColorStop(0.6, base);
+    inlay.addColorStop(0.88, '#ffeac4');
+    inlay.addColorStop(1, '#a67530');
+    ctx.fillStyle = inlay;
     ctx.beginPath();
     ctx.moveTo(0, 0);
     ctx.arc(0, 0, 189, -step / 2, step / 2);

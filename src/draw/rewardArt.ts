@@ -1,3 +1,6 @@
+import ember from '../art/icons/ember.svg';
+import starTrack from '../art/icons/astral.svg';
+import forge from '../art/icons/foundry.svg';
 import ringUrl from '../art/icons/meridian-ring.svg';
 import sphereUrl from '../art/icons/sphere.svg';
 import tokenUrl from '../art/icons/token.svg';
@@ -6,7 +9,7 @@ import starUrl from '../art/icons/jackpot-star.svg';
 import { JP_TYPES } from './JpTypeDraw';
 import { BALANCE_DRAW_OPTIONS, MINI_BOARDS, type energyDraw, type MiniDrawOption } from './miniGameDraw';
 
-export const rewardIcons = { sphere: sphereUrl, ring: ringUrl, token: tokenUrl, tower: towerUrl, star: starUrl };
+export const rewardIcons = { ember, starTrack, forge, sphere: sphereUrl, ring: ringUrl, token: tokenUrl, tower: towerUrl, star: starUrl };
 export type RewardIcon = keyof typeof rewardIcons;
 export type DialSector = { label: string; color: number; icon: RewardIcon };
 
@@ -32,7 +35,7 @@ export const dialSectors = {
   balance: BALANCE_DRAW_OPTIONS.map(rewardSector),
   jp: JP_TYPES.map(({ label, id }): DialSector => ({
     label, color: id === 'forge' ? 0xffd45a : id === 'ember' ? 0xd69351 : 0x66b6c8,
-    icon: id === 'forge' ? 'sphere' : id === 'ember' ? 'star' : 'ring',
+    icon: id === 'star' ? 'starTrack' : id,
   })),
 };
 

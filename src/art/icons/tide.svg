@@ -1,0 +1,8 @@
+<svg viewBox="0 0 90 90" xmlns="http://www.w3.org/2000/svg">
+ <defs><linearGradient id="b" x2=".3" y2="1"><stop stop-color="#c2ffee"/><stop offset=".45" stop-color="#4ae6bc"/><stop offset="1" stop-color="#028799"/></linearGradient></defs>
+ <g transform="rotate(24 45 45)" stroke="url(#b)" stroke-width="4" fill="none">
+ <circle cx="45" cy="45" r="40" stroke-dasharray="64 10 10"/><circle cx="45" cy="45" r="31" stroke-dasharray="52 13"/><circle cx="45" cy="45" r="22" stroke-dasharray="24 11"/><circle cx="45" cy="45" r="13" stroke-dasharray="70 12"/>
+ <path d="M5 45h9m0 0h9m22 31v-9M45 23v9M76 45h9"/>
+ </g>
+ <circle cx="45" cy="45" r="6" fill="#ffe193"/><circle cx="70" cy="26" r="5" fill="#fffaec"/>
+</svg>

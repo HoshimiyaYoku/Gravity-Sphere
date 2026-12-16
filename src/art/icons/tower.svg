@@ -1,4 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="-3 -3 30 30">
+  <defs>
+    <radialGradient id="gloss" cx=".36" cy=".2" r=".78">
+      <stop stop-color="#ffffff"/><stop offset=".5" stop-color="#ebac25"/><stop offset="1" stop-color="#173050"/>
+    </radialGradient>
+  </defs>
+  <circle cx="12" cy="12" r="14" fill="#12233a" stroke="#71432a"/>
+  <circle cx="12" cy="12" r="12.6" fill="url(#gloss)" stroke="#ffe4a1"/>
+  <g fill="#0e2549" fill-opacity=".55" stroke="#fff6ca" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">
   <ellipse cx="12" cy="5" rx="6" ry="2"/>
   <path d="M6 5v5c0 2.7 12 2.7 12 0V5M6 9.5l-1 1.2v4c0 3 14 3 14 0v-4l-1-1.2M5 14.5l-1 1.2v3.1c0 3.3 16 3.3 16 0v-3.1l-1-1.2"/>
+  </g>
 </svg>

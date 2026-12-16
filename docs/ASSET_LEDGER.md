@@ -1,6 +1,6 @@
 # 依赖与资源台账
 
-> 2026-12-15 更新。代码采用 [AGPL-3.0-only](../LICENSE)，原创美术、音乐、音效和剧情采用 [CC BY-SA 4.0](../LICENSES/CC-BY-SA-4.0.txt)。[授权说明](OPEN_SOURCE_AND_ASSETS.md)列出具体范围和署名示例。
+> 2026-12-17 更新。代码采用 [AGPL-3.0-only](../LICENSE)，原创美术、音乐、音效和剧情采用 [CC BY-SA 4.0](../LICENSES/CC-BY-SA-4.0.txt)。[授权说明](OPEN_SOURCE_AND_ASSETS.md)列出具体范围和署名示例。
 
 ## 直接代码依赖
 
@@ -86,3 +86,10 @@ V 形前窗、透明接球护罩、侧翼、黄铜包边与夹件由本项目在
 轮盘奖格与炉芯补给揭晓复用上述原创 SVG 中的球体、代币、星环、塔与 JP 星徽。盘面按奖项烘入图标，选中格与底盘取用同一张纹理。
 
 2026-12-17 观测站升级。项目原创的 `StarAtlas.ts` 生成星图、推块嵌花和灯箱反射，`ObservatoryCabinet.ts` 与 `JackpotWheelView.ts` 绘制浑天仪、机壳和两色盘面。无外部贴图、截帧、模型或字体。程序 AGPL-3.0-only，独立美术按本项目 CC BY-SA 4.0 署名及相同方式共享。
+
+### 观测站仪表和奖章 · 2026-12-17
+
+- 所有新美术均由 Gravity Sphere 贡献者为本仓库原创，© 2026 Gravity Sphere 贡献者。署名、修改说明及相同方式共享见[许可说明](OPEN_SOURCE_AND_ASSETS.md)。素材按 CC BY-SA 4.0 发布。
+- `src/art/icons/` 新绘星仪、余烬、星轨、星炉、瀑布、潮汐和设置七枚 SVG。重绘球、代币、星环、球塔和星徽五枚已有项目奖格，保留原路径。JP 航向盘和外部奖池用同一套图形。
+- `src/art/observatoire.ttf` 为项目自绘的 Observatoire GS 数字字体，覆盖 0–9、正负号、逗号和小数点。轮廓坐标和构造程序在 `tools/dial-numerals.py`，运行 `python3 tools/dial-numerals.py` 即可重建。未使用外部字形。字体内嵌作者与许可。
+- 工具 [FontTools 4.69.1](https://github.com/fonttools/fonttools) 由 FontTools 贡献者提供，来自 PyPI，MIT。仅在本地将原创轮廓写入字体，未修改，未随仓库或试玩包分发。程序脚本沿用 AGPL-3.0-only。游戏构建与运行不依赖 Python。
