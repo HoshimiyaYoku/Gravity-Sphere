@@ -93,3 +93,5 @@ V 形前窗、透明接球护罩、侧翼、黄铜包边与夹件由本项目在
 - `src/art/icons/` 新绘星仪、余烬、星轨、星炉、瀑布、潮汐和设置七枚 SVG。重绘球、代币、星环、球塔和星徽五枚已有项目奖格，保留原路径。JP 航向盘和外部奖池用同一套图形。
 - `src/art/observatoire.ttf` 为项目自绘的 Observatoire GS 数字字体，覆盖 0–9、正负号、逗号和小数点。轮廓坐标和构造程序在 `tools/dial-numerals.py`，运行 `python3 tools/dial-numerals.py` 即可重建。未使用外部字形。字体内嵌作者与许可。
 - 工具 [FontTools 4.69.1](https://github.com/fonttools/fonttools) 由 FontTools 贡献者提供，来自 PyPI，MIT。仅在本地将原创轮廓写入字体，未修改，未随仓库或试玩包分发。程序脚本沿用 AGPL-3.0-only。游戏构建与运行不依赖 Python。
+
+`docs/screens/` 内四张截图来自本项目三色试玩版的隔离测试存档。桌面为 1366×850，三张竖图为 390×844 模拟视口。© 2026 Gravity Sphere 贡献者，按 CC BY-SA 4.0 分享。仅用于说明与复测，不打包进游戏。

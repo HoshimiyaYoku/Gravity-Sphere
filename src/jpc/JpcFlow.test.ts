@@ -400,3 +400,37 @@ it('splits a progressive starting tower above the limit even on a first-ball sto
   expect(callbacks.onJackpotTower.mock.calls.map(([tower]) => tower.payout)).toEqual([3000, 1]);
   expect(account.jackpot('star')).toBe(375.01);
 });
+
+it('follows the actual navigation and wheel stages without consuming randomness or granting a second prize', () => {
+  const { flow, random, callbacks } = prepareDraw(1, [0], false, [2, 3, 4, 5]);
+  expect(flow.shot).toBe('play');
+  flow.open('jp');
+  const path = new Set<string>();
+  for (let frame = 0; frame < 60 * 180 && !flow.idle; frame++) {
+    const calls = random.mock.calls.length;
+    path.add(flow.shot);
+    expect(random.mock.calls.length).toBe(calls);
+    flow.tick(1 / 60);
+  }
+  expect(flow.idle).toBe(true);
+  expect([...path]).toEqual(['ring', 'screen', 'ember', 'play']);
+  expect(callbacks.onPrize).toHaveBeenCalledTimes(1);
+});
+
+it('frames independent trials, then clears the shot on reset', () => {
+  const { flow, callbacks } = prepareDraw(1, [], false, [12, 1, 2, 3]);
+  flow.previewForge();
+  expect(flow.shot).toBe('forge');
+  flow.reset();
+  flow.previewChallenge('star');
+  expect(flow.shot).toBe('star');
+  flow.reset();
+  flow.previewWaterfall();
+  expect(flow.shot).toBe('screen');
+  flow.reset();
+  flow.previewTide();
+  expect(flow.shot).toBe('screen');
+  flow.reset();
+  expect(flow.shot).toBe('play');
+  expect(callbacks.onTrialPrize).not.toHaveBeenCalled();
+});
