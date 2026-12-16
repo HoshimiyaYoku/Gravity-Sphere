@@ -1,9 +1,10 @@
+import { Forge, FORGE, wells } from './Forge';
 import type { PrizeBand } from '../draw/SessionRhythm';
 import { STAR_BALLS_PER_LEVEL, STAR_TOWER_RELEASE_BALLS, type BallTowerReward } from '../config/ballTower';
 import { FixedStepRunner } from '../core/FixedStepRunner';
 import { beginTide, TIDE, TideMaze, tideLanding, type TideRound } from '../draw/TideMaze';
 import { beginWaterfall, FALLS, Waterfall, waterfallScore, type WaterfallState } from '../draw/Waterfall';
-import { StarTowerDraw, STAR_POCKET_INCREMENT, EMBER_JACKPOT, EMBER_STAGE_AWARDS, JP_TYPES, RED_TARGETS, redAdvances, jpTypeAtWheelAngle, type JpType, type JpId } from '../draw/JpTypeDraw';
+import { StarTowerDraw, STAR_POCKET_INCREMENT, EMBER_JACKPOT, EMBER_STAGE_AWARDS, JP_TYPES, RED_TARGETS, redAdvances, jpTypeAtWheelAngle, type Destination, type JpType, type JpId } from '../draw/JpTypeDraw';
 import { BALANCE_DRAW_OPTIONS, MINI_BOARDS, indexAtWheelAngle, miniDrawIndexAtWheelAngle, type MiniDrawOption } from '../draw/miniGameDraw';
 import { DRAW_LAYOUT, DRAW_FEED_RAIL, DRAW_RAIL, isNearDrawMouth, SingleHolePhysics } from '../draw/SingleHolePhysics';
 import type { SingleHoleView } from '../draw/SingleHoleView';
@@ -19,7 +20,7 @@ const FULL_TURN = 2 * Math.PI;
 
 interface Callbacks {
   initialIgnition?: number;
-  onCue?: (cue: 'launch' | 'rim' | 'lock' | 'pocket' | 'spark') => void;
+  onCue?: (cue: 'launch' | 'rim' | 'lock' | 'pocket' | 'spark' | 'bounce') => void;
   onIgnition: (amount: number, completed: boolean) => void;
   onTypeLocked: (label: string) => void;
   onMiniResult: (result: MiniDrawOption) => void;
@@ -31,7 +32,7 @@ interface Callbacks {
 }
 
 type Mode = Dial | Trip;
-type Phase = 'idle' | 'rolling' | 'revealing' | 'between' | 'challenge' | 'maze' | 'waterfall' | 'complete' | 'error';
+type Phase = 'idle' | 'rolling' | 'revealing' | 'between' | 'challenge' | 'forge' | 'maze' | 'waterfall' | 'complete' | 'error';
 
 export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, boards: Record<JpId, JackpotWheelView>, callbacks: Callbacks) {
   function get<T extends HTMLElement>(id: string): T {
@@ -46,6 +47,10 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const stepRunner = new FixedStepRunner(DRAW_LAYOUT.stepSeconds, 8);
   const boardRunner = new FixedStepRunner(JACKPOT_WHEEL.stepSeconds, 8);
+  const forgeRunner = new FixedStepRunner(FORGE.step, 8);
+  let forge: Forge | undefined;
+  let forgeRetry: readonly number[] | undefined;
+  let lastBounce = 0;
   const tideRunner = new FixedStepRunner(TIDE.step, 8);
   let maze: TideMaze | undefined;
   let tideRound: TideRound | undefined;
@@ -70,7 +75,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
   let nearMouth = false;
   let purpleCount = 1;
   let companionStarts: number[] = [];
-  let result: { mini?: MiniDrawOption[]; jp?: JpType; trip?: ReturnType<typeof expeditionSample> } | undefined;
+  let result: { mini?: MiniDrawOption[]; jp?: Destination; trip?: ReturnType<typeof expeditionSample> } | undefined;
   let revealElapsed = 0;
   let startPhase = 0;
 
@@ -96,7 +101,17 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     stepRunner.reset();
   }
 
+  function clearForge() {
+    if (forge) {
+      cabinet.screen.updateForge();
+      forge.dispose();
+      forge = undefined;
+    }
+    forgeRetry = undefined;
+  }
+
   function reset(): void {
+    clearForge();
     falls?.dispose();
     falls = undefined;
     fallsRetry = undefined;
@@ -286,11 +301,12 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
   }
 
   function finishTrial(name: string, total: number, bonus: 1 | 2) {
+    const phaseBeforeResult = phase;
     const title = name + (bonus === 2 ? ' ×2' : '');
     holdResult();
     status.textContent = title + ' · WIN ' + total + ' 球 · 上轨发放';
     cabinet.setDisplay(title, 'WIN ' + total + ' 球 · 上轨发放');
-    cabinet.screen.showTrialResult(title, total);
+    cabinet.screen.showTrialResult(title, total, phaseBeforeResult === 'forge');
     callbacks.onTrialPrize(title, total);
     updateControls();
   }
@@ -348,7 +364,63 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     if (!retry.hidden) status.textContent = '仍有球未落槽。复位只重发未落槽的球，已收集的球数和开局倍率保留。';
   }
 
+  function launchForge(occupied: readonly number[] = []) {
+    clearForge();
+    forgeRetry = occupied;
+    forgeRunner.reset();
+    lastBounce = 0;
+    revealElapsed = 0;
+    retry.hidden = true;
+    try {
+      forge = new Forge(crypto.getRandomValues(new Uint32Array(1))[0]!, occupied);
+      phase = 'forge';
+      cabinet.screen.updateForge(forge);
+      status.textContent = FORGE.name + ' · ' + (forge.score.shots - occupied.length) + ' 球待投 · 中央 +' + wells[0]!.award + ' · 绿槽追加一球';
+    } catch (error) {
+      console.error(error);
+      phase = 'error';
+      status.textContent = '星炉未能启动。复位保留已入槽的球。';
+      retry.hidden = false;
+    }
+  }
+
+  function tickForge(seconds: number) {
+    const live = forge!;
+    if (live.finished) {
+      revealElapsed += Math.min(seconds, 0.1);
+      if (revealElapsed < 2) return;
+      const { total, jackpot } = live.score;
+      clearForge();
+      finishTrial(jackpot ? FORGE.name : '星炉补给', total, 1);
+      return;
+    }
+    const before = live.landings.length, released = live.released, bounces = live.bounces;
+    forgeRunner.advance(seconds, () => live.step());
+    cabinet.screen.updateForge(live);
+    if (live.released > released) callbacks.onCue?.('launch');
+    if (live.landings.length > before) {
+      for (const slot of live.landings.slice(before)) {
+        callbacks.onCue?.(slot === 0 ? 'pocket' : 'spark');
+        const reward = wells[slot]!.award;
+        callbacks.onReport('星炉 ' + (slot ? slot + ' 号槽' : '中央 JP') +
+          (reward ? ' +' + reward + ' 球' : ' · 追加一球'), false);
+      }
+    } else if (live.bounces > bounces && live.seconds - lastBounce > 0.24) {
+      lastBounce = live.seconds;
+      callbacks.onCue?.('bounce');
+    }
+    if (live.landings.length > before || live.released > released) {
+      const { shots, total } = live.score;
+      status.textContent = FORGE.name + ' · 入槽 ' + live.landings.length + '/' + shots +
+        ' · ' + (live.finished ? '全部落定' : '待投 ' + (shots - live.released) + ' · 盘中 ' + live.airborne) +
+        ' · 累计 ' + total + ' 球';
+    }
+    retry.hidden = !live.stalled;
+    if (live.stalled) status.textContent = '星炉等待落槽。复位只重发未入槽的球，已占槽与追加球保留。';
+  }
+
   function tick(seconds: number): void {
+    if (phase === 'forge') return tickForge(seconds);
     if (phase === 'waterfall') return tickWaterfall(seconds);
     if (phase === 'maze') return tickTide(seconds);
     if (phase === 'between') {
@@ -412,7 +484,8 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     return `${target} · 未中补给 ${EMBER_STAGE_AWARDS[round - 1]} 球`;
   }
 
-  function beginChallenge(jp: JpType): void {
+  function beginChallenge(jp: Destination): void {
+    if (jp.id === 'forge') return launchForge();
     round = 1;
     firstStageRetried = false;
     star = new StarTowerDraw();
@@ -534,7 +607,8 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
 
   retry.addEventListener('click', () => {
     if (retry.hidden) return;
-    if (fallsRetry) launchWaterfall(falls?.state ?? fallsRetry);
+    if (forgeRetry) launchForge(forge?.landings ?? forgeRetry);
+    else if (fallsRetry) launchWaterfall(falls?.state ?? fallsRetry);
     else if (tideRound) launchTide(tideRound);
     else if (mode === 'jp' && activeJp) launchChallengeBall(activeJp);
     else start();
@@ -542,7 +616,12 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
   close.addEventListener('click', reset);
 
   return {
-    get trial() { return phase === 'maze' || phase === 'waterfall' ? phase : undefined; },
+    get trial() { return phase === 'forge' || phase === 'maze' || phase === 'waterfall' ? phase : undefined; },
+    previewForge(): void {
+      if (phase !== 'idle') return;
+      reset();
+      launchForge();
+    },
     previewWaterfall(): void {
       if (phase !== 'idle') return;
       reset();

@@ -15,12 +15,14 @@ const windowZ = TRAY_FRONT_Z - 2.0;
 const crownY = 11.0;
 const wingX = 4.64;
 export const MECHANISM_MOUNTS = {
+  forge: { x: -wingX, y: 0.53, z: 4.88, scale: 0.82 },
   ring: { x: -wingX, y: 2.68, z: -1.07, scale: 1.04 },
   ember: { x: wingX, y: 1.14, z: 1.62, scale: 0.68 },
   star: { x: wingX, y: 1.99, z: -2.52, scale: 0.68 },
 } as const;
-const { ring, ember, star } = MECHANISM_MOUNTS;
+const { ring, ember, star, forge } = MECHANISM_MOUNTS;
 export const STATION_SHELVES = [
+  { id: 'forge', x: forge.x, back: ring.z + 3.95, end: forge.z + 1.79, top: forge.y - 0.83 * forge.scale },
   { id: 'ring', x: ring.x, back: rearZ + 0.18, end: ring.z + 3.95, top: ring.y - 2.32 * ring.scale },
   { id: 'ember', x: ember.x, back: star.z + 1.76, end: ember.z + 1.78, top: ember.y - 1.10 * ember.scale },
   { id: 'star', x: star.x, back: rearZ + 0.18, end: star.z + 1.76, top: star.y - 1.10 * star.scale },

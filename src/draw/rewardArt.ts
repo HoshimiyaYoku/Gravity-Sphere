@@ -31,7 +31,8 @@ export const dialSectors = {
   },
   balance: BALANCE_DRAW_OPTIONS.map(rewardSector),
   jp: JP_TYPES.map(({ label, id }): DialSector => ({
-    label, color: id === 'ember' ? 0xd69351 : 0x66b6c8, icon: id === 'ember' ? 'star' : 'ring',
+    label, color: id === 'forge' ? 0xffd45a : id === 'ember' ? 0xd69351 : 0x66b6c8,
+    icon: id === 'forge' ? 'sphere' : id === 'ember' ? 'star' : 'ring',
   })),
 };
 

@@ -10,7 +10,7 @@ import './style.css';
 import { DEFAULT_TUNING, EXPERIMENT_CONFIG } from './config/experiment';
 import { SeededRandom } from './core/SeededRandom';
 import { batchInterval, DrawSchedule } from './draw/DrawSchedule';
-import { EMBER_JACKPOT } from './draw/JpTypeDraw';
+import { EMBER_JACKPOT, JP_TYPES } from './draw/JpTypeDraw';
 import { explorationAt, EXPEDITIONS, RelicVault } from './draw/Expedition';
 import { earnsCharge, energyDraw, FRONT_CHARGE_CHANCE, MINI_DRAW_CHARGE, MINI_DRAW_INTERVAL, MINI_GAME_BALLS } from './draw/miniGameDraw';
 import { PushTableExperiment, type ExperimentEvent, type ExperimentSnapshot } from './experiment/PushTableExperiment';
@@ -36,7 +36,10 @@ async function boot(): Promise<void> {
   const recoveryLabels = { ember: element('recovery-ember'), star: element('recovery-star') };
   const testPayout = element<HTMLButtonElement>('test-payout');
   const testTower = element<HTMLButtonElement>('tower-star');
-  const trials = (['waterfall', 'maze'] as const).map(id => ({
+  element('forge-mode').textContent = JP_TYPES.length === 3
+    ? '三种 JP 试验中 · 金球推出后，星炉、余烬和星轨各占航向盘的三分之一。'
+    : '独立试作 · 不消耗资格，常规航向仍为余烬和星轨。';
+  const trials = (['forge', 'waterfall', 'maze'] as const).map(id => ({
     id, button: element<HTMLButtonElement>('test-' + id), action: element(id + '-action'),
   }));
   const runState = element('run-state');
@@ -336,7 +339,7 @@ async function boot(): Promise<void> {
     feed.hidden = !feed.textContent;
     for (const { id, button, action } of trials) {
       button.disabled = trialBlocked();
-      const hint = stressMode ? '压测中' : snapshot.paused ? '已暂停' : jpc.trial === id ? '水道运行中'
+      const hint = stressMode ? '压测中' : snapshot.paused ? '已暂停' : jpc.trial === id ? (id === 'forge' ? '旋盘运行中' : '水道运行中')
         : button.disabled ? '抽选中' : '启动试玩';
       if (action.textContent !== hint) action.textContent = hint;
     }
@@ -463,6 +466,7 @@ async function boot(): Promise<void> {
   const jpc = createJpcFlow(element('jpc-controls'), experiment.cabinet, experiment.jackpotBoards, {
     initialIgnition: account.ignition,
     onCue: (cue) => {
+      if (cue === 'bounce') { void audio.play('catch'); return; }
       const show = experiment.cabinet.screen.show;
       if (cue === 'rim') show.nearMouth = true;
       if (cue === 'lock' || cue === 'pocket') show.celebrate();
@@ -507,7 +511,7 @@ async function boot(): Promise<void> {
     },
     onTrialPrize: (title, amount) => {
       miniCooldown = MINI_DRAW_INTERVAL;
-      playPrize(amount >= 200);
+      playPrize(amount >= 200 && title !== '星炉补给');
       experiment.awardBalls(amount);
       appendLog(`${title} · WIN ${amount} 球 · 上轨待发`);
     },
@@ -706,7 +710,8 @@ async function boot(): Promise<void> {
         focusScreen(true);
         returnFromTrial = true;
       }
-      if (id === 'waterfall') jpc.previewWaterfall();
+      if (id === 'forge') jpc.previewForge();
+      else if (id === 'waterfall') jpc.previewWaterfall();
       else jpc.previewTide();
     });
   }

@@ -24,7 +24,7 @@ const fanfare = [
   [78, 0, 78, 81, 83, 0, 81, 78], [79, 0, 78, 74, 71, 0, 74, 0],
   [76, 0, 71, 76, 79, 0, 83, 0], [81, 0, 76, 0, 73, 76, 78, 69],
 ];
-const tempo = { draw: 132, rim: 148, ember: 160, star: 154 };
+const tempo = { draw: 132, rim: 148, ember: 160, star: 154, forge: 166 };
 type DrawMode = keyof typeof tempo;
 type Drum = 'kick' | 'snare' | 'hat' | 'crash';
 
@@ -109,7 +109,7 @@ export class ObservatoryScore {
   }
 
   private drawBeat(mode: DrawMode, bar: number, beat: number, braking: boolean) {
-    const jp = mode === 'ember' || mode === 'star';
+    const jp = mode === 'ember' || mode === 'star' || mode === 'forge';
     const chord = pursuit[bar]!;
     const eighth = 30 / (tempo[mode] + (braking ? 8 : 0));
     const offbeat = beat % 2 === 1;
@@ -128,6 +128,9 @@ export class ObservatoryScore {
       this.note(pitch, jp ? 0.26 : 0.2, duration * eighth, 'brass', 0.021);
       if (jp) this.note(pitch - 12, 0.16, duration * eighth, 'triangle', 0.012);
     }
+    if (mode === 'forge') {
+      this.note(chord[1 + beat % 3]! + 12, offbeat ? 0.17 : 0.12, eighth * 0.74, 'triangle', 0.007, eighth / 2);
+    }
     if (mode === 'ember' && !offbeat) {
       this.note(chord[1], 0.19, 0.23, 'brass');
       this.note(chord[3], 0.16, 0.23, 'brass');
@@ -144,14 +147,14 @@ export class ObservatoryScore {
     if (!this.playing || this.ctx.state !== 'running') return;
     const now = this.ctx.currentTime;
     if (this.next < now) this.next = now + 0.015;
-    if (mode !== this.lastMode && (mode === 'draw' || mode === 'ember' || mode === 'star')) this.step = 0;
+    if (mode !== this.lastMode && (mode === 'draw' || mode === 'ember' || mode === 'star' || mode === 'forge')) this.step = 0;
     this.lastMode = mode;
     // Schedule on the audio clock, skipping missed time after backgrounding.
     while (this.next < now + 0.22) {
       const bar = Math.floor(this.step / 8);
       const beat = this.step % 8;
       this.step = (this.step + 1) % (8 * chords.length);
-      if (mode === 'draw' || mode === 'rim' || mode === 'ember' || mode === 'star') {
+      if (mode === 'draw' || mode === 'rim' || mode === 'ember' || mode === 'star' || mode === 'forge') {
         this.next += this.drawBeat(mode, bar, beat, braking);
         continue;
       }

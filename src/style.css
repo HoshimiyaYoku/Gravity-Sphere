@@ -231,6 +231,14 @@ select { min-width: 0; padding: 6px; color: var(--ink); background: #f6f3e8; bor
 .machine-trials strong { display: flex; align-items: center; gap: 4px; font: bold clamp(13px, 3.7vw, 17px) 'Songti SC', serif; letter-spacing: .08em; }
 .machine-trials strong::before { content: ''; width: 24px; height: 24px; background: currentColor; mask: url('./art/icons/meridian-ring.svg') center / contain no-repeat; }
 .machine-trials span { color: #aff3df; font-size: 13px; }
+.machine-trials #test-forge {
+  grid-column: 1 / -1; flex-direction: row; gap: 12px; color: #ffe8ac;
+  background: radial-gradient(ellipse at bottom, #873b22, transparent 75%), #421e27;
+  box-shadow: inset 0 0 0 3px #4c2425, inset 0 0 0 4px #d5a452;
+}
+.machine-trials #test-forge:enabled:hover { background-color: #783628; }
+.machine-trials #test-forge strong::before { mask-image: url('./art/icons/jackpot-star.svg'); }
+.machine-trials #test-forge span { color: #ffdd7e; }
 .machine-trials #test-waterfall { background: linear-gradient(120deg, #302447, #233e66); }
 .machine-trials #test-waterfall:enabled:hover { background: #374f82; }
 .machine-trials #test-waterfall strong::before { mask-image: url('./art/icons/jackpot-star.svg'); }

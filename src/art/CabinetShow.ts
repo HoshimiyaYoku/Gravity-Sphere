@@ -2,11 +2,11 @@ import * as THREE from 'three';
 import type { Lighting } from '../config/renderQuality';
 import { STAGES, TABLE_BOXES } from '../experiment/tableLayout';
 
-export type ShowMode = 'idle' | 'draw' | 'rim' | 'locked' | 'ember' | 'star' | 'reward' | 'grand';
+export type ShowMode = 'idle' | 'draw' | 'rim' | 'locked' | 'ember' | 'star' | 'forge' | 'reward' | 'grand';
 
 const palette = {
   idle: 0x54e6cb, draw: 0xb694ff, rim: 0xffb656, locked: 0xffefac,
-  ember: 0xff6332, star: 0x43bdff, reward: 0xffbf54, grand: 0xffad33,
+  forge: 0xffd84c, ember: 0xff6332, star: 0x43bdff, reward: 0xffbf54, grand: 0xffad33,
 };
 
 /** Shared presentation clock for the casing and the 16:9 glass. */

@@ -3,6 +3,7 @@ import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 
 import { DRAW_LAYOUT, SingleHolePhysics } from '../draw/SingleHolePhysics';
 import { expeditionAngle, type Trip } from '../draw/Expedition';
+import type { Forge } from './Forge';
 import type { Waterfall } from '../draw/Waterfall';
 import { towerLevels } from '../config/ballTower';
 import type { SingleHoleView } from '../draw/SingleHoleView';
@@ -48,11 +49,12 @@ function prepareDraw(seed: number, targets: readonly number[], reducedMotion: bo
   const wheelAngles: number[] = [];
   let crossingAngle: number | undefined;
   let waterfall: Waterfall | undefined;
+  let forge: Forge | undefined;
   const display = {
     setChallengeProgress() {}, setStarPockets() {},
     setDial(name: string | Trip) { dials.push(name); }, setDisplay() {},
     setWheelAngle(angle: number) { wheelAngles.push(angle); },
-    screen: { showJpResult() {}, updateTide() {}, updateWaterfall(board: Waterfall) { waterfall = board; }, showTrialResult() {} },
+    screen: { updateForge(board?: Forge) { forge = board; }, showJpResult() {}, updateTide() {}, updateWaterfall(board: Waterfall) { waterfall = board; }, showTrialResult() {} },
     updateBall(physics?: { collectionPoint?: { x: number; z: number } }) {
       const point = physics?.collectionPoint;
       if (point) crossingAngle = Math.atan2(point.z, point.x);
@@ -67,7 +69,7 @@ function prepareDraw(seed: number, targets: readonly number[], reducedMotion: bo
     expect(flow.idle).toBe(true);
   }
   return { flow, finish, controls, dials, callbacks, wheelAngles, get crossingAngle() { return crossingAngle; },
-    get waterfall() { return waterfall; }, landings, random };
+    get waterfall() { return waterfall; }, get forge() { return forge; }, landings, random };
 }
 
 it.each([[0, 400, '星泉瀑布 ×2'], [0xffffffff, 200, '星泉瀑布']] as const)(
@@ -305,4 +307,46 @@ it('uses the locked purple board for all three prizes with identical physical tr
   expect(low.prizes).toEqual(['20 球', '20 球', '20 球']);
   expect(high.prizes).toEqual(['点火 +1', '点火 +1', '点火 +1']);
   expect(low.wheelAngles).toEqual(high.wheelAngles);
+});
+
+it('pays the forge once after the last landing and never queues a tower or ember prize', () => {
+  const draw = prepareDraw(1, [], false, [12, 0]);
+  const { flow, callbacks, finish } = draw;
+  flow.previewForge();
+  flow.previewForge();
+  flow.open('jp');
+  expect(flow.trial).toBe('forge');
+  for (let i = 0; i < 3600 && !draw.forge!.finished; i++) flow.tick(1 / 60);
+  expect(draw.forge!.score.total).toBe(1380);
+  expect(callbacks.onTrialPrize).not.toHaveBeenCalled();
+  finish();
+  expect(draw.forge).toBeUndefined();
+  expect(callbacks.onTrialPrize.mock.calls).toEqual([['星炉 JP', 1380]]);
+  expect(callbacks.onPrize).not.toHaveBeenCalled();
+  expect(callbacks.onJackpotTower).not.toHaveBeenCalled();
+  expect(callbacks.onCue.mock.calls.filter(([name]) => name === 'launch')).toHaveLength(6);
+  flow.previewForge();
+  finish();
+  expect(callbacks.onTrialPrize.mock.calls[1]).toEqual(['星炉补给', 260]);
+});
+
+it('retains occupied slots on a mechanical retry and does not pay after a table reset', () => {
+  const draw = prepareDraw(1, [], true, [12, 142]);
+  const { flow, controls, callbacks } = draw;
+  flow.previewForge();
+  for (let frame = 0; frame < 1800 && draw.forge!.landings.length < 2; frame++) flow.tick(1 / 60);
+  const original = [...draw.forge!.landings];
+  expect(original).toEqual([7, 1]);
+  const retry = controls.get('#jp-draw-retry')!;
+  expect(retry.hidden).toBe(true);
+  retry.hidden = false;
+  retry.dispatchEvent(new Event('click'));
+  expect(draw.forge!.landings).toEqual(original);
+  expect(draw.forge!.score.shots).toBe(5);
+  expect(draw.forge!.airborne).toBe(0);
+  flow.reset();
+  for (let i = 0; i < 600; i++) flow.tick(0.1);
+  expect(flow.idle).toBe(true);
+  expect(draw.forge).toBeUndefined();
+  expect(callbacks.onTrialPrize).not.toHaveBeenCalled();
 });

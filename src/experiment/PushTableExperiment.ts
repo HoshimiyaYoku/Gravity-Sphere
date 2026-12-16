@@ -152,9 +152,11 @@ export class PushTableExperiment {
     this.createBallTower();
     this.scene.add(...UPPER_RAILS.map((rail) => this.createFeedRailView(rail)));
     const { ember, star } = this.jackpotBoards;
+    const forge = this.cabinet.screen.installForge();
     for (const [view, mount] of [
       [this.cabinet.group, MECHANISM_MOUNTS.ring],
       [ember.group, MECHANISM_MOUNTS.ember],
+      [forge, MECHANISM_MOUNTS.forge],
       [star.group, MECHANISM_MOUNTS.star],
     ] as const) {
       view.position.set(mount.x, mount.y, mount.z);
@@ -163,7 +165,7 @@ export class PushTableExperiment {
     this.cabinet.displayGroup.scale.setScalar(SCREEN_MOUNT.scale);
     this.cabinet.displayGroup.position.set(0, SCREEN_MOUNT.y, SCREEN_MOUNT.z);
     this.cabinet.displayGroup.rotation.x = SCREEN_MOUNT.rake;
-    this.scene.add(this.cabinet.group, this.cabinet.displayGroup, ember.group, star.group);
+    this.scene.add(this.cabinet.group, this.cabinet.displayGroup, ember.group, star.group, forge);
     this.scene.add(this.housing.group);
     const material = this.fieldLights.illuminate(new THREE.MeshStandardMaterial({ metalness: 0.32, roughness: 0.38 }));
     for (const shape of [...PIECE_SHAPES, 'reward', 'qualification'] as const) {

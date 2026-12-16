@@ -1,3 +1,5 @@
+import { ForgeView, paintForge } from '../jpc/ForgeView';
+import type { Forge } from '../jpc/Forge';
 import type { PrizeBand } from './SessionRhythm';
 import * as THREE from 'three';
 
@@ -25,7 +27,7 @@ const glyphY = (H / 2 - 198) * pixel;
 const turn = 2 * Math.PI;
 
 export type Dial = 'mini' | 'balance' | 'jp';
-type Page = 'idle' | 'dial' | 'result' | 'challenge' | 'jp-result' | 'fault' | 'maze' | 'waterfall';
+type Page = 'idle' | 'dial' | 'result' | 'challenge' | 'jp-result' | 'fault' | 'maze' | 'waterfall' | 'forge';
 type TowerPhase = TableSimulation['towerPhase'];
 type Qualification = TableSimulation['qualification'];
 const phaseNames: Record<TowerPhase, string> = {
@@ -90,9 +92,13 @@ export class ObservatoryScreen {
   private waterfall?: WaterfallView;
   private fallsState?: WaterfallState;
   private goldPhase = false;
-  private get showingTrial() { return this.page === 'maze' || this.page === 'waterfall'; }
+  private forgeView?: ForgeView;
+  private forge?: Forge;
+  private forgeCount = -1;
+  private forgeShots = -1;
+  private get showingTrial() { return this.page === 'forge' || this.page === 'maze' || this.page === 'waterfall'; }
   private trip?: Trip;
-  private tripResult = false;
+  private resultCaption = '';
   private tripAngle = 0;
   private readonly companions: { wheel: THREE.Mesh; pointer: THREE.Mesh; face: THREE.Mesh; outline: THREE.Mesh }[] = [];
   private companionIndices: number[] = [];
@@ -283,7 +289,7 @@ export class ObservatoryScreen {
     this.page = mode === 'idle' ? 'idle' : 'dial';
     this.locked = false;
     this.trip = undefined;
-    this.tripResult = false;
+    this.resultCaption = '';
     this.tripAngle = 0;
     if (typeof mode === 'object') {
       this.trip = mode;
@@ -338,8 +344,32 @@ export class ObservatoryScreen {
   showTripResult(game: Expedition, amount: number) {
     this.win(EXPEDITIONS[game] + (this.trip?.multiplier === 2 ? ' ×2' : ''), amount);
     this.trip = undefined;
-    this.tripResult = true;
+    this.resultCaption = '遗迹远征';
     this.showResult('core');
+  }
+
+  installForge() {
+    this.forgeView = new ForgeView(pixel);
+    this.group.add(this.forgeView.monitor);
+    return this.forgeView.machine;
+  }
+
+  updateForge(board?: Forge) {
+    this.forgeView?.update(board, this.reducedMotion.matches || this.show.lighting === 'steady');
+    if (!board) {
+      this.forge = undefined;
+      if (this.page === 'forge') this.page = 'idle';
+      this.dirty = true;
+      return;
+    }
+    if (this.page !== 'forge' || this.forgeCount !== board.landings.length || this.forgeShots !== board.released) {
+      this.forgeCount = board.landings.length;
+      this.forgeShots = board.released;
+      this.page = 'forge';
+      this.hold = 0;
+      this.dirty = true;
+    }
+    this.forge = board;
   }
 
   updateTide(state: TideRound, maze: TideMaze) {
@@ -370,9 +400,9 @@ export class ObservatoryScreen {
     this.waterfall.update(board, this.reducedMotion.matches);
   }
 
-  showTrialResult(title: string, total: number) {
+  showTrialResult(title: string, total: number, forge = false) {
     this.win(title, total);
-    this.tripResult = true;
+    this.resultCaption = forge ? '九槽星炉' : '遗迹远征';
     this.showResult('core');
   }
 
@@ -466,6 +496,7 @@ export class ObservatoryScreen {
   }
 
   private showMode(): ShowMode {
+    if (this.page === 'forge') return 'forge';
     if (this.page === 'waterfall') return this.fallsState?.goldSlot !== undefined ? 'locked' : this.goldPhase ? 'rim' : 'draw';
     if (this.page === 'maze') return this.mazeSlot === undefined ? 'draw' : 'locked';
     if (this.page === 'challenge') return this.jp;
@@ -558,7 +589,8 @@ export class ObservatoryScreen {
       this.ring.visible = this.seal.visible = this.wheel.visible = this.pointer.visible = false;
       this.motes.visible = this.sparks.visible = this.corona.visible = false;
       for (const lane of this.companions) lane.pointer.visible = lane.wheel.visible = false;
-      if (this.page === 'waterfall') paintWaterfall(ctx, this.fallsState!, this.goldPhase, this.pending, this.paused);
+      if (this.page === 'forge') paintForge(ctx, this.forge!, this.pending, this.paused);
+      else if (this.page === 'waterfall') paintWaterfall(ctx, this.fallsState!, this.goldPhase, this.pending, this.paused);
       else paintTide(ctx, this.mazeRound!, this.mazeSlot, this.pending, this.paused);
       this.textMap.needsUpdate = true;
       return;
@@ -597,7 +629,7 @@ export class ObservatoryScreen {
         status = (bridge ? '穿孔锁定桥墩。' : '双星越近奖越高。') + hint;
       }
     } else {
-      caption = (this.tripResult ? '遗迹远征' : caption) + ' · 揭晓';
+      caption = (this.resultCaption || caption) + ' · 揭晓';
     }
     if (this.paused && this.page !== 'idle') caption += ' · 暂停';
     if (this.tower && !this.credit) note = `${towerLevels(this.tower)} 层圆柱塔 · 面值 ${this.tower.payout} 球`;
@@ -741,6 +773,7 @@ export class ObservatoryScreen {
   dispose() {
     for (const { wheel } of this.companions) (wheel.material as THREE.Material).dispose();
     this.frontDrop.dispose();
+    this.forgeView?.dispose();
     this.maze?.dispose();
     this.waterfall?.dispose();
     this.coronaMap.dispose();
