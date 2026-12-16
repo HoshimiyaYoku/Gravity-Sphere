@@ -4,7 +4,7 @@ import tokenUrl from '../art/icons/token.svg';
 import towerUrl from '../art/icons/tower.svg';
 import starUrl from '../art/icons/jackpot-star.svg';
 import { JP_TYPES } from './JpTypeDraw';
-import { BALANCE_DRAW_OPTIONS, MINI_DRAW_OPTIONS, type energyDraw, type MiniDrawOption } from './miniGameDraw';
+import { BALANCE_DRAW_OPTIONS, MINI_BOARDS, type energyDraw, type MiniDrawOption } from './miniGameDraw';
 
 export const rewardIcons = { sphere: sphereUrl, ring: ringUrl, token: tokenUrl, tower: towerUrl, star: starUrl };
 export type RewardIcon = keyof typeof rewardIcons;
@@ -24,7 +24,11 @@ function rewardSector(option: MiniDrawOption): DialSector {
 }
 
 export const dialSectors = {
-  mini: MINI_DRAW_OPTIONS.map(rewardSector),
+  mini: {
+    low: MINI_BOARDS.low.map(rewardSector),
+    base: MINI_BOARDS.base.map(rewardSector),
+    high: MINI_BOARDS.high.map(rewardSector),
+  },
   balance: BALANCE_DRAW_OPTIONS.map(rewardSector),
   jp: JP_TYPES.map(({ label, id }): DialSector => ({
     label, color: id === 'ember' ? 0xd69351 : 0x66b6c8, icon: id === 'ember' ? 'star' : 'ring',

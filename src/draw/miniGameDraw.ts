@@ -1,3 +1,5 @@
+import type { PrizeBand } from './SessionRhythm';
+
 export const MINI_GAME_BALLS = {
   wheel: { label: '转盘球', color: 0xbb69ff },
   explore: { label: '探索球', color: 0x5eafff },
@@ -9,18 +11,21 @@ export type MiniGameBall = keyof typeof MINI_GAME_BALLS;
 export const MINI_DRAW_CHARGE = 8;
 export const MINI_DRAW_INTERVAL = 4;
 export const FRONT_CHARGE_CHANCE = 0.20;
-export const SUPPLY_RELIEF_LOSS = 50;
+// Integer shares in the order shown in the supply guide. One roll at full charge.
+const supplies = ['wheel', 'explore', 'balance', 3, 6, 10, 20, 50] as const;
+const shares = {
+  low:  [20, 4, 2, 31, 20, 15, 6, 2],
+  base: [25, 5, 2, 25, 20, 15, 6, 2],
+  high: [33, 8, 2, 14, 18, 15, 6, 4],
+} as const;
 
-// The 2% relief band is taken from the ordinary 10-ball prize.
-export function energyDraw(roll: number, accountNet: number) {
-  if (roll < 0.25) return 'wheel';
-  if (roll < 0.30) return 'explore';
-  if (roll < 0.32) return 'balance';
-  if (roll < 0.57) return 3;
-  if (roll < 0.77) return 6;
-  if (roll < 0.90) return 10;
-  if (roll < 0.92) return accountNet <= -SUPPLY_RELIEF_LOSS ? 50 : 10;
-  return roll < 0.98 ? 20 : 50;
+export function energyDraw(roll: number, band: PrizeBand) {
+  let threshold = 0;
+  for (const [i, share] of shares[band].entries()) {
+    threshold += share;
+    if (roll < threshold / 100) return supplies[i]!;
+  }
+  throw new RangeError('Supply roll outside [0, 1)');
 }
 
 export function earnsCharge(event: { outlet: string; qualified: boolean; miniGame?: MiniGameBall }, roll: () => number): boolean {
@@ -49,6 +54,12 @@ export const MINI_DRAW_OPTIONS = [
   ember, twenty, { kind: 'tower', amount: 100, color: 0xe5a154, label: '塔 +100' }, thirty,
   fifty, ember, tower, twenty,
 ] as const satisfies readonly MiniDrawOutcome[];
+
+export const MINI_BOARDS = {
+  low: MINI_DRAW_OPTIONS.map((option, i) => [5, 9, 21].includes(i) ? twenty : option),
+  base: MINI_DRAW_OPTIONS,
+  high: MINI_DRAW_OPTIONS.map((option, i) => [1, 11, 17].includes(i) ? ember : option),
+} as const;
 
 export const BALANCE_DRAW_OPTIONS = [
   { kind: 'balls', amount: 30, color: 0x6fb6a0, label: '30 球' },

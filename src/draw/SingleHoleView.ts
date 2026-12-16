@@ -1,3 +1,4 @@
+import type { PrizeBand } from './SessionRhythm';
 import * as THREE from 'three';
 import { returnTrackPlate } from '../art/observatory';
 import { OrbitLights } from '../art/CabinetShow';
@@ -118,7 +119,11 @@ export class SingleHoleView {
   private readonly baseMap = new THREE.CanvasTexture(returnTrackPlate());
   private readonly ball: THREE.Mesh<THREE.SphereGeometry, THREE.MeshStandardMaterial>;
   readonly screen = new ObservatoryScreen({
-    mini: dialTexture(dialSectors.mini),
+    mini: {
+      low: dialTexture(dialSectors.mini.low),
+      base: dialTexture(dialSectors.mini.base),
+      high: dialTexture(dialSectors.mini.high),
+    },
     balance: dialTexture(dialSectors.balance),
     jp: dialTexture(dialSectors.jp),
   });
@@ -242,8 +247,8 @@ export class SingleHoleView {
     this.screen.setStarPockets(amounts, lastPocket);
   }
 
-  setDial(mode: Dial | Trip | 'idle'): void {
-    this.screen.setDial(mode);
+  setDial(mode: Dial | Trip | 'idle', band: PrizeBand = 'base'): void {
+    this.screen.setDial(mode, band);
   }
 
   setChallengeProgress(id: JpId, count: number, pocket?: number, gained?: number): void {

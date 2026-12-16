@@ -167,17 +167,18 @@ it('rolls once per ordinary front exit and never for a side exit or special', ()
   expect(rolls).toBe(1);
 });
 
-it('allocates exact chest shares including the relief upgrade', () => {
-  const counts = (net: number) => {
+it('allocates the three published chest tables without changing the physical draw', () => {
+  const counts = (band: Parameters<typeof energyDraw>[1]) => {
     const totals: Record<string, number> = {};
     for (let i = 0; i < 100; i++) {
-      const key = energyDraw((i + 0.5) / 100, net);
+      const key = energyDraw((i + 0.5) / 100, band);
       totals[key] = (totals[key] ?? 0) + 1;
     }
     return totals;
   };
-  expect(counts(-49)).toEqual({ wheel: 25, explore: 5, balance: 2, 3: 25, 6: 20, 10: 15, 20: 6, 50: 2 });
-  expect(counts(-50)).toEqual({ ...counts(-49), 10: 13, 50: 4 });
+  expect(counts('base')).toEqual({ wheel: 25, explore: 5, balance: 2, 3: 25, 6: 20, 10: 15, 20: 6, 50: 2 });
+  expect(counts('low')).toEqual({ ...counts('base'), wheel: 20, explore: 4, 3: 31 });
+  expect(counts('high')).toEqual({ ...counts('base'), wheel: 33, explore: 8, 3: 14, 6: 18, 50: 4 });
 });
 
 it('keeps the advertised 24 independent purple sectors', () => {

@@ -1,3 +1,4 @@
+import type { PrizeBand } from './SessionRhythm';
 import { indexAtWheelAngle, type energyDraw } from './miniGameDraw';
 
 export const EXPEDITIONS = { bridge: '星桥寻宝', resonance: '双星共鸣' } as const;
@@ -11,6 +12,7 @@ type Supply = ReturnType<typeof energyDraw>;
 
 export interface Trip {
   readonly game: Expedition;
+  readonly band: PrizeBand;
   readonly round: 1 | 2 | 3;
   readonly multiplier: 1 | 2;
   // Base balls. Apply the multiplier to the sum, never to an earlier payout.
@@ -26,8 +28,8 @@ export const DOUBLE_CHANCE = 1 / 16;
 export const GOLD_SHARE = 1 / 6;
 export const GOLD_AWARD = { bridge: 205, resonance: 200 } as const;
 
-export function beginTrip(game: Expedition, roll: number): Trip {
-  return { game, round: 1, multiplier: roll < DOUBLE_CHANCE ? 2 : 1, bank: 0 };
+export function beginTrip(game: Expedition, roll: number, band: PrizeBand = 'base'): Trip {
+  return { game, band, round: 1, multiplier: roll < DOUBLE_CHANCE ? 2 : 1, bank: 0 };
 }
 
 const cell = (value: number, next?: Cell['next']): Cell => ({ value, next });
@@ -44,8 +46,21 @@ const boards = {
   },
 };
 
-export function tripCells({ game, round }: Trip): readonly Cell[] {
-  return boards[game][round];
+// Only the first round varies. Preserve the top cell, speed curve and gold stripe.
+function opening(game: Expedition, width: 1 | 5) {
+  const row = boards[game][1];
+  return row.map(({ value }, i) => {
+    const distance = game === 'bridge' ? Math.abs(i - 3) : Math.min(i, row.length - i);
+    return cell(value, distance <= (width - 1) / 2 ? 2 : undefined);
+  });
+}
+const openings = {
+  low: { bridge: opening('bridge', 1), resonance: opening('resonance', 1) },
+  high: { bridge: opening('bridge', 5), resonance: opening('resonance', 5) },
+};
+
+export function tripCells({ game, round, band }: Trip): readonly Cell[] {
+  return round === 1 && band !== 'base' ? openings[band][game] : boards[game][round];
 }
 
 // Read the bearing on an ellipse driven by a uniform clock. Crossing the

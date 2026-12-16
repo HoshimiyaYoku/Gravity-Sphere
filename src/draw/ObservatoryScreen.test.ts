@@ -21,9 +21,10 @@ function instrument(reducedMotion = false) {
   vi.stubGlobal('document', { createElement() { return { getContext() { return Object.assign(ctx, { canvas: this }); } }; } });
   vi.stubGlobal('window', { matchMedia: () => ({ matches: reducedMotion }) });
   const map = new THREE.CanvasTexture();
-  const screen = new ObservatoryScreen({ mini: map, balance: map, jp: map });
+  const mini = { base: map, low: new THREE.CanvasTexture(), high: new THREE.CanvasTexture() };
+  const screen = new ObservatoryScreen({ mini, balance: map, jp: map });
   labels.length = 0;
-  return { screen, labels };
+  return { screen, labels, mini };
 }
 
 it('switches the same seven cells from base awards to multipliers and shows the complete payout', () => {
@@ -281,4 +282,26 @@ it('shows each independent purple angle and clears companions before JP', () => 
   screen.setDial('jp');
   screen.renderIfDirty();
   expect(lane.visible).toBe(false);
+});
+
+it('switches the face, two companion maps and labels together, without carrying them into a trip', () => {
+  const { screen, labels, mini } = instrument();
+  const step = Math.PI / 12;
+  for (const band of ['high', 'low', 'base'] as const) {
+    labels.length = 0;
+    screen.setDial('mini', band);
+    screen.setWheelAngle(step, true, [step * 11, step * 17]);
+    screen.renderIfDirty();
+    for (const name of ['单孔轮盘', '共振盘2', '共振盘3']) {
+      const mesh = screen.group.getObjectByName(name) as THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+      expect(mesh.material.map).toBe(mini[band]);
+    }
+    expect(labels.filter(label => label === (band === 'high' ? '点火 +1' : '20 球'))).toHaveLength(3);
+  }
+  labels.length = 0;
+  screen.setDial(beginTrip('resonance', 0.8, 'high'));
+  screen.setWheelAngle(0, true);
+  screen.renderIfDirty();
+  expect(labels).not.toContain('点火 +1');
+  screen.dispose();
 });

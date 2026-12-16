@@ -191,7 +191,7 @@ it('keeps the bank and multiplier on a second-round relaunch, then resets both f
   flow.open('bridge');
   for (let i = 0; i < 60 * 80 && dials.length < 2; i++) flow.tick(1 / 60);
   expect(callbacks.onExpedition).not.toHaveBeenCalled();
-  expect(dials[1]).toEqual({ game: 'bridge', round: 2, multiplier: 2, bank: 40 });
+  expect(dials[1]).toEqual({ game: 'bridge', band: 'base', round: 2, multiplier: 2, bank: 40 });
   const retry = controls.get('#jp-draw-retry')!;
   retry.hidden = false;
   retry.dispatchEvent(new Event('click'));
@@ -291,4 +291,18 @@ it('locks three different rewards on one physical crossing and carries extra ign
   finish();
   expect(flow.ignitionProgress).toBe(2);
   expect(callbacks.onTypeLocked).not.toHaveBeenCalled();
+});
+
+it('uses the locked purple board for all three prizes with identical physical trajectories', () => {
+  const results = (band: 'low' | 'high') => {
+    const { flow, callbacks, finish, wheelAngles } = prepareDraw(1, [1, 11, 17].map(i => 2 * Math.PI * i / 24), false, [], 'rapid');
+    flow.open('mini', 3, band);
+    flow.open('mini', 1, 'base');
+    finish();
+    return { prizes: callbacks.onMiniResult.mock.calls.map(([p]) => p.label), wheelAngles };
+  };
+  const low = results('low'), high = results('high');
+  expect(low.prizes).toEqual(['20 球', '20 球', '20 球']);
+  expect(high.prizes).toEqual(['点火 +1', '点火 +1', '点火 +1']);
+  expect(low.wheelAngles).toEqual(high.wheelAngles);
 });

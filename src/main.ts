@@ -1,6 +1,7 @@
+import { SessionRhythm } from './draw/SessionRhythm';
 import { rewardIcons, supplyIcon, type SupplyReward } from './draw/rewardArt';
 import { isLighting, isQuality, qualityProfiles, RenderQuality } from './config/renderQuality';
-import { BallAccount, BALL_TOP_UP, CORE_COST, PART_COST, REPAIR_PARTS } from './core/BallAccount';
+import { BallAccount, BALL_TOP_UP, CORE_COST, PART_COST, REPAIR_PARTS, SHOTS_PER_POINT } from './core/BallAccount';
 import { CabinetAudio } from './audio/CabinetAudio';
 import { STAR_TOWER_RELEASE_BALLS, towerLevels } from './config/ballTower';
 import RAPIER from '@dimforge/rapier3d-compat';
@@ -11,7 +12,7 @@ import { SeededRandom } from './core/SeededRandom';
 import { batchInterval, DrawSchedule } from './draw/DrawSchedule';
 import { EMBER_JACKPOT } from './draw/JpTypeDraw';
 import { explorationAt, EXPEDITIONS, RelicVault } from './draw/Expedition';
-import { earnsCharge, energyDraw, FRONT_CHARGE_CHANCE, MINI_DRAW_CHARGE, MINI_DRAW_INTERVAL, MINI_GAME_BALLS, SUPPLY_RELIEF_LOSS } from './draw/miniGameDraw';
+import { earnsCharge, energyDraw, FRONT_CHARGE_CHANCE, MINI_DRAW_CHARGE, MINI_DRAW_INTERVAL, MINI_GAME_BALLS } from './draw/miniGameDraw';
 import { PushTableExperiment, type ExperimentEvent, type ExperimentSnapshot } from './experiment/PushTableExperiment';
 import { PIECE_SHAPES } from './experiment/pieces';
 import { createJpcFlow } from './jpc/JpcFlow';
@@ -91,7 +92,10 @@ async function boot(): Promise<void> {
     '让晨光照进核心，铸出金色 JPC 资格球。',
   ];
   repairProgress.max = CORE_COST;
-  let coreInPlay = false;
+  let qualificationSource: 'core' | 'ignition' | undefined;
+  const randomRoll = () => crypto.getRandomValues(new Uint32Array(1))[0]! / 0x100000000;
+  const rhythm = new SessionRhythm(randomRoll);
+  let prizeOutstanding = false;
   const audio = new CabinetAudio(storage);
   const soundButton = element<HTMLButtonElement>('cabinet-sound');
   const musicButton = element<HTMLButtonElement>('cabinet-music');
@@ -137,7 +141,6 @@ async function boot(): Promise<void> {
   const chargeCount = element('mini-charge-count');
   const chargeHint = element('mini-charge-hint');
   const energyResult = element('energy-result');
-  const reliefStatus = element('supply-relief');
   const chargeInstructions = `正面每落一颗普通球，有 ${Math.round(FRONT_CHARGE_CHANCE * 100)}% 点亮一格。点满八格，炉芯会送出普通球或彩色特殊球。`;
   chargeHint.textContent = chargeInstructions;
   const chargeSlots = Array.from({ length: MINI_DRAW_CHARGE }, () => document.createElement('span'));
@@ -150,17 +153,18 @@ async function boot(): Promise<void> {
   let pendingWheels = 0;
   let miniCooldown = 0;
   let shownCooldown = 0;
-  let pendingJpc = 0;
+  // Debug qualification balls are local. Only earned entries survive reload.
+  let testPending = 0;
+  let retryTestBall = false;
   let stressMode = false;
   let qualificationReport = '';
   let expeditions = 0;
   let balanceStock = 0;
   let collectedGoldThisFrame = 0;
   let ordinaryTowerValue = 0;
-  let earnedQualifications = 0;
 
   function waitingDraws() {
-    return { jp: pendingJpc, balance: Math.floor(balanceStock / 3), mini: pendingWheels, trip: expeditions };
+    return { jp: account.pendingJpc + testPending, balance: Math.floor(balanceStock / 3), mini: pendingWheels, trip: expeditions };
   }
 
   const appendLog = (message: string, warning = false): void => {
@@ -187,11 +191,13 @@ async function boot(): Promise<void> {
       experiment.awardMiniGameBall(event.miniGame);
       reportEnergyDraw(MINI_GAME_BALLS[event.miniGame].label + '偏离正面，已排队补发');
     }
-    if (event.qualified && missedFront && !coreInPlay) earnedQualifications++;
-    if (event.qualified && coreInPlay) {
-      coreInPlay = false;
-      if (event.type === 'settled' && event.outlet === 'front') account.redeemCore();
-      updateAccount();
+    if (event.qualified) {
+      if (qualificationSource) {
+        if (!missedFront) account.qualifyFromFront(qualificationSource);
+        qualificationSource = undefined;
+        updateAccount();
+      } else if (missedFront) retryTestBall = true;
+      else testPending++;
     }
     if (event.type === 'settled') {
       if (event.outlet === 'front') {
@@ -210,7 +216,6 @@ async function boot(): Promise<void> {
       }
       const outlet = { front: '正面出球', left: '左侧漏球', right: '右侧漏球' }[event.outlet];
       if (event.qualified && event.outlet === 'front') {
-        pendingJpc += 1;
         experiment.cabinet.screen.frontDrop.show('qualification', 'JP 航向 +1');
         qualificationReport = '资格球已从正面落下，等待机台抽选。';
       } else if (event.outlet === 'front' && !event.miniGame) {
@@ -265,8 +270,8 @@ async function boot(): Promise<void> {
     repairStatus.textContent = `核心 ${account.restored + 1} · 修复${account.part}　${account.repair} / ${CORE_COST}`;
     repairProgress.value = account.repair;
     repairGuide.textContent = account.coresDue
-      ? `已修复 ${account.coresDue} 座待兑现 · 金球${coreInPlay ? '已送往推台，推出正面开启 JPC' : '等待上轨发放'}`
-      : `每实际投入 ${PART_COST} 球修好一件，集齐四件送 JPC 资格球。还需 ${CORE_COST - account.repair} 球。`;
+      ? `已修复 ${account.coresDue} 座待兑现 · 金球${qualificationSource === 'core' ? '已送往推台，推出正面开启 JPC' : '等待上轨发放'}`
+      : `每实投 ${SHOTS_PER_POINT} 球修复 1 点，集齐四件送 JPC 资格球。还需 ${(CORE_COST - account.repair) * SHOTS_PER_POINT - account.spent % SHOTS_PER_POINT} 球。`;
     const count = Number(feedCount.value);
     accountBalance.textContent = `持有 ${account.balance.toLocaleString('zh-CN')} 球`;
     spent.textContent = String(account.spent);
@@ -274,9 +279,6 @@ async function boot(): Promise<void> {
     awards.textContent = String(account.towerAwards);
     topUps.textContent = String(account.topUps);
     net.textContent = `${account.net > 0 ? '+' : ''}${account.net}`;
-    const relief = account.net <= -SUPPLY_RELIEF_LOSS ? '已开启' : '待命';
-    const reliefHint = `救援补给${relief} · 净输赢降至 −${SUPPLY_RELIEF_LOSS} 球或更低时开启。`;
-    if (reliefStatus.textContent !== reliefHint) reliefStatus.textContent = reliefHint;
     const insufficient = account.available < count;
     const hint = stressMode ? '压测期间暂停账户投球' : insufficient ? `可用 ${account.available} 球，余额不足`
       : account.queued ? `可用 ${account.available} 球 · 待发 ${account.queued} 球` : '每发出 1 球扣 1 球';
@@ -287,6 +289,8 @@ async function boot(): Promise<void> {
 
   const updatePanel = (snapshot: ExperimentSnapshot): void => {
     cabinetPaused = snapshot.paused;
+    prizeOutstanding = snapshot.rewardQueued >= 100 || snapshot.towerQueued > 0 || snapshot.towerCount > 0
+      || snapshot.recovery.ember.onTable >= 100 || snapshot.recovery.star.onTable >= 100;
     audio.setPaused(cabinetPaused || document.hidden);
     showQuality();
     const autoActive = experiment.autoFeeding;
@@ -340,18 +344,18 @@ async function boot(): Promise<void> {
       element<HTMLButtonElement>(id).disabled = stressMode || !jpc.idle;
     }
     element<HTMLButtonElement>('test-chest').disabled = stressMode || vault.opening;
-    qualify.disabled = snapshot.qualification !== 'idle' || snapshot.stressTotal > 0 || pendingJpc > 0 || !jpc.idle || earnedQualifications > 0 || account.coresDue > 0;
+    qualify.disabled = snapshot.qualification !== 'idle' || snapshot.stressTotal > 0 || waitingDraws().jp > 0 || retryTestBall || !jpc.idle || account.ignitionDue > 0 || account.coresDue > 0;
     qualificationState.textContent = snapshot.stressTotal ? '重置推台后可投放 JPC 测试资格球。'
       : snapshot.qualification === 'queued' ? '金色资格球在共用投球轨排队。'
       : snapshot.qualification === 'on-table' ? '金色资格球已从上层入台。把它从正面推出可开启 JPC。'
       : qualificationReport || '测试入口。金色资格球从正面推出后开启 JPC。';
     const pending: string[] = [];
     const add = (name: string, count: number) => { if (count) pending.push(`${name} ×${count}`); };
-    add('遗迹航向待抽', pendingJpc);
-    add('核心资格球待发', account.coresDue - Number(coreInPlay));
-    if (coreInPlay) pending.push('金球待推出');
+    add('遗迹航向待抽', waitingDraws().jp);
+    add('核心资格球待发', account.coresDue - Number(qualificationSource === 'core'));
+    if (qualificationSource) pending.push('金球待推出');
     experiment.cabinet.screen.setRepairCaption(`核心 ${account.restored + 1} · ${account.part}  ${account.repair}/${CORE_COST}`);
-    add('资格球待发', earnedQualifications);
+    add('点火资格球待发', account.ignitionDue - Number(qualificationSource === 'ignition'));
     add('转盘球待推出', wheelBallsOutstanding);
     add('紫球待抽', pendingWheels);
     add('配重星盘待抽', Math.floor(balanceStock / 3));
@@ -387,8 +391,10 @@ async function boot(): Promise<void> {
     onPlayerLaunch: () => {
       void audio.play('rail');
       experiment.cabinet.screen.show.pulse = 1;
+      const prior = account.repair;
       account.launch();
-      if (account.repair % PART_COST === 0) {
+      rhythm.launch(account.net, prizeOutstanding);
+      if (prior !== account.repair && account.repair % PART_COST === 0) {
         const part = REPAIR_PARTS[(account.repair || CORE_COST) / PART_COST - 1];
         appendLog(account.repair ? `${part}已复原 · 接下来修复${account.part}` : '核心修复完成 · 获得实体资格球');
         experiment.cabinet.screen.show.celebrate();
@@ -409,34 +415,35 @@ async function boot(): Promise<void> {
       if (returnFromTrial && jpc.idle && !experiment.cabinet.screen.revealingPrize) focusScreen(false);
       while (!stressMode && miniCharge >= MINI_DRAW_CHARGE) {
         miniCharge -= MINI_DRAW_CHARGE;
-        vault.add(energyDraw(chargeRandom.next(), account.net));
+        vault.add(energyDraw(chargeRandom.next(), rhythm.band));
       }
       vault.tick(seconds, beginChest, deliverSupply, !!jpc.trial || experiment.cabinet.screen.revealingPrize || experiment.cabinet.screen.multiDraw);
-      if (!stressMode && !coreInPlay && account.coresDue && experiment.requestQualification()) {
-        coreInPlay = true;
+      if (!stressMode && !qualificationSource && account.coresDue && experiment.requestQualification()) {
+        qualificationSource = 'core';
         experiment.cabinet.screen.win('核心修复', 'qualification');
         updateAccount();
       }
       if (!stressMode && jpc.idle) {
-        if (earnedQualifications > 0 && experiment.requestQualification()) {
-          earnedQualifications -= 1;
+        if (!qualificationSource && account.ignitionDue > 0 && experiment.requestQualification()) {
+          qualificationSource = 'ignition';
           qualificationReport = '核心复燃成功，已赢得金色资格球。';
         }
+        if (retryTestBall && experiment.requestQualification()) retryTestBall = false;
         switch (schedule.next(waitingDraws(), miniCooldown, vault.opening, experiment.cabinet.screen.revealingPrize)) {
           case 'jp':
-            pendingJpc--;
+            if (!account.startJpc()) testPending--;
             qualificationReport = '资格球已从正面落下。';
             jpc.open('jp');
             break;
           case 'balance': balanceStock -= 3; jpc.open('balance'); break;
           case 'trip':
             expeditions--;
-            jpc.open(explorationAt(crypto.getRandomValues(new Uint32Array(1))[0]! / 0x100000000));
+            jpc.open(explorationAt(randomRoll()), 1, rhythm.band);
             break;
           case 'mini': {
             const count = Math.min(3, pendingWheels);
             pendingWheels -= count;
-            jpc.open('mini', count);
+            jpc.open('mini', count, rhythm.band);
             break;
           }
         }
@@ -454,6 +461,7 @@ async function boot(): Promise<void> {
   screenFocus.addEventListener('click', () => focusScreen(screenFocus.getAttribute('aria-pressed') !== 'true'));
   experiment.cabinet.screen.onSectorChange = () => { void audio.play('sector'); };
   const jpc = createJpcFlow(element('jpc-controls'), experiment.cabinet, experiment.jackpotBoards, {
+    initialIgnition: account.ignition,
     onCue: (cue) => {
       const show = experiment.cabinet.screen.show;
       if (cue === 'rim') show.nearMouth = true;
@@ -462,8 +470,8 @@ async function boot(): Promise<void> {
       void audio.play(cue === 'pocket' ? 'lock' : cue);
     },
     onIgnition: (amount, completed) => {
+      account.ignite(amount);
       if (completed) {
-        earnedQualifications++;
         experiment.cabinet.screen.win('核心复燃', 'qualification');
         void audio.play('award');
       }
@@ -557,21 +565,20 @@ async function boot(): Promise<void> {
   function clearPending(): void {
     if (returnFromTrial) focusScreen(false);
     schedule = new DrawSchedule();
-    coreInPlay = false;
+    qualificationSource = undefined;
     vault.reset();
     experiment.cabinet.screen.frontDrop.clear();
     experiment.cabinet.screen.clearCredit();
-    jpc.clearIgnitionProgress();
     wheelBallsOutstanding = 0;
     pendingWheels = 0;
     reportEnergyDraw('');
-    pendingJpc = 0;
+    testPending = 0;
+    retryTestBall = false;
     expeditions = 0;
     balanceStock = 0;
     ordinaryTowerValue = 0;
     account.queued = 0;
     updateAccount();
-    earnedQualifications = 0;
     chargeRandom = new SeededRandom(EXPERIMENT_CONFIG.seed);
   }
 
@@ -704,14 +711,14 @@ async function boot(): Promise<void> {
     });
   }
   element('test-triple').addEventListener('click', () => {
-    if (!stressMode && jpc.idle) jpc.open('mini', 3);
+    if (!stressMode && jpc.idle) jpc.open('mini', 3, rhythm.band);
   });
   element('test-ring').addEventListener('click', () => {
-    if (!stressMode && jpc.idle) jpc.open('mini');
+    if (!stressMode && jpc.idle) jpc.open('mini', 1, rhythm.band);
   });
   for (const game of ['bridge', 'resonance'] as const) {
     element('test-' + game).addEventListener('click', () => {
-      if (!stressMode && jpc.idle) jpc.open(game);
+      if (!stressMode && jpc.idle) jpc.open(game, 1, rhythm.band);
     });
   }
   element('test-double').addEventListener('click', () => {
@@ -719,7 +726,7 @@ async function boot(): Promise<void> {
   });
   element('test-chest').addEventListener('click', () => {
     if (stressMode || vault.opening) return;
-    vault.add(energyDraw(crypto.getRandomValues(new Uint32Array(1))[0]! / 0x100000000, account.net));
+    vault.add(energyDraw(randomRoll(), rhythm.band));
     appendLog('测试开箱 · 使用当前补给表，发放实体奖球');
   });
   qualify.addEventListener('click', () => { qualificationReport = ''; experiment.requestQualification(); });

@@ -1,9 +1,10 @@
+import type { PrizeBand } from '../draw/SessionRhythm';
 import { STAR_BALLS_PER_LEVEL, STAR_TOWER_RELEASE_BALLS, type BallTowerReward } from '../config/ballTower';
 import { FixedStepRunner } from '../core/FixedStepRunner';
 import { beginTide, TIDE, TideMaze, tideLanding, type TideRound } from '../draw/TideMaze';
 import { beginWaterfall, FALLS, Waterfall, waterfallScore, type WaterfallState } from '../draw/Waterfall';
 import { StarTowerDraw, STAR_POCKET_INCREMENT, EMBER_JACKPOT, EMBER_STAGE_AWARDS, JP_TYPES, RED_TARGETS, redAdvances, jpTypeAtWheelAngle, type JpType, type JpId } from '../draw/JpTypeDraw';
-import { BALANCE_DRAW_OPTIONS, MINI_DRAW_OPTIONS, indexAtWheelAngle, miniDrawIndexAtWheelAngle, type MiniDrawOption } from '../draw/miniGameDraw';
+import { BALANCE_DRAW_OPTIONS, MINI_BOARDS, indexAtWheelAngle, miniDrawIndexAtWheelAngle, type MiniDrawOption } from '../draw/miniGameDraw';
 import { DRAW_LAYOUT, DRAW_FEED_RAIL, DRAW_RAIL, isNearDrawMouth, SingleHolePhysics } from '../draw/SingleHolePhysics';
 import type { SingleHoleView } from '../draw/SingleHoleView';
 import type { Dial } from '../draw/ObservatoryScreen';
@@ -17,6 +18,7 @@ const DISPLAY_WHEEL_SPEED = 1; // radians per second
 const FULL_TURN = 2 * Math.PI;
 
 interface Callbacks {
+  initialIgnition?: number;
   onCue?: (cue: 'launch' | 'rim' | 'lock' | 'pocket' | 'spark') => void;
   onIgnition: (amount: number, completed: boolean) => void;
   onTypeLocked: (label: string) => void;
@@ -52,11 +54,12 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
   let fallsRetry: WaterfallState | undefined;
 
   let mode: Mode = 'mini';
+  let miniBand: PrizeBand = 'base';
   let phase: Phase = 'idle';
   let physics: SingleHolePhysics | undefined;
   let board: JackpotWheelPhysics | undefined;
   let activeJp: JpType | undefined;
-  let lights = 0;
+  let lights = callbacks.initialIgnition ?? 0;
   let round = 1;
   let firstStageRetried = false;
   let star = new StarTowerDraw();
@@ -126,7 +129,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     result = undefined;
     revealElapsed = 0;
     retry.hidden = true;
-    cabinet.setDial(mode);
+    cabinet.setDial(mode, miniBand);
     announceRoll('上轨发球');
     try {
       const seeds = crypto.getRandomValues(new Uint32Array(mode === 'mini' ? 1 + purpleCount : 2));
@@ -189,7 +192,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     if (typeof mode === 'object') {
       result = { trip: expeditionSample(mode, angle) };
     } else if (mode === 'mini') {
-      result = { mini: [...extra, angle].map(a => MINI_DRAW_OPTIONS[miniDrawIndexAtWheelAngle(a)]!) };
+      result = { mini: [...extra, angle].map(a => MINI_BOARDS[miniBand][miniDrawIndexAtWheelAngle(a)]!) };
     } else if (mode === 'balance') {
       result = { mini: [BALANCE_DRAW_OPTIONS[indexAtWheelAngle(angle, BALANCE_DRAW_OPTIONS.length)]!] };
     } else {
@@ -557,23 +560,23 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
       beginChallenge(JP_TYPES.find(jp => jp.id === id)!);
     },
     get ignitionProgress() { return lights; },
-    clearIgnitionProgress(): void { lights = 0; },
     get idle() { return phase === 'idle'; },
     get braking() { return board?.braking ?? false; },
     previewDouble(): void {
       if (phase !== 'idle') return;
       reset();
-      mode = { game: 'bridge', round: 1, bank: 0, multiplier: 2 };
+      mode = { game: 'bridge', band: 'base', round: 1, bank: 0, multiplier: 2 };
       start();
     },
-    open(next: Dial | Expedition, count = 1): void {
+    open(next: Dial | Expedition, count = 1, band: PrizeBand = 'base'): void {
       if (phase !== 'idle') return;
+      miniBand = next === 'mini' ? band : 'base';
       purpleCount = next === 'mini' ? Math.min(3, Math.max(1, Math.trunc(count))) : 1;
       if (activeJp) boards[activeJp.id].update();
       activeJp = undefined;
       // Draw once on entry. Neither a new physical ball nor retry calls open().
       mode = next === 'bridge' || next === 'resonance'
-        ? beginTrip(next, crypto.getRandomValues(new Uint32Array(1))[0]! / 0x100000000)
+        ? beginTrip(next, crypto.getRandomValues(new Uint32Array(1))[0]! / 0x100000000, band)
         : next;
       start();
     },
