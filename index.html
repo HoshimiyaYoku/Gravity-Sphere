@@ -5,250 +5,282 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta
       name="description"
-      content="启动遗迹星仪，将探索球推入正面接球槽，点亮炉芯并挑战余烬与星轨 JP。"
+      content="启动遗迹星仪，将探索球推入正面接球槽，点亮炉芯并挑战三种实体 JP。"
     />
     <title>GRAVITY SPHERE · 遗迹星仪</title>
-    <link rel="icon" href="./src/art/icons/sphere.svg" type="image/svg+xml" />
+    <link rel="icon" href="./src/art/icons/observatory.svg" type="image/svg+xml" />
   </head>
   <body>
     <main id="app">
       <header class="brand">
-        <div class="brand__mark" aria-hidden="true"></div>
+        <img src="./src/art/icons/observatory.svg" width="60" height="60" alt="" />
         <div>
-          <p class="eyebrow">遗迹修复站 · 星仪大厅</p>
           <h1>GRAVITY <span>SPHERE</span></h1>
+          <p>遗迹星仪 <i></i> 天文观测站</p>
         </div>
       </header>
       <div class="jackpots" role="group" aria-label="累积 JP 球数" aria-describedby="jp-guide">
-        <div>余烬 <small>JP</small><strong id="jp-ember">—</strong></div>
-        <div>星轨 <small>起塔</small><strong id="jp-star">—</strong></div>
-        <div>星炉 <small>JP</small><strong id="jp-forge">—</strong></div>
+        <div class="ember"><img src="./src/art/icons/ember.svg" alt="" /><span>余烬 JP</span><strong id="jp-ember">—</strong></div>
+        <div class="star"><img src="./src/art/icons/astral.svg" alt="" /><span>星轨起塔</span><strong id="jp-star">—</strong></div>
+        <div class="forge"><img src="./src/art/icons/foundry.svg" alt="" /><span id="forge-label">星炉 JP</span><strong id="jp-forge">—</strong></div>
       </div>
+      <nav class="station-tools" aria-label="镜头与机台设置">
+        <label class="lens"><select class="view-switch" id="camera-mode" aria-label="机台镜头" aria-controls="scene">
+            <option value="auto">自动运镜</option><option value="play">正面推台</option>
+            <option value="screen">主屏近景</option><option value="cabinet">整柜全景</option>
+            <option value="free" disabled>自由视角</option>
+        </select></label>
+        <button class="tool" type="button" id="cabinet-sound" aria-pressed="true" aria-label="机台音效" title="音效">音效 开</button>
+        <button class="tool" type="button" id="toggle-pause" aria-label="暂停机台" title="暂停机台">暂停机台</button>
+        <button class="tool" type="button" data-drawer="settings" aria-label="机台设置" title="机台设置" aria-haspopup="dialog">设置</button>
+      </nav>
 
       <div class="stage">
         <canvas id="scene" aria-label="遗迹星仪推台、观测屏与实体抽选轮盘"></canvas>
-        <button id="cabinet-sound" class="view-switch sound-switch" type="button" aria-label="机台音效" aria-pressed="true">音效 开</button>
-        <details class="graphics">
-          <summary>画质</summary>
-          <div class="graphics-panel">
-            <label for="render-quality">首选画质</label>
-            <select id="render-quality">
-              <option value="low">流畅</option><option value="medium" selected>均衡</option><option value="high">精细</option>
-            </select>
-            <label class="graphics-auto"><input type="checkbox" id="auto-quality" checked /> 球多卡顿时自动降级</label>
-            <label for="cabinet-lighting">机台灯效</label>
-            <select id="cabinet-lighting">
-              <option value="vivid">强光追闪</option><option value="soft">柔和</option><option value="steady">常亮</option>
-            </select>
-            <span id="effective-quality" role="status">当前画质 · 均衡</span>
-          </div>
-        </details>
-        <select class="view-switch" id="camera-mode" aria-label="机台镜头" aria-controls="scene">
-          <option value="auto">自动运镜</option><option value="play">正面推台</option>
-          <option value="screen">主屏近景</option><option value="cabinet">整柜全景</option>
-          <option value="free" disabled>自由视角</option>
-        </select>
-      </div>
-      <div class="player-deck" role="group" aria-label="机台正面操纵台">
-        <button id="spawn-left" class="feed-key" type="button">左侧投球</button>
-        <div class="metrics" role="group" aria-label="实时机台读数">
-          <div class="metric">
-            <span>FPS</span>
-            <strong id="fps">--</strong>
-          </div>
-          <div class="metric">
-            <span>台面物件</span>
-            <strong id="active-balls">--</strong>
-          </div>
-          <div class="metric">
-            <span>正面出球</span>
-            <strong id="settled-balls">0</strong>
-          </div>
-          <div class="metric">
-            <span>侧漏 <span id="side-rate" class="side-rate"></span></span>
-            <strong id="side-balls">0</strong>
-          </div>
+        <div class="glass-edge" aria-hidden="true"></div>
+        <div class="prize-banner" id="prize-banner" hidden>
+          <img alt="" id="prize-seal" />
+          <strong id="prize-name"></strong>
+          <b id="prize-value"></b>
+          <span id="prize-delivery"></span>
         </div>
+        <button type="button" id="resume" hidden>继续游玩</button>
+      </div>
+      <section id="jpc-controls" class="tape" aria-label="机台抽选">
+        <span id="run-state" class="state">推块待机</span>
+        <p id="live-caption" role="status"></p>
+        <button id="jp-draw-retry" class="inline" type="button" hidden>复位抽选球</button>
+        <button id="jpc-close" class="inline" type="button" hidden>收起结果</button>
+        <button type="button" data-drawer="records" class="inline" id="queue" aria-haspopup="dialog">记录</button>
+        <p id="jpc-status" hidden></p>
+      </section>
+      <div class="player-deck" role="group" aria-label="投球与推块">
+        <button id="spawn-left" class="feed-key" type="button">左侧投球</button>
+        <label class="select-row" for="feed-count">
+          <span>每次投球</span>
+          <select id="feed-count" aria-label="每次投球数量">
+            <option value="1">1 颗</option><option value="2">2 颗</option><option value="3">3 颗</option>
+            <option value="4">4 颗</option><option value="5">5 颗</option><option value="6" selected>6 颗</option>
+          </select>
+        </label>
+        <button id="toggle-drive" class="lever" type="button" aria-pressed="false">启动推块</button>
+        <button id="auto-feed" class="lever" type="button" aria-pressed="false" title="启动推块，按所选数量从左右轨交替投球">自动投球</button>
         <button id="spawn-right" class="feed-key" type="button">右侧投球</button>
       </div>
-
-      <section class="lab-panel" aria-label="星仪操纵台">
-        <div class="lab-panel__heading">
-          <h2>星仪操纵台</h2>
-          <span id="run-state" class="state">推块待机</span>
-        </div>
-
-        <details class="source-info">
-          <summary>源码与许可</summary>
-          <p>当前为试玩版，数值、结构与美术仍在调试。</p>
-          <p><a href="https://github.com/HoshimiyaYoku/Gravity-Sphere/tree/main" target="_blank" rel="noopener noreferrer">免费获取本版完整源码</a></p>
-          <p>© 2026 Gravity Sphere 贡献者。程序可按 <a href="./LICENSE" target="_blank" rel="noopener">AGPL-3.0-only</a> 修改和再分发，在适用法律允许的范围内不提供担保。</p>
-          <p>原创美术、音乐、音效和剧情采用 <a href="./LICENSES/CC-BY-SA-4.0.txt" target="_blank" rel="noopener">CC BY-SA 4.0</a>。</p>
-          <p>第三方许可　<a href="./node_modules/three/LICENSE" target="_blank" rel="noopener">Three.js</a> · <a href="./node_modules/@dimforge/rapier3d-compat/LICENSE" target="_blank" rel="noopener">Rapier</a> · <a href="./node_modules/vite/LICENSE.md" target="_blank" rel="noopener">Vite</a></p>
-        </details>
-
-        <div class="controls drive-controls">
-          <button id="toggle-drive" class="button button--primary" type="button">启动推块</button>
-          <button id="toggle-pause" class="button" type="button">暂停机台</button>
-          <button id="reset" class="button" type="button">同种子重置</button>
-        </div>
-
-        <div class="feed-settings">
-          <label class="select-row" for="feed-count">
-            <span>每次投球</span>
-            <select id="feed-count">
-              <option value="1">1 颗</option><option value="2">2 颗</option><option value="3">3 颗</option>
-              <option value="4">4 颗</option><option value="5">5 颗</option><option value="6" selected>6 颗</option>
-            </select>
-          </label>
-          <label class="select-row" for="piece-shape">
-            <span>投放形状</span>
-            <select id="piece-shape">
-              <option value="sphere">球体</option>
-              <option value="reuleaux">勒洛四面体</option>
-              <option value="ellipsoid">椭球</option>
-              <option value="tetrahedron">三棱锥</option>
-              <option value="mixed">混合</option>
-            </select>
-          </label>
-        </div>
-        <div class="controls feed-controls" aria-label="投球与配乐">
-          <button id="auto-feed" class="button" type="button" aria-pressed="false" title="启动推块，按所选数量从左右轨交替投球">自动投球 · 左右交替</button>
-          <button id="cabinet-music" class="button" type="button" aria-label="背景音乐" aria-pressed="true">音乐 开</button>
-        </div>
-        <label class="adaptive-feed">
-          <input type="checkbox" id="adaptive-feed" checked />
-          抽选排队时放慢自动投球
-          <span id="auto-interval"></span>
-        </label>
-        <p id="feed-status" class="debug-note" hidden></p>
-
+      <aside class="instruments" aria-label="观测站仪表">
+        <section class="wallet">
+          <div class="credit"><span>持有球数</span><strong id="tower-account">—</strong></div>
+          <button type="button" id="account-top-up" title="免费补球 300 球">+ 补球</button>
+          <div class="summary"><span>投入 <b id="spent-short">0</b></span><span>回收 <b id="return-short">0</b></span><span>净收支 <b id="net-short">0</b></span></div>
+        </section>
+        <section class="instruments-body">
+          <h2>遗迹修复</h2>
+          <aside class="repair-route" aria-label="遗迹修复进度">
+            <div class="route-title"><span id="route-part">修复引水轮</span><span id="route-count"></span></div>
+            <div class="route-circuit" id="route-circuit" aria-hidden="true"></div>
+            <div id="route-story"></div>
+          </aside>
+          <div class="charge">
+            <label class="charge-meter" for="mini-charge">炉芯蓄能 <span id="mini-charge-count" aria-hidden="true">0 / 8</span></label>
+            <progress id="mini-charge" class="charge-meter__semantic" max="8" value="0"></progress>
+            <div id="mini-charge-slots" class="charge-slots" aria-hidden="true"></div>
+          </div>
+          <div class="stores">
+            <span>点火 <b id="ignition">0/3</b></span>
+            <span>配重 <b id="weight">0/3</b></span>
+            <span>球塔 <b id="stack">0/150</b></span>
+          </div>
+        </section>
         <section class="machine-trials" aria-label="新机械试玩">
-          <button class="button" type="button" id="test-forge" aria-describedby="forge-mode">
-            <strong>星炉 JP · 章鱼烧旋盘</strong><span id="forge-action">启动试玩</span>
+          <h2>机械试玩</h2>
+          <button type="button" id="test-forge" aria-describedby="forge-mode">
+            <strong>星炉 JP</strong><span id="forge-action">启动试玩</span>
           </button>
-          <p id="forge-mode"></p>
-          <button class="button" type="button" id="test-waterfall" aria-describedby="trial-hint">
+          <button type="button" id="test-waterfall" aria-describedby="trial-hint">
             <strong>星泉瀑布</strong><span id="waterfall-action">启动试玩</span>
           </button>
-          <button class="button" type="button" id="test-maze" aria-describedby="trial-hint">
+          <button type="button" id="test-maze" aria-describedby="trial-hint">
             <strong>潮汐迷宫</strong><span id="maze-action">启动试玩</span>
           </button>
-          <p id="trial-hint">瀑布收集五颗蓝球，金球定倍率。迷宫进金槽可续轮。奖球从上轨回台，正面落下才入账。</p>
+          <p id="forge-mode"></p>
         </section>
-
-        <section class="ball-account" aria-label="球账户与输赢">
-          <div class="account-heading">
-            <strong id="tower-account">持有 300 球</strong>
-            <button id="account-top-up" class="button" type="button">免费补球</button>
-          </div>
-          <p id="account-hint" class="debug-note"></p>
-          <dl>
-            <div><dt>投入</dt><dd id="account-spent">0</dd></div>
-            <div><dt>回收</dt><dd id="account-returned">0</dd></div>
-            <div><dt>球塔奖励</dt><dd id="account-awards">0</dd></div>
-            <div><dt>补球</dt><dd id="account-top-ups">0</dd></div>
-            <div><dt>净输赢</dt><dd id="account-net">0</dd></div>
-          </dl>
-          <p id="jp-guide" class="debug-note">每实投 1 球，三项 JP 各涨 0.01。开抽锁定整球数，星轨计入起塔值。中奖后保留小数和新投入，未中奖继续累积。独立试玩共用奖池。</p>
-          <div class="repair">
-            <label for="repair-progress" id="repair-status">古代核心修复</label>
-            <progress id="repair-progress"></progress>
-            <p id="repair-guide"></p>
-          </div>
-        </section>
-        <p id="tower-status" class="debug-note" hidden></p>
-        <p id="pending-status" class="pending-status" role="status">待处理　暂无</p>
-        <section id="jpc-controls" class="jpc-entry" aria-label="机台抽选">
-          <label class="charge-meter" for="mini-charge">炉芯蓄能 <span id="mini-charge-count" aria-hidden="true">0 / 8</span></label>
-          <progress id="mini-charge" class="charge-meter__semantic" max="8" value="0"></progress>
-          <div id="mini-charge-slots" class="charge-slots" aria-hidden="true"></div>
-          <p id="mini-charge-hint" class="debug-note"></p>
-          <p class="debug-note">蓝球推到正面可探索遗迹。紫球最多三盘同抽，点火满三格送实体资格球。</p>
-          <details class="supply-guide">
-            <summary>查看炉芯补给表</summary>
-            <p class="debug-note">补给与星盘随本次游玩的投入和近期回收变化。满格时确定补给，开抽时锁定整局奖格。刷新会重开节奏，账户、修复、点火和未启动的资格保留。台面、进行中的挑战和未发完的奖球会重置。</p>
-            <p class="debug-note">三套补给表按相同顺序列出。紫球 20/25/33%，蓝球 4/5/8%，橙球 2%。普通补给 3 球占 31/25/14%，6 球占 20/20/18%，10 球占 15%，20 球占 6%，50 球占 2/2/4%。</p>
-            <p class="debug-note">蓝色探索球从正面推出后，等概率开启星桥寻宝或双星共鸣。每轮穿孔锁定球数，命中箭头桥墩或双星绿弧可续抽，首轮有 1、3 或 5 格可续，第二轮固定 3 格，最多三轮。普通局共奖 3～300 球。开局有 1/16 机会点亮 ×2，整局翻倍。</p>
-            <p class="debug-note">光球越靠近桥心、双星越接近重合，移动越快，高奖停留越短。前两轮都拿最高分，末轮正中金线才能拿满。金线占中心格宽度的 1/6。计入开局翻倍，600 球的理论机会约为星桥 1/80,297、双星 1/120,294。</p>
-            <p class="debug-note">紫球推出后开高速星盘，最多三盘独立转动，穿孔同时锁定。24 格中，20 球有 8/5/2 格，30、50、100 球分别有 4、3、1 格。点火 +1 有 2/5/8 格，+2 有 1 格。塔 +50 有 2 格，+100 有 1 格，配重球、探索球各 1 格。点火满三格发资格球，溢出保留。</p>
-          </details>
-          <p id="energy-result" class="debug-note" role="status"></p>
-          <p id="jpc-status" class="debug-note" role="status"></p>
-          <div class="controls jpc-actions">
-            <button id="jp-draw-retry" class="button" type="button" hidden>复位抽选球</button>
-            <button id="jpc-close" class="button" type="button" hidden>收起结果</button>
-          </div>
-        </section>
-
-        <section class="jpc-entry" aria-label="JPC 测试资格">
-          <button id="qualify" class="button" type="button">投放 JPC 测试资格球</button>
-          <p id="qualification-state" class="debug-note" aria-live="polite">测试入口。金色资格球从正面推出后开启 JPC。</p>
-        </section>
-
-        <details class="debug-panel">
-          <summary>物理调试</summary>
-          <section class="jp-recovery" aria-label="本局大奖回收">
-            <strong>本局大奖回收</strong>
-            <div id="recovery-ember"></div>
-            <div id="recovery-star"></div>
-            <p>回收率按正面球值除以实发球值计算。留台含轨道、整塔和在途球。重置清空统计，测试发奖照常计账。</p>
-          </section>
-          <button id="test-payout" class="button stress-button" type="button">回收测试 · 固定发 1200 球</button>
-          <button id="tower-star" class="button stress-button" type="button">测试 3000 球星轨高塔</button>
-          <label class="tuning-row" for="friction">
-            <span>接触摩擦 <output id="friction-value" for="friction"></output></span>
-            <input type="range" id="friction" min="0" max="3" step="0.05" />
-          </label>
-          <label class="tuning-row" for="rolling-drag">
-            <span>滚动阻力 <output id="rolling-drag-value" for="rolling-drag"></output></span>
-            <input type="range" id="rolling-drag" min="0" max="9" step="0.1" />
-          </label>
-          <button id="dense-reset" class="button stress-button" type="button">重置为千球开局 · 正常计奖</button>
-          <p class="debug-note">分层铺入 999 颗普通球和 1 颗探索球。重置清空本局队列。首次手投、自动投球或启动推块后开局，满台时等空位再发球。手机卡顿可用同种子重置返回 240 球。</p>
-          <label class="select-row" for="active-limit">
-            <span>常规同屏上限（默认 1000）</span>
-            <select id="active-limit">
-              <option value="144">144</option><option value="180">180</option>
-              <option value="300">300</option><option value="360">360</option><option value="600">600</option><option value="1000" selected>1000</option><option value="1500">1500</option><option value="2000">2000</option><option value="3000">3000</option>
-            </select>
-          </label>
-          <label class="switch-row">
-            <span><strong>物理调试线</strong></span>
-            <input id="debug-lines" type="checkbox" />
-          </label>
-          <button id="ball-tower" class="button stress-button" type="button">测试普通球塔</button>
-          <button id="test-triple" class="button stress-button" type="button">试玩三盘共振</button>
-          <button id="test-ring" class="button stress-button" type="button">试玩单孔环轨 · 星图轮盘</button>
-          <button id="test-chest" class="button stress-button" type="button">测试开箱 · 发放实体奖球</button>
-          <button id="test-bridge" class="button stress-button" type="button">试玩星桥寻宝</button>
-          <button id="test-resonance" class="button stress-button" type="button">试玩双星共鸣</button>
-          <button id="test-double" class="button stress-button" type="button">试玩星桥 ×2 · 固定翻倍</button>
-          <button id="test-ember" class="button stress-button" type="button">试玩余烬三段 JP</button>
-          <button id="test-star" class="button stress-button" type="button">试玩星轨叠塔 JP</button>
-          <button id="stress-test" class="button stress-button" type="button">累计投放 1000 压测</button>
-          <div class="controls">
-            <button id="crowd-600" class="button" type="button">同屏 600 球</button>
-            <button id="crowd-3000" class="button stress-button" type="button">同屏 3000 球 · 高负载</button>
-            <button id="crowd-1000" class="button" type="button">同屏 1000 球</button>
-          </div>
-          <p id="debug-stats" class="debug-note"></p>
-        </details>
-
-        <div class="log" aria-label="星仪日志">
-          <p class="log__title">星仪日志</p>
-          <ol id="event-log">
-            <li>等待第一颗球落入接球槽…</li>
-          </ol>
-        </div>
-      </section>
-
-      <aside class="repair-route" aria-label="遗迹修复进度">
-        <div class="route-title"><span id="route-part">修复引水轮</span><span id="route-count"></span></div>
-        <div class="route-circuit" id="route-circuit" aria-hidden="true"></div>
-        <div id="route-story"></div>
+        <button type="button" class="index" data-drawer="tests" aria-haspopup="dialog">更多试玩与调试</button>
       </aside>
 
+      <dialog id="drawer" aria-labelledby="drawer-title">
+        <div class="drawer-header">
+          <h2 id="drawer-title">星仪控制室</h2>
+          <a aria-label="免费获取本版完整源码" href="https://github.com/HoshimiyaYoku/Gravity-Sphere/tree/main" target="_blank" rel="noopener noreferrer">本版源码</a>
+          <button class="inline" id="close-drawer" type="button" autofocus>返回机台</button>
+        </div>
+        <div class="drawer-nav">
+          <button type="button" data-page="settings">设置与规则</button>
+          <button type="button" data-page="records">收支与记录</button>
+          <button type="button" data-page="tests">试玩与调试</button>
+        </div>
+        <div class="drawer-body">
+          <section id="settings">
+            <h3>画面与声音</h3>
+            <div class="graphics-panel">
+              <label for="render-quality">首选画质</label>
+              <select id="render-quality">
+                <option value="low">流畅</option><option value="medium" selected>均衡</option><option value="high">精细</option>
+              </select>
+              <label class="graphics-auto"><input type="checkbox" id="auto-quality" checked /> 球多卡顿时自动降级</label>
+              <label for="cabinet-lighting">机台灯效</label>
+              <select id="cabinet-lighting">
+                <option value="vivid">强光追闪</option><option value="soft">柔和</option><option value="steady">常亮</option>
+              </select>
+              <span id="effective-quality" role="status">当前画质 · 均衡</span>
+            </div>
+            <button id="cabinet-music" class="button" type="button" aria-label="背景音乐" aria-pressed="true">音乐 开</button>
+            <h3>投球</h3>
+            <label class="adaptive-feed">
+              <input type="checkbox" id="adaptive-feed" checked />
+              抽选排队时放慢自动投球
+              <span id="auto-interval"></span>
+            </label>
+            <p>选择左右轨道和每次投球数。自动投球会启动推块，左右交替投放。手动拖动机台后，从镜头菜单选择「自动运镜」恢复跟随。</p>
+            <h3>探索指南</h3>
+            <p id="navigation-guide"></p>
+            <p id="trial-hint">星炉由实体球落槽计奖，中央为 JP，绿色孔追加一球。瀑布收集五颗蓝球，金球定倍率。迷宫进金槽可续轮。奖球从上轨回台，正面落下才入账。独立试玩共用本机账户。</p>
+            <p id="mini-charge-hint" class="debug-note"></p>
+            <p class="debug-note">蓝球推到正面可探索遗迹。紫球最多三盘同抽，点火满三格送实体资格球。</p>
+            <details class="supply-guide">
+              <summary>查看炉芯补给表</summary>
+              <p class="debug-note">补给与星盘随本次游玩的投入和近期回收变化。满格时确定补给，开抽时锁定整局奖格。刷新会重开节奏，账户、修复、点火和未启动的资格保留。台面、进行中的挑战和未发完的奖球会重置。</p>
+              <p class="debug-note">三套补给表按相同顺序列出。紫球 20/25/33%，蓝球 4/5/8%，橙球 2%。普通补给 3 球占 31/25/14%，6 球占 20/20/18%，10 球占 15%，20 球占 6%，50 球占 2/2/4%。</p>
+              <p class="debug-note">蓝色探索球从正面推出后，等概率开启星桥寻宝或双星共鸣。每轮穿孔锁定球数，命中箭头桥墩或双星绿弧可续抽，首轮有 1、3 或 5 格可续，第二轮固定 3 格，最多三轮。普通局共奖 3～300 球。开局有 1/16 机会点亮 ×2，整局翻倍。</p>
+              <p class="debug-note">光球越靠近桥心、双星越接近重合，移动越快，高奖停留越短。前两轮都拿最高分，末轮正中金线才能拿满。金线占中心格宽度的 1/6。计入开局翻倍，600 球的理论机会约为星桥 1/80,297、双星 1/120,294。</p>
+              <p class="debug-note">紫球推出后开高速星盘，最多三盘独立转动，穿孔同时锁定。24 格中，20 球有 8/5/2 格，30、50、100 球分别有 4、3、1 格。点火 +1 有 2/5/8 格，+2 有 1 格。塔 +50 有 2 格，+100 有 1 格，配重球、探索球各 1 格。点火满三格发资格球，溢出保留。</p>
+            </details>
+            <p id="energy-result" class="debug-note" role="status"></p>
+            <section class="source-info">
+              <h3>源码与许可</h3>
+              <p>当前为试玩版，数值、结构与美术仍在调试。</p>
+              <p>© 2026 Gravity Sphere 贡献者。程序可按 <a href="./LICENSE" target="_blank" rel="noopener">AGPL-3.0-only</a> 修改和再分发，在适用法律允许的范围内不提供担保。</p>
+              <p>原创美术、音乐、音效和剧情采用 <a href="./LICENSES/CC-BY-SA-4.0.txt" target="_blank" rel="noopener">CC BY-SA 4.0</a>。</p>
+              <p>第三方许可　<a href="./node_modules/three/LICENSE" target="_blank" rel="noopener">Three.js</a> · <a href="./node_modules/@dimforge/rapier3d-compat/LICENSE" target="_blank" rel="noopener">Rapier</a> · <a href="./node_modules/vite/LICENSE.md" target="_blank" rel="noopener">Vite</a></p>
+            </section>
+          </section>
+          <section id="records" hidden>
+            <p id="current-status"></p>
+            <p id="pending-status" class="pending-status" role="status">待处理　暂无</p>
+            <p id="tower-status" hidden></p>
+            <p id="feed-status" hidden></p>
+            <h3>本机球账户</h3>
+            <p id="account-hint" class="debug-note"></p>
+            <dl>
+              <div><dt>投入</dt><dd id="account-spent">0</dd></div>
+              <div><dt>回收</dt><dd id="account-returned">0</dd></div>
+              <div><dt>球塔奖励</dt><dd id="account-awards">0</dd></div>
+              <div><dt>补球</dt><dd id="account-top-ups">0</dd></div>
+              <div><dt>净输赢</dt><dd id="account-net">0</dd></div>
+            </dl>
+            <p id="jp-guide" class="debug-note">每实投 1 球，三项 JP 各涨 0.01。开抽锁定整球数，星轨计入起塔值。中奖后保留小数和新投入，未中奖继续累积。独立试玩共用奖池。</p>
+            <div class="repair">
+              <label for="repair-progress" id="repair-status">古代核心修复</label>
+              <progress id="repair-progress"></progress>
+              <p id="repair-guide"></p>
+            </div>
+            <div class="log" aria-label="星仪日志">
+              <p class="log__title">星仪日志</p>
+              <ol id="event-log">
+                <li>等待第一颗球落入接球槽…</li>
+              </ol>
+            </div>
+          </section>
+          <section id="tests" hidden>
+            <h3>独立试玩</h3>
+            <p>试玩会实际发奖。重置会清空台面和未发奖励，保留本机账户与修复记录。</p>
+            <div id="test-picks" class="test-grid">
+              <button id="test-ember" class="button" type="button">余烬三段 JP</button>
+              <button id="test-star" class="button" type="button">星轨叠塔 JP</button>
+              <button id="test-ring" class="button" type="button">单孔星图轮盘</button>
+              <button id="test-triple" class="button" type="button">三盘共振</button>
+              <button id="test-bridge" class="button" type="button">星桥寻宝</button>
+              <button id="test-resonance" class="button" type="button">双星共鸣</button>
+              <button id="test-double" class="button" type="button">星桥 ×2</button>
+              <button id="test-chest" class="button" type="button">炉芯开箱</button>
+            </div>
+            <section class="jpc-entry" aria-label="JPC 测试资格">
+              <button id="qualify" class="button" type="button">投放 JPC 测试资格球</button>
+              <p id="qualification-state" class="debug-note" aria-live="polite">测试入口。金色资格球从正面推出后开启 JPC。</p>
+            </section>
+
+            <details class="debug-panel">
+              <summary>物理调试</summary>
+              <section class="jp-recovery" aria-label="本局大奖回收">
+                <strong>本局大奖回收</strong>
+                <div id="recovery-ember"></div>
+                <div id="recovery-star"></div>
+                <p>回收率按正面球值除以实发球值计算。留台含轨道、整塔和在途球。重置清空统计，测试发奖照常计账。</p>
+              </section>
+              <button id="test-payout" class="button stress-button" type="button">回收测试 · 固定发 1200 球</button>
+              <button id="tower-star" class="button stress-button" type="button">测试 3000 球星轨高塔</button>
+              <label class="tuning-row" for="friction">
+                <span>接触摩擦 <output id="friction-value" for="friction"></output></span>
+                <input type="range" id="friction" min="0" max="3" step="0.05" />
+              </label>
+              <label class="tuning-row" for="rolling-drag">
+                <span>滚动阻力 <output id="rolling-drag-value" for="rolling-drag"></output></span>
+                <input type="range" id="rolling-drag" min="0" max="9" step="0.1" />
+              </label>
+              <button id="dense-reset" class="button stress-button" type="button">重置为千球开局 · 正常计奖</button>
+              <p class="debug-note">分层铺入 999 颗普通球和 1 颗探索球。重置清空本局队列。首次手投、自动投球或启动推块后开局，满台时等空位再发球。手机卡顿可用同种子重置返回 240 球。</p>
+              <label class="select-row" for="active-limit">
+                <span>常规同屏上限（默认 1000）</span>
+                <select id="active-limit">
+                  <option value="144">144</option><option value="180">180</option>
+                  <option value="300">300</option><option value="360">360</option><option value="600">600</option><option value="1000" selected>1000</option><option value="1500">1500</option><option value="2000">2000</option><option value="3000">3000</option>
+                </select>
+              </label>
+              <label class="switch-row">
+                <span><strong>物理调试线</strong></span>
+                <input id="debug-lines" type="checkbox" />
+              </label>
+              <button id="ball-tower" class="button stress-button" type="button">测试普通球塔</button>
+              <button id="stress-test" class="button stress-button" type="button">累计投放 1000 压测</button>
+              <div class="controls">
+                <button id="crowd-600" class="button" type="button">同屏 600 球</button>
+                <button id="crowd-3000" class="button stress-button" type="button">同屏 3000 球 · 高负载</button>
+                <button id="crowd-1000" class="button" type="button">同屏 1000 球</button>
+              </div>
+              <p id="debug-stats" class="debug-note"></p>
+            </details>
+            <h3>运行状态</h3>
+            <div class="metrics" role="group" aria-label="实时机台读数">
+              <div class="metric">
+                <span>FPS</span>
+                <strong id="fps">--</strong>
+              </div>
+              <div class="metric">
+                <span>台面物件</span>
+                <strong id="active-balls">--</strong>
+              </div>
+              <div class="metric">
+                <span>正面出球</span>
+                <strong id="settled-balls">0</strong>
+              </div>
+              <div class="metric">
+                <span>侧漏 <span id="side-rate" class="side-rate"></span></span>
+                <strong id="side-balls">0</strong>
+              </div>
+            </div>
+            <label class="select-row" for="piece-shape">
+              <span>投放形状</span>
+              <select id="piece-shape">
+                <option value="sphere">球体</option>
+                <option value="reuleaux">勒洛四面体</option>
+                <option value="ellipsoid">椭球</option>
+                <option value="tetrahedron">三棱锥</option>
+                <option value="mixed">混合</option>
+              </select>
+            </label>
+            <button id="reset" class="button" type="button">同种子重置</button>
+          </section>
+        </div>
+      </dialog>
       <div id="loading" class="loading" role="status">
         <div class="loading__core" aria-hidden="true"></div>
         <p>正在唤醒遗迹星仪…</p>

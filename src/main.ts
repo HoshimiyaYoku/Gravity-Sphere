@@ -1,3 +1,5 @@
+import { playerConsole, setReadout } from './art/PlayerConsole';
+import { FORGE } from './jpc/Forge';
 import { cameraModes, type CameraMode } from './art/CameraDirector';
 import { SessionRhythm } from './draw/SessionRhythm';
 import { rewardIcons, supplyIcon, type SupplyReward } from './draw/rewardArt';
@@ -29,6 +31,9 @@ const loading = element('loading');
 async function boot(): Promise<void> {
   await RAPIER.init();
 
+  const panel = playerConsole();
+  const app = element('app');
+  const resume = element<HTMLButtonElement>('resume');
   const fps = element('fps');
   const active = element('active-balls');
   const front = element('settled-balls');
@@ -40,6 +45,8 @@ async function boot(): Promise<void> {
   element('forge-mode').textContent = JP_TYPES.length === 3
     ? '三种 JP 试验中 · 金球推出后，星炉、余烬和星轨各占航向盘的三分之一。'
     : '独立试作 · 不消耗资格，常规航向仍为余烬和星轨。';
+  element('navigation-guide').textContent = element('forge-mode').textContent;
+  if (JP_TYPES.length === 2) element('forge-label').textContent = '星炉试玩';
   const trials = (['forge', 'waterfall', 'maze'] as const).map(id => ({
     id, button: element<HTMLButtonElement>('test-' + id), action: element(id + '-action'),
   }));
@@ -70,6 +77,7 @@ async function boot(): Promise<void> {
   qualitySelect.value = quality.preferred;
   autoQuality.checked = quality.automatic;
   function showQuality(): void {
+    if (app.dataset.lighting !== quality.lighting) app.dataset.lighting = quality.lighting;
     const text = '当前画质 · ' + qualityProfiles[quality.current].label + (quality.current === quality.preferred ? '' : '（已自动降级）');
     if (effectiveQuality.textContent !== text) effectiveQuality.textContent = text;
   }
@@ -115,6 +123,7 @@ async function boot(): Promise<void> {
     musicButton.setAttribute('aria-pressed', String(audio.supported && audio.music));
     soundButton.disabled = !audio.supported;
     soundButton.textContent = !audio.supported ? '音效不可用' : audio.muted ? '音效 关' : '音效 开';
+    soundButton.title = soundButton.textContent;
     soundButton.setAttribute('aria-pressed', String(audio.supported && !audio.muted));
   };
   const unlockAudio = (event: MouseEvent) => {
@@ -136,7 +145,7 @@ async function boot(): Promise<void> {
   const awards = element('account-awards');
   const topUps = element('account-top-ups');
   const topUp = element<HTMLButtonElement>('account-top-up');
-  topUp.textContent = `免费补球 +${BALL_TOP_UP} 球`;
+  topUp.title = `免费补球 +${BALL_TOP_UP} 球`;
   const net = element('account-net');
   const accountHint = element('account-hint');
   const spawnButtons = {
@@ -281,7 +290,10 @@ async function boot(): Promise<void> {
       ? `已修复 ${account.coresDue} 座待兑现 · 金球${qualificationSource === 'core' ? '已送往推台，推出正面开启 JPC' : '等待上轨发放'}`
       : `每实投 ${SHOTS_PER_POINT} 球修复 1 点，集齐四件送 JPC 资格球。还需 ${(CORE_COST - account.repair) * SHOTS_PER_POINT - account.spent % SHOTS_PER_POINT} 球。`;
     const count = Number(feedCount.value);
-    accountBalance.textContent = `持有 ${account.balance.toLocaleString('zh-CN')} 球`;
+    accountBalance.textContent = account.balance.toLocaleString('zh-CN');
+    setReadout('spent-short', String(account.spent));
+    setReadout('return-short', String(account.returned + account.towerAwards));
+    setReadout('net-short', (account.net > 0 ? '+' : '') + account.net);
     spent.textContent = String(account.spent);
     returned.textContent = String(account.returned);
     awards.textContent = String(account.towerAwards);
@@ -307,7 +319,7 @@ async function boot(): Promise<void> {
     intervalLabel.textContent = `每 ${interval} 秒一批`;
     if ((autoButton.getAttribute('aria-pressed') === 'true') !== autoActive) {
       autoButton.setAttribute('aria-pressed', String(autoActive));
-      autoButton.textContent = autoActive ? '停止自动投球' : '自动投球 · 左右交替';
+      autoButton.textContent = autoActive ? '停止自动' : '自动投球';
       autoButton.title = autoActive ? '取消尚未发射的自动球' : '启动推块，按所选数量从左右轨交替投球';
       updateAccount();
     }
@@ -335,6 +347,8 @@ async function boot(): Promise<void> {
     drive.textContent = snapshot.drive ? '停止推块' : '启动推块';
     drive.setAttribute('aria-pressed', String(snapshot.drive));
     pause.textContent = snapshot.paused ? '继续运行' : '暂停机台';
+    pause.setAttribute('aria-label', pause.title = pause.textContent);
+    resume.hidden = !snapshot.paused;
     pause.setAttribute('aria-pressed', String(snapshot.paused));
     const stress = snapshot.crowdStress ? `同屏档 ${snapshot.stressTotal} · 当前 ${snapshot.active} · 峰值 ${snapshot.peak}`
       : snapshot.stressTotal ? `累计测试 ${snapshot.stressFed}/${snapshot.stressTotal} 已投放` : '';
@@ -348,8 +362,8 @@ async function boot(): Promise<void> {
         : button.disabled ? '抽选中' : '启动试玩';
       if (action.textContent !== hint) action.textContent = hint;
     }
-    for (const id of ['test-ring', 'test-triple', 'test-bridge', 'test-resonance', 'test-double']) {
-      element<HTMLButtonElement>(id).disabled = stressMode || !jpc.idle;
+    for (const id of ['test-ember', 'test-star', 'test-ring', 'test-triple', 'test-bridge', 'test-resonance', 'test-double']) {
+      element<HTMLButtonElement>(id).disabled = stressMode || snapshot.paused || !jpc.idle;
     }
     element<HTMLButtonElement>('test-chest').disabled = stressMode || vault.opening;
     qualify.disabled = snapshot.qualification !== 'idle' || snapshot.stressTotal > 0 || waitingDraws().jp > 0 || retryTestBall || !jpc.idle || account.ignitionDue > 0 || account.coresDue > 0;
@@ -382,7 +396,18 @@ async function boot(): Promise<void> {
     add('奖励待投', snapshot.rewardQueued);
     add('玩家投球待发', queued);
     experiment.cabinet.screen.setMeters(jpc.ignitionProgress, balanceStock, ordinaryTowerValue, wheelBallsOutstanding);
-    experiment.cabinet.screen.setPending(pending.join(' · '));
+    const queue = pending.join(' · ');
+    experiment.cabinet.screen.setPending(queue);
+    setReadout('ignition', jpc.ignitionProgress + '/3');
+    setReadout('weight', balanceStock + '/3');
+    setReadout('stack', ordinaryTowerValue + '/150');
+    setReadout('queue', queue ? '待处理' : '记录');
+    const tip = !snapshot.drive ? '选择左右轨道投球，启动推块推进球群' : '把彩色球推出正面，开启抽选';
+    const warning = account.available < Number(feedCount.value) ? '余额不足，请补球或减少投球数' : '';
+    const current = jpc.idle ? '' : element('jpc-status').textContent || '';
+    setReadout('current-status', current);
+    setReadout('live-caption', current
+      || stress || warning || queue || towerText || tip);
     if (jpc.ignitionProgress) pending.push(`点火 ${jpc.ignitionProgress}/3`);
     if (balanceStock) pending.push(`配重 ${balanceStock}/3`);
     if (ordinaryTowerValue) pending.push(`普通塔 ${ordinaryTowerValue}/150`);
@@ -533,16 +558,19 @@ async function boot(): Promise<void> {
       appendLog(`${EXPEDITIONS[game]}${multiplier === 2 ? ' ×2' : ''} · WIN ${amount} 球`);
     },
     onTrialPrize: (title, amount) => {
+      if (title === FORGE.name) panel.reveal('forge', amount);
       miniCooldown = MINI_DRAW_INTERVAL;
       playPrize(amount >= 200 && title !== '星炉补给');
       experiment.awardBalls(amount);
       appendLog(`${title} · WIN ${amount} 球 · 上轨待发`);
     },
     onJackpotTower: (reward) => {
+      panel.reveal('starTrack', reward.payout);
       playPrize(reward.payout >= STAR_TOWER_RELEASE_BALLS);
       experiment.requestTower(reward);
     },
     onPrize: (payout, jackpot) => {
+      if (jackpot) panel.reveal('ember', payout);
       playPrize(jackpot);
       experiment.cabinet.screen.win(jackpot ? '余烬 JP' : '余烬补给', payout);
       experiment.awardBalls(payout, jackpot ? 'ember' : 'supply');
@@ -590,6 +618,7 @@ async function boot(): Promise<void> {
   }
 
   function clearPending(): void {
+    panel.clear();
     experiment.follow('play');
     schedule = new DrawSchedule();
     qualificationSource = undefined;
@@ -668,6 +697,7 @@ async function boot(): Promise<void> {
     stopAutoFeed();
     experiment.toggleDrive();
   });
+  resume.addEventListener('click', () => experiment.togglePause());
   pause.addEventListener('click', () => experiment.togglePause());
   topUp.addEventListener('click', () => {
     account.record('topUps', BALL_TOP_UP);
