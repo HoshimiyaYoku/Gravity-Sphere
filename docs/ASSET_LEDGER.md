@@ -100,3 +100,5 @@ V 形前窗、透明接球护罩、侧翼、黄铜包边与夹件由本项目在
 
 - [蓝金奖牌边框](../src/art/icons/prize-frame.svg)、修复章节的水轮、齿轮、星环、日曜镜、金球插画、孔位光环和星屑均为 © 2026 Gravity Sphere 贡献者原创，按 CC BY-SA 4.0 共享。沿用本项目运镜样片的演出节奏和已有奖章。未导入外部录像、字体或图片。
 - [机内摄像](../src/art/DrawCamera.ts)、[修复与启程](../src/art/RelicShow.ts)、[玩家视野演出](../src/art/PlayerShow.ts)的绘制和投影代码随程序采用 AGPL-3.0-only。机内实况取自当前三维场景，无外部摄像设备、录制或媒体流。
+
+本轮新增 `docs/screens/live.png`、`rail.png`、`repair.png` 和 `jp-award.png`。来自隔离存档的 Chrome 实机画面，使用 1180×758、1120×730 和 390×844 视口。© 2026 Gravity Sphere 贡献者，CC BY-SA 4.0，仅收录在说明文档。

@@ -33,6 +33,8 @@ GRAVITY SPHERE 是一款原创、免费、无真钱交易的网页 3D 物理街�
 
 [三色试玩](https://hoshimiyayoku.github.io/gravity-sphere-playtest/?jp=3) · [单孔抽选](docs/screens/ring.png) · [星炉特写](docs/screens/forge.png) · [上轨派彩](docs/screens/payout.png) · [复测记录](docs/TEST_PLAN.md#观测站界面复测)
 
+第四轮已加入[主屏实况](docs/screens/live.png)、[穿孔后跟拍](docs/screens/rail.png)、[遗迹修复](docs/screens/repair.png)和[玩家视野奖牌](docs/screens/jp-award.png)。打开[三盘共振](https://hoshimiyayoku.github.io/gravity-sphere-playtest/?jp=3#test-triple)，点同名按钮就能看三盘一起停。选择「主屏近景」再点「星炉 JP」，可同时看旋盘与每球落槽记录。
+
 点「启动推块」，选择每次投球数，从左右两轨投球。也可以直接点「自动投球」。顶部切换自动运镜、正面推台、主屏近景和整柜全景。拖动机台进入自由视角，选择自动运镜可恢复跟随。
 
 - 桌面右侧、手机下部可以补球、查看炉芯和启动机械试玩。星炉、星泉瀑布、潮汐迷宫都实际发奖。星轨横幅显示待升塔值，散球横幅显示上轨派彩，均以正面落球结算。
