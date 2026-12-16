@@ -26,6 +26,7 @@
 
 | 原创资源 | 来源与工具 | 用途 |
 |---|---|---|
+| 星炉九槽铸盘、球体、主屏计分与节拍 | 本仓库 `src/jpc/ForgeView.ts` 和 `src/audio/ObservatoryScore.ts`，Three.js、Canvas 与 Web Audio 合成 | 星炉 JP，沿用机台原有音效，无新增外部资源 |
 | 铸铜拉痕、星芒灯箱招牌 | 本仓库 `src/art/observatory.ts`，Canvas 2D 绘制 | 柜体包边、顶部灯箱 |
 | 矩形玻璃柜、检修门、侧仓台架、接球盘嵌线 | 本仓库 `src/art/ObservatoryCabinet.ts`，Three.js 程序建模 | 星仪机身 |
 | 遗迹地平线星图 | 同上，程序绘制山脊、柱廊、穹顶、星点与分度线 | 主屏底图 |
