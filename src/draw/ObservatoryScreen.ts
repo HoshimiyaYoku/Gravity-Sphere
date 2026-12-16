@@ -1,3 +1,4 @@
+import { cameraBezel, cameraWindow, DrawCamera, type Feed } from '../art/DrawCamera';
 import { ForgeView, paintForge } from '../jpc/ForgeView';
 import type { Forge } from '../jpc/Forge';
 import type { PrizeBand } from './SessionRhythm';
@@ -74,6 +75,14 @@ function fitLines(ctx: CanvasRenderingContext2D, value: string, x: number, y: nu
 export class ObservatoryScreen {
   readonly group = new THREE.Group();
   readonly show = new CabinetShow();
+  readonly live = new DrawCamera();
+
+  get feed(): Feed | undefined {
+    if (this.page === 'dial') return this.locked ? 'rail' : 'ring';
+    if (this.page === 'challenge') return this.jp;
+    if (this.page === 'forge') return 'forge';
+    return undefined;
+  }
   private readonly coronaMap = canvasMap(coronaPlate());
   private readonly corona = new THREE.Mesh(new THREE.PlaneGeometry(382 * pixel, 382 * pixel), ink(this.coronaMap, true));
   private readonly sparks = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 4),
@@ -223,7 +232,7 @@ export class ObservatoryScreen {
       this.group.add(wheel, pointer);
     }
     this.notifications.add(this.supply.group, this.frontDrop.panel);
-    this.group.add(glass, this.ring, this.seal, this.wheel, this.pointer, this.motes, this.notifications);
+    this.group.add(this.live.picture, glass, this.ring, this.seal, this.wheel, this.pointer, this.motes, this.notifications);
     this.group.add(this.corona, this.sparks);
     this.renderIfDirty();
   }
@@ -242,6 +251,7 @@ export class ObservatoryScreen {
       });
     }
     this.wheel.rotation.z = radians;
+    if (locked !== this.locked) this.dirty = true;
     this.locked = locked;
     if (this.page !== 'dial') return;
     if (this.trip) {
@@ -257,7 +267,7 @@ export class ObservatoryScreen {
     if (index === this.sectorIndex) return;
     if (this.sectorIndex !== undefined) this.onSectorChange?.();
     this.sectorIndex = index;
-    if (this.dial === 'mini') this.dirty = true;
+    this.dirty = true;
     this.face.geometry = this.outline.geometry = this.sectorWedge(count, index);
     this.face.material.map = this.dialMap;
     this.highlight.visible = true;
@@ -349,9 +359,8 @@ export class ObservatoryScreen {
   }
 
   installForge() {
-    this.forgeView = new ForgeView(pixel);
-    this.group.add(this.forgeView.monitor);
-    return this.forgeView.machine;
+    this.forgeView = new ForgeView();
+    return this.forgeView;
   }
 
   updateForge(board?: Forge) {
@@ -477,7 +486,7 @@ export class ObservatoryScreen {
     const showingSupply = this.supply.visible;
     this.supply.tick(dt, this.reducedMotion.matches, this.idleChest, this.charge,
       this.page === 'dial' || this.page === 'challenge' || this.page === 'jp-result',
-      this.page === 'dial' ? this.trip : undefined, this.tripAngle, this.locked);
+      this.page === 'dial' ? this.trip : undefined, this.tripAngle, this.locked, !!this.feed);
     if (showingSupply !== this.supply.visible) this.dirty = true;
     if (this.hold > 0) {
       this.hold = Math.max(0, this.hold - dt);
@@ -585,6 +594,12 @@ export class ObservatoryScreen {
     if (this.maze) this.maze.group.visible = this.page === 'maze';
     if (this.waterfall) this.waterfall.group.visible = this.page === 'waterfall';
     this.notifications.visible = !this.showingTrial;
+    const feed = this.feed;
+    if (feed) {
+      const {x,y,r} = cameraWindow(feed, this.companionIndices.length + 1);
+      this.live.picture.position.set((x-W/2)*pixel, (H/2-y)*pixel, 0.022);
+      this.live.picture.scale.setScalar(r * pixel);
+    }
     if (this.showingTrial) {
       this.ring.visible = this.seal.visible = this.wheel.visible = this.pointer.visible = false;
       this.motes.visible = this.sparks.visible = this.corona.visible = false;
@@ -592,6 +607,7 @@ export class ObservatoryScreen {
       if (this.page === 'forge') paintForge(ctx, this.forge!, this.pending, this.paused);
       else if (this.page === 'waterfall') paintWaterfall(ctx, this.fallsState!, this.goldPhase, this.pending, this.paused);
       else paintTide(ctx, this.mazeRound!, this.mazeSlot, this.pending, this.paused);
+      if (feed) cameraBezel(ctx, feed, 1, this.paused);
       this.textMap.needsUpdate = true;
       return;
     }
@@ -621,21 +637,14 @@ export class ObservatoryScreen {
       glyph = this.jp;
     } else if (this.page === 'fault') {
       caption = '机台维护'; glyph = 'cool';
-    } else if (this.page === 'dial') {
-      caption = this.trip ? '遗迹远征 · 穿孔锁定' : this.dial === 'jp' ? '遗迹航向 · 入孔确定 JP' : '星仪观测 · 入孔停盘';
-      if (this.trip && !this.locked) {
-        const bridge = this.trip.game === 'bridge';
-        const hint = this.trip.round === 3 ? `末轮正中金线得 ${GOLD_AWARD[this.trip.game]} 球` : bridge ? '命中箭头可续抽' : '落入绿弧可续抽';
-        status = (bridge ? '穿孔锁定桥墩。' : '双星越近奖越高。') + hint;
-      }
     } else {
       caption = (this.resultCaption || caption) + ' · 揭晓';
     }
     if (this.paused && this.page !== 'idle') caption += ' · 暂停';
     if (this.tower && !this.credit) note = `${towerLevels(this.tower)} 层圆柱塔 · 面值 ${this.tower.payout} 球`;
     const showStarPockets = challenge && this.jp === 'star';
-    this.seal.visible = this.page !== 'dial' && !showStarPockets && !this.idleChest;
-    this.ring.visible = !showStarPockets && !this.trip && !this.idleChest;
+    this.seal.visible = !feed && !showStarPockets && !this.idleChest;
+    this.ring.visible = (!feed || this.page === 'dial') && !this.multiDraw && !showStarPockets && !this.trip && !this.idleChest;
     this.wheel.visible = this.page === 'dial' && !this.trip;
     if (this.activeSeal !== glyph) {
       this.activeSeal = glyph;
@@ -644,75 +653,48 @@ export class ObservatoryScreen {
     const gold = '#ffdf99';
     const accent = glyph === 'flame' || glyph === 'ember' || glyph === 'tower' ? '#ffb477' : '#91dbc9';
     const multi = this.multiDraw;
+    const lanes = this.companionIndices.length + 1;
+    const triple = lanes === 3;
+    const scale = triple ? 0.78 : multi ? 0.98 : 1.08;
+    const y = multi ? 201 : 198;
+    this.wheel.position.set(((triple ? 883 : multi ? 819 : 787) - W/2)*pixel, (H/2-y)*pixel, 0.02);
+    this.wheel.scale.setScalar(scale);
+    this.pointer.position.set(this.wheel.position.x, this.wheel.position.y + 151*pixel*scale, 0.028);
     for (const [i, lane] of this.companions.entries()) {
-      lane.wheel.visible = lane.pointer.visible = multi && i < this.companionIndices.length;
+      lane.wheel.visible = lane.pointer.visible = multi && i < lanes - 1;
       if (!lane.wheel.visible) continue;
-      const x = (this.companionIndices.length === 2 ? 189 + 299 * i : 245) - W / 2;
-      lane.wheel.position.set(x * pixel, glyphY, 0.02);
-      lane.pointer.position.set(x * pixel, glyphY + 151 * pixel, 0.028);
+      const x = (triple ? 411 + 236 * i : 511) - W / 2;
+      lane.wheel.position.set(x * pixel, this.wheel.position.y, 0.02);
+      lane.wheel.scale.setScalar(scale);
+      lane.pointer.position.set(x * pixel, this.pointer.position.y, 0.028);
     }
-    if (!this.captionHidden && !multi) {
-      ctx.fillStyle = accent;
-      ctx.fillRect(42, 43, 22, 4);
-      ctx.font = `bold 24px ${sans}`;
-      ctx.fillText(caption, 77, 54);
-    }
-    if (this.page === 'dial' && !this.trip && this.dial === 'mini' && this.sectorIndex !== undefined) {
-      const indices = [this.sectorIndex, ...this.companionIndices];
-      ctx.font = `bold 29px ${sans}`;
-      ctx.fillStyle = this.locked ? gold : '#e6fffd';
-      ctx.textAlign = 'center';
-      indices.forEach((index, i) => {
-        const x = i === 0 ? 787 : W / 2 + this.companions[i - 1]!.wheel.position.x / pixel;
-        ctx.fillText(dialSectors.mini[this.miniBand][index]!.label, x, 364, 238);
-      });
-      ctx.textAlign = 'left';
-    }
-    if (!this.supply.visible && !multi) {
-      ctx.fillStyle = '#fff0ce';
-      ctx.font = `bold 68px ${serif}`;
-      ctx.fillText(title, 39, 150, 558);
-      ctx.font = `500 36px ${sans}`;
-      ctx.fillStyle = '#f6e8ce';
-      fitLines(ctx, status, 43, 217, 546, 44);
-    }
-    if (this.page === 'dial' && this.trip) {
-      const { bank, multiplier, round } = this.trip;
-      const total = this.locked ? expeditionSample(this.trip, this.tripAngle).total : bank * multiplier;
-      for (let i = 0; i < 3; i++) {
-        ctx.fillStyle = i < round ? multiplier === 2 ? '#ff9e5c' : '#72edcc' : '#374f5b';
-        ctx.fillRect(42 + i * 65, 281, 56, 6);
+    if (feed) {
+      cameraBezel(ctx, feed, lanes, this.paused);
+      this.paintTransmission(ctx, feed, title, status, lanes);
+    } else {
+      if (!this.captionHidden) {
+        ctx.fillStyle = accent;
+        ctx.fillRect(42, 43, 22, 4);
+        ctx.font = `bold 24px ${sans}`;
+        ctx.fillText(caption, 77, 54);
       }
-      ctx.font = `bold 32px ${sans}`; ctx.fillStyle = accent;
-      ctx.fillText(`第 ${round} / 3 轮`, 43, 327);
-      ctx.fillStyle = gold;
-      ctx.fillText(`累计 ${total} 球`, 260, 327);
-      if (!this.credit) {
-        const pace = this.trip.game === 'bridge' ? '越近桥心，光球越快' : '双星越近，转速越快';
-        note = this.locked ? '本局结束后，奖球从上轨发出' : pace + ' · 穿孔锁定';
-        if (multiplier === 2) note += ' · 已含翻倍';
+      if (!this.supply.visible) {
+        ctx.fillStyle = '#fff0ce'; ctx.font = `bold 68px ${serif}`;
+        ctx.fillText(title, 39, 150, 558);
+        ctx.font = `500 36px ${sans}`; ctx.fillStyle = '#f6e8ce';
+        fitLines(ctx, status, 43, 217, 546, 44);
       }
-    }
-    if (challenge) {
-      ctx.fillStyle = accent; ctx.font = `bold 26px ${sans}`;
-      if (this.jp === 'star') {
-        this.paintStarPockets(ctx);
-        ctx.fillStyle = '#43525e'; ctx.fillRect(43, 275, 318, 5);
-        ctx.fillStyle = accent; ctx.fillRect(43, 275, 318 * Math.min(1, this.progress / STAR_TOWER_RELEASE_BALLS), 5);
-      } else {
-        for (let i = 0; i < 3; i++) {
-          ctx.fillStyle = i < this.progress ? accent : '#43525e';
-          ctx.fillRect(43 + i * 22, 275, 18, 5);
-        }
+      if (challenge) {
+        if (this.jp === 'star') this.paintStarPockets(ctx);
+        ctx.fillStyle = accent; ctx.font = `bold 26px ${sans}`;
+        const stage = this.jp === 'ember' ? `已通过 ${this.progress} 段` : `塔内 ${this.progress}/${STAR_TOWER_RELEASE_BALLS} 球`;
+        const award = this.gained === undefined ? '' : this.gained ? ` · +${this.gained} 球` : ' · 收塔';
+        ctx.fillText(this.pocket === undefined ? stage : `${stage}　落入 ${this.pocket + 1} 号孔${award}`, 43, 312, 545);
       }
-      ctx.fillStyle = accent;
-      const stage = this.jp === 'ember' ? `已通过 ${this.progress} 段` : `塔内 ${this.progress}/${STAR_TOWER_RELEASE_BALLS} 球`;
-      const award = this.gained === undefined ? '' : this.gained ? ` · +${this.gained} 球` : ' · 收塔';
-      ctx.fillText(this.pocket === undefined ? stage : `${stage}　落入 ${this.pocket + 1} 号孔${award}`, 43, 312, 545);
-    }
-    if (!multi && note && (!this.supply.visible || note !== this.energy)) {
-      ctx.fillStyle = this.credit ? gold : '#c5d7d6'; ctx.font = `24px ${sans}`;
-      ctx.fillText(note, 43, 357, 545);
+      if (note && (!this.supply.visible || note !== this.energy)) {
+        ctx.fillStyle = this.credit ? gold : '#c5d7d6'; ctx.font = `24px ${sans}`;
+        ctx.fillText(note, 43, 357, 545);
+      }
     }
     this.meter(42, 207, '蓄能', this.charge, MINI_DRAW_CHARGE, '#91dbc9');
     this.meter(282, 173, '点火', this.ignition, 3, '#ffba77');
@@ -735,6 +717,72 @@ export class ObservatoryScreen {
     }
     this.textMap.needsUpdate = true;
     this.animateGlass();
+  }
+
+  private paintTransmission(c: CanvasRenderingContext2D, feed: Feed, title: string, status: string, lanes: number) {
+    const challenge = feed === 'ember' || feed === 'star';
+    const label = challenge ? '轮盘实况' : feed === 'rail' ? '双轨接球' : '单孔实况';
+    c.save();
+    if (!this.captionHidden) {
+      c.fillStyle = '#78f5db';
+      c.font = `bold 26px ${sans}`;
+      c.fillText(this.paused ? '机台暂停' : '●  ' + label, 42, 43);
+    }
+    if (challenge) {
+      c.fillStyle = '#ffdf99'; c.font = `bold 50px ${serif}`;
+      c.fillText(title, 385, 118, 580);
+      c.font = `bold 30px ${sans}`; c.fillStyle = '#eef6eb';
+      c.fillText(status, 385, 168, 580);
+      if (feed === 'star') {
+        c.fillStyle = '#81eaf5';
+        c.fillText('塔内 ' + this.progress + ' 球    ·    各孔下次奖励', 385, 220, 570);
+        c.font = `bold 24px ${sans}`;
+        this.starPockets.forEach((amount,i) => {
+          const x = 385 + Math.floor(i/3)*146, y = 262 + i%3*40;
+          c.fillStyle = i === this.lastStarPocket ? '#ffe99e' : amount ? '#bce4f9' : '#ffac6f';
+          c.fillText((i+1) + '  ' + (amount ? '+' + amount : '收塔'), x, y, 124);
+        });
+      } else {
+        c.font = `bold 28px ${sans}`;
+        for (let i=0;i<3;i++) {
+          c.fillStyle = i < this.progress ? '#ffb447' : '#375365';
+          c.fillRect(385 + i*185,235,160,8);
+          c.fillStyle = i < this.progress ? '#ffe4a6' : '#bcd4db';
+          c.fillText('第 ' + (i+1) + ' 段', 412 + i*185, 287);
+        }
+      }
+    } else if (lanes === 1) {
+      c.textAlign = 'center'; c.fillStyle = '#ffe1a5';
+      c.font = `bold 42px ${serif}`; c.fillText(title, 466, 134, 205);
+      c.fillStyle = '#ecfbff'; c.font = `bold 28px ${sans}`;
+      if (this.trip) {
+        const { bank, multiplier, round, game } = this.trip;
+        const total = this.locked ? expeditionSample(this.trip, this.tripAngle).total : bank * multiplier;
+        c.fillText('第 ' + round + ' / 3 轮',466,193);
+        c.fillText('累计 ' + total + ' 球',466,237,199);
+        c.fillStyle = '#82f0db'; c.font = `bold 24px ${sans}`;
+        c.fillText(this.locked ? status : round === 3 ? '金线 ' + GOLD_AWARD[game] + ' 球' :
+          game === 'bridge' ? '箭头续抽' : '绿弧续抽',466,303,207);
+      } else {
+        c.fillText(this.locked ? '已锁定' : status,466,212,204);
+        c.font = `bold 25px ${sans}`; c.fillStyle = '#87e9df';
+        c.fillText(this.locked ? '双轨接球' : '穿孔停盘',466,270);
+      }
+    } else {
+      c.font = `bold 27px ${sans}`; c.fillStyle = '#ffdf99';
+      c.fillText(title,600,48,372);
+    }
+    if (!challenge && !this.trip && this.sectorIndex !== undefined) {
+      const options = this.dial === 'mini' ? dialSectors.mini[this.miniBand] : dialSectors[this.dial];
+      c.font = `bold 30px ${sans}`;
+      c.fillStyle = this.locked ? '#ffe19b' : '#e6fffd';
+      c.textAlign = 'center';
+      [this.sectorIndex, ...this.companionIndices].forEach((index,i) => {
+        const x = W/2 + (i === 0 ? this.wheel : this.companions[i-1]!.wheel).position.x / pixel;
+        c.fillText(options[index]!.label,x,365,209);
+      });
+    }
+    c.restore();
   }
 
   private paintStarPockets(ctx: CanvasRenderingContext2D) {
@@ -772,6 +820,7 @@ export class ObservatoryScreen {
 
   dispose() {
     for (const { wheel } of this.companions) (wheel.material as THREE.Material).dispose();
+    this.live.dispose();
     this.frontDrop.dispose();
     this.forgeView?.dispose();
     this.maze?.dispose();

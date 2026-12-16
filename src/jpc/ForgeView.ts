@@ -71,20 +71,19 @@ function hoop(radius: number, y: number, thickness = 0.035) {
 // with the same geometry, materials and ball poses. It never runs a second draw.
 export class ForgeView {
   readonly machine = new THREE.Group();
-  readonly monitor = new THREE.Group();
+  readonly assembly = new THREE.Group();
   private readonly rotor = new THREE.Group();
   private readonly labels: THREE.Mesh[] = [];
   private readonly seated: THREE.Mesh[] = [];
   private readonly moving: THREE.Mesh[] = [];
   private readonly shadows: THREE.Mesh[] = [];
-  private readonly mirrors: [THREE.Object3D, THREE.Object3D][] = [];
   private readonly flare = new THREE.Mesh(new THREE.RingGeometry(0.39, 0.425, 40),
     new THREE.MeshBasicMaterial({ color: 0xfff399, transparent: true, toneMapped: false, depthWrite: false }));
   private lastHit = -10;
   private count = 0;
 
-  constructor(pixel: number) {
-    const assembly = new THREE.Group();
+  constructor() {
+    const assembly = this.assembly;
     const gold = standard(0xf2b84c, 0.63);
     const enamel = standard(0x173348);
     const lamp = new THREE.MeshBasicMaterial({ color: 0xffdc70, toneMapped: false });
@@ -152,27 +151,7 @@ export class ForgeView {
     }
     this.machine.add(assembly);
     this.machine.rotation.x = FORGE.tilt;
-    const projection = assembly.clone(true);
-    projection.rotation.x = 1.16;
-    this.monitor.add(projection);
-    this.monitor.position.set(169 * pixel, 12 * pixel, 0.36);
-    this.monitor.scale.set(113 * pixel, 113 * pixel, 0.14);
-    this.monitor.visible = false;
-    const originals: THREE.Object3D[] = [];
-    assembly.traverse(o => originals.push(o));
-    let i = 0;
-    // The raised glass belongs on the cabinet. Omit it from the close-up so
-    // the lip stays inside the physical display frame, even in profile.
-    const invisible = new THREE.MeshBasicMaterial({ visible: false });
-    projection.traverse(copy => {
-      const original = originals[i++]!;
-      if (original === casting && copy instanceof THREE.Mesh) {
-        copy.material = [plate, invisible, casting.material[2]];
-      }
-      if (original !== assembly) this.mirrors.push([original, copy]);
-    });
-
-    // Chute and brass suspension are on the cabinet only, clear of the monitor.
+    // Only the player camera sees the chute above the live overhead lens.
     const { x, y, z } = FORGE.release;
     this.machine.add(new THREE.Mesh(mergeGeometries([
       new THREE.CylinderGeometry(0.35, 0.35, 0.64, 24, 1, true).translate(x,y+0.55,z),
@@ -212,16 +191,6 @@ export class ForgeView {
       this.flare.position.set(well.x, 0.035, well.z);
       this.flare.material.opacity = 1 - age / 0.8;
       this.flare.scale.setScalar(1 + age * 0.45);
-    }
-    this.monitor.visible = !!board;
-    if (!board) return;
-    for (const [original, copy] of this.mirrors) {
-      copy.visible = original.visible;
-      if (copy.visible) {
-        copy.position.copy(original.position);
-        copy.quaternion.copy(original.quaternion);
-        copy.scale.copy(original.scale);
-      }
     }
   }
 

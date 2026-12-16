@@ -138,6 +138,7 @@ export class SingleHoleView {
   private readonly lamps = new THREE.MeshBasicMaterial({ color: 0x8bbfb3, toneMapped: false });
   private readonly rimLights: OrbitLights;
   private ballCollected = false;
+  get drawBallPosition() { return this.ball.position; }
   private readonly mouthLight = new THREE.MeshStandardMaterial({ color: 0xf1cc8c, emissive: 0xffb35c, emissiveIntensity: 0.35 });
   private readonly reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 

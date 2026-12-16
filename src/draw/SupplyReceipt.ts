@@ -208,7 +208,7 @@ export class SupplyReceipt {
   }
 
   tick(dt: number, still: boolean, idle: boolean, charge: number, compact: boolean,
-    trip: Trip | undefined, angle: number, locked: boolean) {
+    trip: Trip | undefined, angle: number, locked: boolean, live = false) {
     this.clock += dt;
     this.animateFlights(dt, still);
     this.stripLife = Math.max(0, this.stripLife - dt);
@@ -227,9 +227,10 @@ export class SupplyReceipt {
     const panel = this.marquee.mesh;
     panel.visible = this.visible;
     if (this.current) {
-      panel.scale.setScalar(compact ? 0.57 : 1);
-      panel.position.x = compact ? -210 * this.pixel : 0;
-      panel.position.y = (compact ? 113 : 62) * this.pixel;
+      // Preserve the physical lens and all moving targets, including three simultaneous dials.
+      panel.scale.setScalar(live ? 0.52 : compact ? 0.57 : 1);
+      panel.position.x = (live ? -92 : compact ? -210 : 0) * this.pixel;
+      panel.position.y = (live ? -181 : compact ? 113 : 62) * this.pixel;
       if (this.clock - this.lastMarquee >= 1 / 24 || (this.age >= OPEN_AT && this.age - dt < OPEN_AT)) {
         this.paintReward(still);
         this.lastMarquee = this.clock;

@@ -156,7 +156,8 @@ export class PushTableExperiment {
     this.scene.fog = new THREE.FogExp2(0x111e2b, 0.012);
     const key = new THREE.DirectionalLight(0xffe0ad, 3.05);
     key.position.set(-5, 9, 6);
-    this.scene.add(new THREE.HemisphereLight(0xc5dfee, 0x564239, 1.58), key);
+    const sky = new THREE.HemisphereLight(0xc5dfee, 0x564239, 1.58);
+    this.scene.add(sky, key);
     this.accent.position.set(5, 5, -7);
     this.scene.add(this.accent);
 
@@ -166,7 +167,7 @@ export class PushTableExperiment {
     this.createBallTower();
     this.scene.add(...UPPER_RAILS.map((rail) => this.createFeedRailView(rail)));
     const { ember, star } = this.jackpotBoards;
-    const forge = this.cabinet.screen.installForge();
+    const { machine: forge, assembly } = this.cabinet.screen.installForge();
     for (const [view, mount] of [
       [this.cabinet.group, MECHANISM_MOUNTS.ring],
       [ember.group, MECHANISM_MOUNTS.ember],
@@ -176,6 +177,9 @@ export class PushTableExperiment {
       view.position.set(mount.x, mount.y, mount.z);
       view.scale.setScalar(mount.scale);
     }
+    this.cabinet.screen.live.connect({
+      ring: this.cabinet.group, star: star.group, ember: ember.group, forge: assembly,
+    }, [key, sky, this.accent]);
     this.cabinet.displayGroup.scale.setScalar(SCREEN_MOUNT.scale);
     this.cabinet.displayGroup.position.set(0, SCREEN_MOUNT.y, SCREEN_MOUNT.z);
     this.cabinet.displayGroup.rotation.x = SCREEN_MOUNT.rake;
@@ -548,7 +552,13 @@ export class PushTableExperiment {
     const shot = this.director.orbiting ? 'free' : this.director.current;
     const canvas = this.renderer.domElement;
     if (canvas.dataset.shot !== shot) canvas.dataset.shot = shot;
-    this.cabinet.screen.renderIfDirty();
+    const screen = this.cabinet.screen;
+    screen.renderIfDirty();
+    const feed = screen.feed;
+    if (canvas.dataset.feed !== (feed ?? '')) canvas.dataset.feed = feed ?? '';
+    screen.live.render(this.renderer, this.scene, time, feed, this.renderedQuality, this.paused,
+      this.director.moving || shot === 'screen' || shot === 'play' || shot === 'cabinet' || shot === 'free',
+      this.cabinet.drawBallPosition);
     this.renderer.render(this.scene, this.camera);
     if (time - this.lastSnapshot >= 250) {
       this.lastSnapshot = time;

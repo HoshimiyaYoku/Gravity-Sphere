@@ -76,7 +76,13 @@ export class JackpotWheelView {
     const rimTop = new THREE.Mesh(new THREE.TorusGeometry(outerRadius + 0.02, 0.046, 7, 64), rim);
     rimTop.rotation.x = Math.PI / 2;
     rimTop.position.y = wallTop * 0.8;
-    this.group.add(base, hub, guides, rimTop, this.rotor);
+    // A dark lining below the sensor keeps the brass housing from looking
+    // like a seated ball in an overhead shot.
+    const liner = new THREE.Mesh(new THREE.RingGeometry(innerRadius-0.1, outerRadius+0.06, 48),
+      new THREE.MeshBasicMaterial({ color: 0x052434, toneMapped: false }));
+    liner.rotation.x = -Math.PI/2;
+    liner.position.y = floorY + 0.01;
+    this.group.add(liner, base, hub, guides, rimTop, this.rotor);
 
     const dial = document.createElement('canvas');
     dial.width = dial.height = 1152;
