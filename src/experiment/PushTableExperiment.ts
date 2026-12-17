@@ -16,7 +16,7 @@ import { CameraDirector, type CameraMode, type Shot } from '../art/CameraDirecto
 import { SingleHoleView } from '../draw/SingleHoleView';
 import { JackpotWheelView } from '../jpc/JackpotWheelView';
 import { PIECES, PIECE_SHAPES, type PieceShape, type ShapeSelection } from './pieces';
-import { backingRearZ, CATCH_FLOOR_Y, cylinderTowerBalls, ballTowerLayout, TRAY_FRONT_Z, PUSHER_BOX, SIDE_WINGS, STAGES, TABLE_BOXES, TRAY_GUARD, TRAY_WINGS, createLowerDeckMeshData, type FeedSide, type TableBox } from './tableLayout';
+import { backingRearZ, CATCH_FLOOR_Y, cylinderTowerBalls, ballTowerLayout, TRAY_FRONT_Z, PUSHER_BOX, FEED_BACKSTOP, SIDE_WINGS, STAGES, TABLE_BOXES, TRAY_GUARD, TRAY_WINGS, createLowerDeckMeshData, type FeedSide, type TableBox } from './tableLayout';
 import { TableSimulation, type ExperimentEvent } from './TableSimulation';
 
 export type { ExperimentEvent } from './TableSimulation';
@@ -457,7 +457,7 @@ export class PushTableExperiment {
     glass.forceSinglePass = true;
     const clear = glass.clone();
     clear.opacity = 0.012;
-    for (const panes of [...SIDE_WINGS, TRAY_WINGS, TRAY_GUARD]) {
+    for (const panes of [...SIDE_WINGS, [...TRAY_WINGS, FEED_BACKSTOP], TRAY_GUARD]) {
       const vertices = panes.flatMap(({ face }) => face.flat());
       const indices = panes.flatMap((_, i) => {
         const base = 4 * i;

@@ -158,6 +158,16 @@ const wingHeight = table.lower.topY + MAX_TOWER_LEVELS * spherePitch + 0.60;
 const inlet = upperRailGeometry('playerLeft');
 const inletZ = inlet.start[2] + (Math.abs(inlet.start[0]) - halfWidth) / Math.tan(inlet.yaw);
 const windowHalfWidth = 0.55;
+
+// Close the exposed top of the fixed cover at its front edge, behind both rail mouths.
+const coverFrontZ = table.upper.rearZ + 0.62;
+const coverTop = table.upper.topY + railHeight;
+const backstopTop = inlet.start[1] + 0.77;
+export const FEED_BACKSTOP: GuardPane = {
+  face: [[-halfWidth, coverTop, coverFrontZ], [-halfWidth, backstopTop, coverFrontZ],
+    [halfWidth, backstopTop, coverFrontZ], [halfWidth, coverTop, coverFrontZ]],
+  outward: [0, 0, -0.05],
+};
 const slotLintelY = table.lower.topY + 1.42;
 
 const shoulderY = 3.65;
@@ -213,7 +223,7 @@ export const TABLE_BOXES: ReadonlyArray<{ box: TableBox; material: TableMaterial
     backingRearZ(0) - railThickness, backingRearZ(0)), material: 'rail' },
   // The fixed cover strips balls from the retreating slab before they can lodge in the rear corners.
   { box: boxAcrossZ(table.width, pusherTopY(0) + 0.025, table.upper.topY + railHeight,
-    backingRearZ(0), table.upper.rearZ + 0.62), material: 'rail' },
+    backingRearZ(0), coverFrontZ), material: 'rail' },
   ...[-1, 1].flatMap((side) => sideRails.map(([rear, front, top]) => ({
     box: boxAcrossZ(railThickness, -0.22, top, rear, front, side * (halfWidth + railThickness / 2)),
     material: 'rail' as const,
