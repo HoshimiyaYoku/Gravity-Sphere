@@ -94,10 +94,12 @@ export function createObservatoryCabinet() {
   for (const rail of UPPER_RAILS) {
     const { start: [x, y, zz] } = upperRailGeometry(rail);
     const side = Math.sign(x);
-    box(enamel, x + side * 0.15, y - 0.26, (zz + z) / 2, 0.2, 0.21, zz - z);
-    box(brass, x + side * 0.15, y - 0.13, (zz + z) / 2, 0.064, 0.044, zz - z);
-    box(copper, x, y - 0.12, zz, 0.51, 0.11, 0.32);
-    box(enamel, x, (y + 2.55) / 2, z + 0.39, 0.25, y - 2.45, 0.29);
+    // Cantilever the feed socket from outside the restoration wheel.
+    const support = x + side * 0.95;
+    box(enamel, support, y - 0.26, (zz + z) / 2, 0.2, 0.21, zz - z);
+    box(brass, support, y - 0.13, (zz + z) / 2, 0.064, 0.044, zz - z);
+    box(copper, x + side * 0.4, y - 0.12, zz, 1.31, 0.11, 0.32);
+    box(enamel, support, (y + 2.55) / 2, z + 0.39, 0.25, y - 2.45, 0.29);
   }
 
   // One closed lower body runs beneath the catch tray and both side stations.

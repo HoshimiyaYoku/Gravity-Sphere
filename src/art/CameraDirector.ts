@@ -20,7 +20,7 @@ export function shotPose(shot: Shot, aspect: number, height = 7.34): Pose {
     return makePose(new Vector3(0, 9.72, 15.1), new Vector3(0, 3.26, 1.7), fit(54, 0.305));
   }
   if (shot === 'gallery') {
-    return makePose(new Vector3(0.48, 5.2, -2.22), new Vector3(1.96, 2.28, -5.72), fit(23, 0.436));
+    return makePose(new Vector3(1.97, 2.72, -4.07), new Vector3(2.10, 2.31, -5.72), fit(41, 1.24));
   }
   if (shot === 'sky') {
     return makePose(new Vector3(0, 5.67, 0.5), new Vector3(0, 10.46, -4.76), fit(43, 0.79));
