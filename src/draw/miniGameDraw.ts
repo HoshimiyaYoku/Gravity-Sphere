@@ -11,12 +11,13 @@ export type MiniGameBall = keyof typeof MINI_GAME_BALLS;
 export const MINI_DRAW_CHARGE = 8;
 export const MINI_DRAW_INTERVAL = 4;
 export const FRONT_CHARGE_CHANCE = 0.20;
+// Trial: +6 orange shares taken only from the smallest supply. No change to purple or exploration.
 // Integer shares in the order shown in the supply guide. One roll at full charge.
 const supplies = ['wheel', 'explore', 'balance', 3, 6, 10, 20, 50] as const;
 const shares = {
-  low:  [20, 4, 2, 31, 20, 15, 6, 2],
-  base: [25, 5, 2, 25, 20, 15, 6, 2],
-  high: [33, 8, 2, 14, 18, 15, 6, 4],
+  low:  [20, 4, 8, 25, 20, 15, 6, 2],
+  base: [25, 5, 8, 19, 20, 15, 6, 2],
+  high: [33, 8, 8, 8, 18, 15, 6, 4],
 } as const;
 
 export function energyDraw(roll: number, band: PrizeBand) {

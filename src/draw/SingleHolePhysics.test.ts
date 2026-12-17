@@ -176,9 +176,9 @@ it('allocates the three published chest tables without changing the physical dra
     }
     return totals;
   };
-  expect(counts('base')).toEqual({ wheel: 25, explore: 5, balance: 2, 3: 25, 6: 20, 10: 15, 20: 6, 50: 2 });
-  expect(counts('low')).toEqual({ ...counts('base'), wheel: 20, explore: 4, 3: 31 });
-  expect(counts('high')).toEqual({ ...counts('base'), wheel: 33, explore: 8, 3: 14, 6: 18, 50: 4 });
+  expect(counts('base')).toEqual({ wheel: 25, explore: 5, balance: 8, 3: 19, 6: 20, 10: 15, 20: 6, 50: 2 });
+  expect(counts('low')).toEqual({ ...counts('base'), wheel: 20, explore: 4, 3: 25 });
+  expect(counts('high')).toEqual({ ...counts('base'), wheel: 33, explore: 8, 3: 8, 6: 18, 50: 4 });
 });
 
 it('keeps the advertised 24 independent purple sectors', () => {
