@@ -3,16 +3,23 @@ const { chromium } = require('playwright-core');
 const assert = require('node:assert/strict');
 const seconds = Number(process.argv[2] || 1800);
 const batch = Number(process.argv[3] || 6);
-const opening = Number(process.argv[4] || 240);
-assert([240, 1000].includes(opening), 'opening must be 240 or 1000');
+const preset = process.argv[4] || '240';
+const hall = /^hall:(\d{1,10}):([123])$/.exec(preset);
+const opening = hall ? preset : Number(preset);
+assert(hall ? Number(hall[1]) <= 0xffffffff : [240,1000].includes(opening),
+  'opening must be 240, 1000 or hall:<uint32>:<1-3>');
 
 async function run(browser) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   page.on('crash', () => errors.push('renderer crash'));
-  await page.goto('http://127.0.0.1:4287/?opening=' + opening);
-  await page.waitForFunction(n => Number(document.querySelector('#active-balls').textContent) === n, opening);
+  const query = hall ? 'hall=' + hall[1] + '&seat=' + hall[2] : 'opening=' + opening;
+  await page.goto('http://127.0.0.1:4287/?' + query);
+  const count = hall
+    ? parseInt(await page.locator('[data-seat="' + hall[2] + '"][aria-pressed=true] b').innerText(),10)
+    : opening;
+  await page.waitForFunction(n => Number(document.querySelector('#active-balls').textContent) === n, count);
   await page.selectOption('#feed-count', String(batch));
   await page.evaluate(() => {
     window.playEvents = [];

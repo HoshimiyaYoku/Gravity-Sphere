@@ -49,6 +49,12 @@
           <img src="./src/art/icons/tower.svg" alt="" />
           <span id="lift-title"></span><strong id="lift-value"></strong><span id="lift-height"></span>
         </div>
+        <div id="seat-row" role="group" aria-label="挑选一台星仪，投球或启动推块后入座" hidden>
+          <button data-seat="1" type="button"><span>01</span><b></b><small></small></button>
+          <button data-seat="2" type="button"><span>02</span><b></b><small></small></button>
+          <button data-seat="3" type="button"><span>03</span><b></b><small></small></button>
+          <button id="next-row" type="button" aria-label="换一排机台"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10a9 9 0 0 1 16-4l2 3m0-6v6h-6M21 14a9 9 0 0 1-16 4l-2-3m0 6v-6h6"/></svg>换排</button>
+        </div>
         <button type="button" id="resume" hidden>继续游玩</button>
       </div>
       <section id="jpc-controls" class="tape" aria-label="机台抽选">
@@ -168,6 +174,9 @@
             <p class="debug-note">紫球从正面落下，等星盘揭晓才计数。点火 +1 或 +2 都会清零连空。其余奖照发，连空达标再送一颗金球，已有火种保留。把金球推出正面即可开启 JPC。</p>
             <p class="debug-note">多盘从左到右计算。普通球、配重盘和直接试转不计。调整后保留连空，下颗紫球结算时生效。</p>
             <button type="button" id="purple-default" class="button">恢复为 12 颗</button>
+            <h3>挑选机台</h3>
+            <p>点选号码查看真实台面，换排会重新生成三台。球数包含蓝球和橙球，已有金塔另计。金塔标的是塔值，推出后按金球正面落下的面值逐颗入账。选台不会改变账户、点火进度和 JP 奖池。</p>
+            <p>首次投球、启动推块或直接试玩抽选后入座。再次选台会清空当前台面与未发奖励，入口在「试玩与调试」。</p>
             <h3>投球</h3>
             <label class="adaptive-feed">
               <input type="checkbox" id="adaptive-feed" checked />
@@ -219,10 +228,11 @@
               <details>
                 <summary>如何读这张图</summary>
                 <p>横轴显示本页最近 30 分钟，虚线代表收支平衡。净收支为正面回收加球塔入账再减实投，含试玩回收，补球不计。最大回落是从先前高点下滑的最大球数。低于峰值期间可能有回收。</p>
-                <p>时间从打开本页起算，暂停、后台和压测不计。表内只统计正面推出的配重球和已赚取的资格球，盘数按排队后实际开抽计算。直接试盘和测试金球不计。刷新后图表重开，账户保留。</p>
+                <p>本页计时不含选台、暂停、后台和压测。表内只统计正面推出的配重球和已赚取的资格球，盘数按排队后实际开抽计算。直接试盘和测试金球不计。刷新后图表重开，账户保留。</p>
               </details>
             </section>
             <h3>本机球账户</h3>
+            <p id="seat-record" class="debug-note"></p>
             <p id="account-hint" class="debug-note"></p>
             <dl>
               <div><dt>投入</dt><dd id="account-spent">0</dd></div>
@@ -249,6 +259,7 @@
           <section id="tests" hidden>
             <h3>独立试玩</h3>
             <p>试玩会实际发奖。重置会清空台面和未发奖励，保留本机账户与修复记录。</p>
+            <button type="button" id="hall-reset" class="button">清空台面并重新选台</button>
             <div id="test-picks" class="test-grid">
               <button id="test-ember" class="button" type="button">余烬三段 JP</button>
               <button id="test-star" class="button" type="button">星轨叠塔 JP</button>

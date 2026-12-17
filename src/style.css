@@ -523,3 +523,51 @@ dd, .metric strong { color: var(--gold); font-variant-numeric: tabular-nums }
 .ribbon[data-size=moment] { top:9% }
 .ribbon[data-size=moment]:is([data-icon=maze],[data-icon=waterfall]) { top:90% }
 .ribbon[data-size=moment] b { color:var(--edge) }
+
+/* Machine numbers stay outside the front lip, on the lower glass. */
+#seat-row {
+  position:absolute; bottom:1.1%; left:50%; translate:-50% 0;
+  display:grid; width:min(96%,605px); grid-template-columns:repeat(3,minmax(0,1fr)) auto;
+  gap:clamp(4px,1cqw,9px); height:clamp(40px,9cqh,64px);
+  font-size:clamp(12px,min(3.5cqw,2.5cqh),17px);
+  filter:drop-shadow(0 3px 7px #010711c4);
+}
+#seat-row button {
+  min-width:0; padding:0 .35em; position:relative;
+  background:linear-gradient(#1c3548fa,#081928fc);
+  border:1px solid #77919e; border-radius:7px;
+  box-shadow:inset 0 0 0 2px #06121c,inset 0 0 0 3px #48849a55;
+}
+#seat-row [data-seat] {
+  display:grid; grid-template-columns:auto 1fr; gap:0 .24em;
+  align-content:center; align-items:center; line-height:1.23; white-space:nowrap;
+}
+#seat-row [data-seat] span {
+  grid-row:span 2; font:1.19em var(--figures); color:#eed199;
+  border-right:1px solid #eed19966; padding-right:.31em;
+}
+#seat-row b { font-size:1.03em; color:#fff3d5; font-variant-numeric:tabular-nums }
+#seat-row small { color:#a4e7ef; font-size:.89em }
+#seat-row [data-kind=tower] small { color:#ffdb75 }
+#seat-row [data-kind=orange] small { color:#ffb276 }
+#seat-row [aria-pressed=true] {
+  background:linear-gradient(120deg,#135768,#123746 66%,#205467);
+  border-color:#ffe3a2;
+  box-shadow:inset 0 0 0 2px #09232c,inset 0 0 0 3px #fedf9d,0 0 12px #febc5b66;
+}
+#seat-row [aria-pressed=true]::after {
+  content:''; position:absolute; top:-6px; left:50%; width:9px; height:9px;
+  background:#ffe4a0; transform:translateX(-50%) rotate(45deg);
+  box-shadow:0 0 8px #feaf41;
+}
+#next-row { display:grid; justify-items:center; align-content:center; font-size:.92em; color:var(--ice); width:3.4em }
+#next-row svg { width:1.35em; height:1.35em }
+#hall-reset { width:100%; margin:0 0 12px }
+@container (max-width:350px) {
+  #seat-row { gap:3px }
+  #seat-row [data-seat] { padding-inline:4px; column-gap:1px }
+  #seat-row [data-seat] span { font-size:1em; padding-right:3px }
+}
+@container (max-height:455px) {
+  #scene:has(~ #seat-row:not([hidden])) { height:calc(100% - 30px) }
+}

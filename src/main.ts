@@ -3,6 +3,8 @@ import { PlaySession } from './core/PlaySession';
 import { sessionReadout } from './art/SessionReadout';
 import { playerConsole, setReadout } from './art/PlayerConsole';
 import { FORGE } from './jpc/Forge';
+import { SeatChooser, hallSeed } from './art/SeatChooser';
+import type { Opening } from './experiment/OpeningRack';
 import { cameraModes, type CameraMode } from './art/CameraDirector';
 import { SessionRhythm } from './draw/SessionRhythm';
 import { rewardIcons, supplyIcon, type SupplyReward } from './draw/rewardArt';
@@ -228,6 +230,12 @@ async function boot(): Promise<void> {
   let balanceStock = 0;
   let collectedGoldThisFrame = 0;
   let ordinaryTowerValue = 0;
+  const seats = new SeatChooser(rack => resetTable(rack));
+  function sitDown() {
+    if (!seats.browsing) return;
+    seats.close();
+    appendLog(seats.number + ' 号台 · 已入座');
+  }
 
   function waitingDraws() {
     return { jp: account.pendingJpc + testPending, balance: Math.floor(balanceStock / 3), mini: pendingWheels, trip: expeditions };
@@ -458,6 +466,7 @@ async function boot(): Promise<void> {
     setReadout('weight', balanceProgress + '/3');
     setReadout('stack', ordinaryTowerValue + '/150');
     setReadout('queue', queue ? '待处理' : '记录');
+    seats.show(!snapshot.paused && !tour);
     const tip = !snapshot.drive ? '选择左右轨道投球，启动推块推进球群' : '把彩色球推出正面，开启抽选';
     const warning = account.available < Number(feedCount.value) ? '余额不足，请补球或减少投球数' : '';
     const current = jpc.idle ? '' : element('jpc-status').textContent || '';
@@ -465,7 +474,7 @@ async function boot(): Promise<void> {
     const lifting = experiment.cabinet.screen.drawHeld;
     const liftLabel = lifting ? (jpc.idle ? '升塔演出' : '抽选暂停') + (experiment.risingTower ? ' · 金球推出正面后入账' : ' · 镜头返回中') : '';
     setReadout('live-caption', liftLabel || current
-      || stress || warning || queue || towerText || tip);
+      || stress || warning || (seats.browsing && !tour ? '点选机台看存量 · 投球或启动推块即入座' : '') || queue || towerText || tip);
     if (jpc.ignitionProgress) pending.push(`点火 ${jpc.ignitionProgress}/3`);
     if (balanceStock % 3) pending.push(`配重 ${balanceProgress}/3`);
     if (ordinaryTowerValue) pending.push(`普通塔 ${ordinaryTowerValue}/150`);
@@ -506,7 +515,7 @@ async function boot(): Promise<void> {
         experiment.cabinet.screen.setTowerCredit(collectedGoldThisFrame, account.balance);
         collectedGoldThisFrame = 0;
       }
-      if (!stressMode && !document.hidden) session.advance(Math.min(seconds, 0.5), account.net);
+      if (!stressMode && !seats.browsing && !document.hidden) session.advance(Math.min(seconds, 0.5), account.net);
       showSession();
       // Only the draw clock stops. Table, sensors and accounting continue normally.
       if (tour && (experiment.risingTower || !jpc.idle)) stopTour();
@@ -532,7 +541,7 @@ async function boot(): Promise<void> {
         vault.add(energyDraw(chargeRandom.next(), rhythm.band));
       }
       vault.tick(seconds, beginChest, deliverSupply, !!jpc.trial || experiment.cabinet.screen.revealingPrize || experiment.cabinet.screen.multiDraw);
-      if (!stressMode && jpc.idle) {
+      if (!stressMode && !seats.browsing && jpc.idle) {
         const gold = account.nextGold;
         if (!qualificationSource && gold && experiment.requestQualification()) {
           qualificationSource = gold;
@@ -821,6 +830,11 @@ async function boot(): Promise<void> {
   });
   const debug = element<HTMLInputElement>('debug-lines');
   debug.addEventListener('change', () => experiment.setDebugVisible(debug.checked));
+  // Direct draw and payout tests can change the table too. A purely visual
+  // repair tour leaves all three original beds available.
+  document.querySelectorAll<HTMLButtonElement>(
+    '#test-picks button:not(#test-restore), .machine-trials button[id], #qualify, #ball-tower, #tower-star, #test-payout',
+  ).forEach(button => button.addEventListener('click', sitDown, { capture:true }));
   element('ball-tower').addEventListener('click', () => experiment.requestTower());
   for (const id of ['ember', 'star'] as const) {
     element('test-' + id).addEventListener('click', () => { if (!stressMode) jpc.previewChallenge(id); });
@@ -838,9 +852,13 @@ async function boot(): Promise<void> {
 
   autoButton.addEventListener('click', () => {
     if (experiment.autoFeeding) stopAutoFeed();
-    else if (!stressMode) experiment.startAutoFeed(reservePlayerBatch);
+    else if (!stressMode) {
+      sitDown();
+      experiment.startAutoFeed(reservePlayerBatch);
+    }
   });
   drive.addEventListener('click', () => {
+    sitDown();
     stopAutoFeed();
     experiment.toggleDrive();
   });
@@ -862,11 +880,15 @@ async function boot(): Promise<void> {
   for (const side of ['left', 'right'] as const) {
     spawnButtons[side].addEventListener('click', () => {
       const count = reservePlayerBatch();
-      if (count) experiment.spawnBatch(side, count);
+      if (count) {
+        sitDown();
+        experiment.spawnBatch(side, count);
+      }
     });
   }
   updateAccount();
-  function resetTable(dense: boolean) {
+  function resetTable(opening: Opening) {
+    if (typeof opening === 'string') seats.close(true);
     qualificationReport = '';
     miniCharge = 0;
     miniCooldown = 0;
@@ -875,12 +897,18 @@ async function boot(): Promise<void> {
     showCharge(0);
     jpc.reset();
     experiment.cabinet.setDisplay('寻找探索球', '将蓝球推向正面');
-    setLogNote(dense ? '千球开局 · 启动推块或自动投球，推出蓝色探索球。' : '星仪已复位，推台已恢复开局布置。');
-    experiment.reset(dense);
+    if (typeof opening === 'object') {
+      balanceBallsOutstanding = opening.targets.filter(t=>t.kind === 'balance').length;
+      setLogNote(seats.number + ' 号台 · 存量 ' + (opening.balls.length + opening.targets.length) + ' 球' +
+        (opening.tower ? ' · 另有普通金塔' : ''));
+    } else setLogNote(opening === 'dense' ? '千球开局 · 启动推块或自动投球，推出蓝色探索球。' : '星仪已复位，推台已恢复开局布置。');
+    experiment.reset(opening);
   }
-  element('reset').addEventListener('click', () => resetTable(false));
-  element('dense-reset').addEventListener('click', () => resetTable(true));
+  element('hall-reset').addEventListener('click', () => seats.deal());
+  element('reset').addEventListener('click', () => resetTable('standard'));
+  element('dense-reset').addEventListener('click', () => resetTable('dense'));
   const beginStress = (): void => {
+    seats.close(true);
     stressMode = true;
     miniCharge = 0;
     miniCooldown = 0;
@@ -950,12 +978,13 @@ async function boot(): Promise<void> {
     experiment.dispose();
   });
 
-  if (new URLSearchParams(location.search).get('opening') === '1000') {
-    resetTable(true);
-  } else {
+  const params = new URLSearchParams(location.search);
+  const preset = params.get('opening');
+  if (preset === '1000') resetTable('dense');
+  else if (preset === '240') {
     setLogNote('启动推块，再从左轨或右轨投球。');
     experiment.cabinet.setDisplay('寻找探索球', '将蓝球推向正面');
-  }
+  } else seats.deal(hallSeed(params), Number(params.get('seat')) - 1);
   experiment.start();
   loading.classList.add('loading--hidden');
 }
