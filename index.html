@@ -86,7 +86,10 @@
             <div id="route-story"></div>
           </aside>
           <div class="charge">
-            <label class="charge-meter" for="mini-charge">炉芯蓄能 <span id="mini-charge-count" aria-hidden="true">0 / 8</span></label>
+            <div class="charge-meter">
+              <label for="mini-charge">炉芯蓄能 <span id="mini-charge-count" aria-hidden="true">0/8</span></label>
+              <span class="purple-meter">紫球连空 <b id="purple-count">0/12</b></span>
+            </div>
             <progress id="mini-charge" class="charge-meter__semantic" max="8" value="0"></progress>
             <div id="mini-charge-slots" class="charge-slots" aria-hidden="true"></div>
           </div>
@@ -157,6 +160,14 @@
                 <option value="grand">遗迹凯旋</option>
               </select>
             </div>
+            <h3>紫球保底</h3>
+            <label class="music-level" for="purple-limit">连续未点火颗数
+              <input id="purple-limit" type="range" min="1" step="1" />
+              <output id="purple-target" for="purple-limit"></output>
+            </label>
+            <p class="debug-note">紫球从正面落下，等星盘揭晓才计数。点火 +1 或 +2 都会清零连空。其余奖照发，连空达标再送一颗金球，已有火种保留。把金球推出正面即可开启 JPC。</p>
+            <p class="debug-note">多盘从左到右计算。普通球、配重盘和直接试转不计。调整后保留连空，下颗紫球结算时生效。</p>
+            <button type="button" id="purple-default" class="button">恢复为 12 颗</button>
             <h3>投球</h3>
             <label class="adaptive-feed">
               <input type="checkbox" id="adaptive-feed" checked />
@@ -171,7 +182,7 @@
             <p class="debug-note">蓝球推到正面可探索遗迹。紫球最多三盘同抽，点火满三格送实体资格球。</p>
             <details class="supply-guide">
               <summary>查看炉芯补给表</summary>
-              <p class="debug-note">补给与星盘随本次游玩的投入和近期回收变化。满格时确定补给，开抽时锁定整局奖格。刷新会重开节奏，账户、修复、点火和未启动的资格保留。台面、进行中的挑战和未发完的奖球会重置。</p>
+              <p class="debug-note">补给与星盘随本次游玩的投入和近期回收变化。满格时确定补给，开抽时锁定整局奖格。刷新会重开节奏，账户、修复、点火、紫球连空和未启动的资格保留。台面、进行中的挑战和未发完的奖球会重置。</p>
               <p class="debug-note">三套补给表按相同顺序列出。紫球 20/25/33%，蓝球 4/5/8%，橙球 2%。普通补给 3 球占 31/25/14%，6 球占 20/20/18%，10 球占 15%，20 球占 6%，50 球占 2/2/4%。</p>
               <p class="debug-note">蓝色探索球从正面推出后，等概率开启星桥寻宝或双星共鸣。每轮穿孔锁定球数，命中箭头桥墩或双星绿弧可续抽，首轮有 1、3 或 5 格可续，第二轮固定 3 格，最多三轮。普通局共奖 3～300 球。开局有 1/16 机会点亮 ×2，整局翻倍。</p>
               <p class="debug-note">光球越靠近桥心、双星越接近重合，移动越快，高奖停留越短。前两轮都拿最高分，末轮正中金线才能拿满。金线占中心格宽度的 1/6。计入开局翻倍，600 球的理论机会约为星桥 1/80,297、双星 1/120,294。</p>
@@ -205,6 +216,7 @@
               <label for="repair-progress" id="repair-status">古代核心修复</label>
               <progress id="repair-progress"></progress>
               <p id="repair-guide"></p>
+              <p id="purple-record"></p>
             </div>
             <div class="log" aria-label="星仪日志">
               <p class="log__title">星仪日志</p>

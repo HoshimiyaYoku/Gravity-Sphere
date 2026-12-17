@@ -28,7 +28,7 @@ interface Callbacks {
   onTypeLocked: (label: string) => void;
   onForgeCenter?: () => void;
   onChallenge?: (id: Destination['id']) => void;
-  onMiniResult: (result: MiniDrawOption) => void;
+  onMiniResult: (result: MiniDrawOption, fromPurple: boolean) => void;
   onExpedition: (game: Expedition, amount: number, multiplier: Trip['multiplier']) => void;
   onTrialPrize: (title: string, amount: number) => void;
   onPrize: (payout: number, jackpot: boolean) => void;
@@ -64,6 +64,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
   let fallsRetry: WaterfallState | undefined;
 
   let mode: Mode = 'mini';
+  let fromPurple = false;
   let miniBand: PrizeBand = 'base';
   let phase: Phase = 'idle';
   let physics: SingleHolePhysics | undefined;
@@ -192,7 +193,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
       status.textContent = `${drawTitle()} · ${prizes}`;
       holdResult();
       for (const prize of mini) {
-        callbacks.onMiniResult(prize);
+        callbacks.onMiniResult(prize, fromPurple);
         if (prize.kind === 'ignite') {
           lights += prize.amount;
           const completed = lights >= 3;
@@ -680,8 +681,9 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
       mode = { game: 'bridge', band: 'base', round: 1, bank: 0, multiplier: 2 };
       start();
     },
-    open(next: Dial | Expedition, count = 1, band: PrizeBand = 'base'): void {
+    open(next: Dial | Expedition, count = 1, band: PrizeBand = 'base', origin?: 'purple-front'): void {
       if (phase !== 'idle') return;
+      fromPurple = next === 'mini' && origin === 'purple-front';
       miniBand = next === 'mini' ? band : 'base';
       purpleCount = next === 'mini' ? Math.min(3, Math.max(1, Math.trunc(count))) : 1;
       if (activeJp) boards[activeJp.id].update();

@@ -43,7 +43,7 @@ try {
     }
     assert.equal(total.low + total.base + total.high, count * shots);
     const share = n => Math.round(1000 * n / (count * shots)) / 10;
-    console.log({ opening, shots, count, both, cores: Math.floor(shots / (CORE_COST * SHOTS_PER_POINT)),
+    console.log({ opening, shots, count, both, storyRestorations: Math.floor(shots / (CORE_COST * SHOTS_PER_POINT)),
       lowPct: share(total.low), basePct: share(total.base), highPct: share(total.high) });
   }
 } finally {

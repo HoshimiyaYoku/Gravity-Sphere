@@ -5,7 +5,7 @@ import { cameraModes, type CameraMode } from './art/CameraDirector';
 import { SessionRhythm } from './draw/SessionRhythm';
 import { rewardIcons, supplyIcon, type SupplyReward } from './draw/rewardArt';
 import { isLighting, isQuality, qualityProfiles, RenderQuality } from './config/renderQuality';
-import { BallAccount, BALL_TOP_UP, CORE_COST, PART_COST, REPAIR_PARTS, SHOTS_PER_POINT } from './core/BallAccount';
+import { BallAccount, BALL_TOP_UP, CORE_COST, PART_COST, REPAIR_PARTS, SHOTS_PER_POINT, MAX_PURPLE_LIMIT, DEFAULT_PURPLE_LIMIT, type QualificationSource } from './core/BallAccount';
 import { CabinetAudio } from './audio/CabinetAudio';
 import { STAR_TOWER_RELEASE_BALLS, towerLevels } from './config/ballTower';
 import RAPIER from '@dimforge/rapier3d-compat';
@@ -90,6 +90,23 @@ async function boot(): Promise<void> {
   autoQuality.addEventListener('change', configureQuality);
   showQuality();
   const account = new BallAccount(storage);
+  const purpleLimit = element<HTMLInputElement>('purple-limit');
+  purpleLimit.max = String(MAX_PURPLE_LIMIT);
+  function showPurple() {
+    purpleLimit.value = String(account.purpleLimit);
+    setReadout('purple-target', String(account.purpleLimit));
+    setReadout('purple-count', account.purpleMisses + '/' + account.purpleLimit);
+    setReadout('purple-record', `紫球结算 ${account.purpleDraws} 颗 · 命中点火 ${account.purpleHits} 颗 · 保底金球 ${account.pityEarned} 颗`);
+  }
+  purpleLimit.addEventListener('input', () => {
+    account.setPurpleLimit(purpleLimit.valueAsNumber);
+    showPurple();
+  });
+  element('purple-default').addEventListener('click', () => {
+    account.setPurpleLimit(DEFAULT_PURPLE_LIMIT);
+    showPurple();
+  });
+  showPurple();
   const jackpotMeters = THREE_JP.map(({ id }) => ({ id, meter: element('jp-' + id) }));
   function updateJackpots() {
     for (const { id, meter } of jackpotMeters) meter.textContent = account.jackpot(id).toFixed(2);
@@ -107,10 +124,10 @@ async function boot(): Promise<void> {
     '接通地下水道，让沉睡的水轮重新转动。',
     '水轮已经转动。接上铜轴，唤醒穹顶的齿轮。',
     '穹顶缓缓开启。校准星环，定位失落的星座。',
-    '让晨光照进核心，铸出金色 JPC 资格球。',
+    '让晨光照进核心，重启古代星仪。',
   ];
   repairProgress.max = CORE_COST;
-  let qualificationSource: 'core' | 'ignition' | undefined;
+  let qualificationSource: QualificationSource | undefined;
   const randomRoll = () => crypto.getRandomValues(new Uint32Array(1))[0]! / 0x100000000;
   const rhythm = new SessionRhythm(randomRoll);
   let prizeOutstanding = false;
@@ -316,9 +333,7 @@ async function boot(): Promise<void> {
     });
     repairStatus.textContent = `核心 ${account.restored + 1} · 修复${account.part}　${account.repair} / ${CORE_COST}`;
     repairProgress.value = account.repair;
-    repairGuide.textContent = account.coresDue
-      ? `已修复 ${account.coresDue} 座待兑现 · 金球${qualificationSource === 'core' ? '已送往推台，推出正面开启 JPC' : '等待星核舱发放'}`
-      : `每实投 ${SHOTS_PER_POINT} 球修复 1 点，集齐四件送 JPC 资格球。还需 ${(CORE_COST - account.repair) * SHOTS_PER_POINT - account.spent % SHOTS_PER_POINT} 球。`;
+    repairGuide.textContent = `每实投 ${SHOTS_PER_POINT} 球修复 1 点，还需 ${(CORE_COST - account.repair) * SHOTS_PER_POINT - account.spent % SHOTS_PER_POINT} 球复原这座星仪。修复不发金球。`;
     const count = Number(feedCount.value);
     accountBalance.textContent = account.balance.toLocaleString('zh-CN');
     setReadout('spent-short', String(account.spent));
@@ -396,15 +411,16 @@ async function boot(): Promise<void> {
       element<HTMLButtonElement>(id).disabled = stressMode || snapshot.paused || !jpc.idle || experiment.cabinet.screen.drawHeld;
     }
     element<HTMLButtonElement>('test-chest').disabled = stressMode || vault.opening;
-    qualify.disabled = snapshot.qualification !== 'idle' || snapshot.stressTotal > 0 || waitingDraws().jp > 0 || retryTestBall || !jpc.idle || account.ignitionDue > 0 || account.coresDue > 0;
+    qualify.disabled = snapshot.qualification !== 'idle' || snapshot.stressTotal > 0 || waitingDraws().jp > 0 || retryTestBall || !jpc.idle || !!account.nextGold;
     qualificationState.textContent = snapshot.stressTotal ? '重置推台后可投放 JPC 测试资格球。'
-      : snapshot.qualification === 'queued' ? '金色资格球在共用投球轨排队。'
+      : snapshot.qualification === 'queued' ? '金色资格球在星核舱排队。'
       : snapshot.qualification === 'on-table' ? '金色资格球已从上层入台。把它从正面推出可开启 JPC。'
       : qualificationReport || '测试入口。金色资格球从正面推出后开启 JPC。';
     const pending: string[] = [];
     const add = (name: string, count: number) => { if (count) pending.push(`${name} ×${count}`); };
     add('遗迹航向待抽', waitingDraws().jp);
-    add('核心资格球待发', account.coresDue - Number(qualificationSource === 'core'));
+    add('旧存档金球待发', account.legacyCores - Number(qualificationSource === 'legacy'));
+    add('保底金球待发', account.pityDue - Number(qualificationSource === 'pity'));
     if (qualificationSource) pending.push('金球待推出');
     experiment.cabinet.screen.setRepairCaption(`核心 ${account.restored + 1} · ${account.part}  ${account.repair}/${CORE_COST}`);
     add('点火资格球待发', account.ignitionDue - Number(qualificationSource === 'ignition'));
@@ -465,7 +481,7 @@ async function boot(): Promise<void> {
         const partIndex = (account.repair || CORE_COST) / PART_COST - 1;
         const part = REPAIR_PARTS[partIndex];
         experiment.cabinet.screen.story.restore(partIndex);
-        appendLog(account.repair ? `${part}已复原 · 接下来修复${account.part}` : '核心修复完成 · 获得实体资格球');
+        appendLog(account.repair ? `${part}已复原 · 接下来修复${account.part}` : '核心修复完成 · 古代星仪重新运转');
         experiment.cabinet.screen.show.celebrate();
         void audio.play(account.repair ? 'spark' : 'award');
       }
@@ -503,15 +519,14 @@ async function boot(): Promise<void> {
         vault.add(energyDraw(chargeRandom.next(), rhythm.band));
       }
       vault.tick(seconds, beginChest, deliverSupply, !!jpc.trial || experiment.cabinet.screen.revealingPrize || experiment.cabinet.screen.multiDraw);
-      if (!stressMode && !qualificationSource && account.coresDue && experiment.requestQualification()) {
-        qualificationSource = 'core';
-        experiment.cabinet.screen.win('核心修复', 'qualification');
-        updateAccount();
-      }
       if (!stressMode && jpc.idle) {
-        if (!qualificationSource && account.ignitionDue > 0 && experiment.requestQualification()) {
-          qualificationSource = 'ignition';
-          qualificationReport = '核心复燃成功，已赢得金色资格球。';
+        const gold = account.nextGold;
+        if (!qualificationSource && gold && experiment.requestQualification()) {
+          qualificationSource = gold;
+          const title = { pity: '紫球保底', ignition: '三格点火', legacy: '旧存档补发' }[gold];
+          qualificationReport = title + ' · 金色资格球已在星核舱排队。';
+          if (gold !== 'ignition') experiment.cabinet.screen.win(title, 'qualification');
+          appendLog(qualificationReport);
         }
         if (retryTestBall && experiment.requestQualification()) retryTestBall = false;
         switch (schedule.next(waitingDraws(), miniCooldown, vault.opening, experiment.cabinet.screen.revealingPrize)) {
@@ -528,7 +543,7 @@ async function boot(): Promise<void> {
           case 'mini': {
             const count = Math.min(3, pendingWheels);
             pendingWheels -= count;
-            jpc.open('mini', count, rhythm.band);
+            jpc.open('mini', count, rhythm.band, 'purple-front');
             break;
           }
         }
@@ -578,7 +593,6 @@ async function boot(): Promise<void> {
     },
     onForgeCenter: () => panel.impact(experiment.impactPoint('forge')),
     onIgnition: (amount, completed) => {
-      account.ignite(amount);
       if (completed) {
         experiment.cabinet.screen.win('核心复燃', 'qualification');
         void audio.play('award');
@@ -589,9 +603,14 @@ async function boot(): Promise<void> {
       void audio.play('reveal');
       appendLog(`JPC 实体球穿孔 · 类型锁定 ${label}`);
     },
-    onMiniResult: (result) => {
-      void audio.play('reveal');
-      panel.sector(result.label);
+    onMiniResult: (result, fromPurple) => {
+      const sparks = result.kind === 'ignite' ? result.amount : 0;
+      const pity = fromPurple && account.resolvePurple(sparks);
+      if (!fromPurple && sparks) account.ignite(sparks);
+      if (fromPurple) showPurple();
+      if (pity) appendLog('紫球连续未点火 · 获得保底金球，已有火种保留');
+      void audio.play(pity ? 'award' : 'reveal');
+      panel.sector(result.label, pity);
       experiment.cabinet.screen.showMiniResult(result);
       miniCooldown = MINI_DRAW_INTERVAL;
       switch (result.kind) {

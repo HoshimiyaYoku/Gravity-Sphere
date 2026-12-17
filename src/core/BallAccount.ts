@@ -9,9 +9,15 @@ export const SHOTS_PER_POINT = 4;
 export const PART_COST = 120;
 export const CORE_COST = REPAIR_PARTS.length * PART_COST;
 
+export const DEFAULT_PURPLE_LIMIT = 12;
+export const MAX_PURPLE_LIMIT = 60;
+export type QualificationSource = 'legacy' | 'ignition' | 'pity';
+
 type Counter = 'spent' | 'returned' | 'towerAwards' | 'topUps';
 type AccountTotals = Record<Counter, number> & {
   jpPaidThrough: Record<JackpotId, number>;
+  legacyCores: number; purpleLimit: number; purpleMisses: number; pityDue: number;
+  purpleDraws: number; purpleHits: number; pityEarned: number;
   carried: number; repair: number; restored: number; sparks: number; pendingJpc: number;
 };
 
@@ -22,6 +28,8 @@ function validCount(value: unknown): value is number {
 export class BallAccount {
   private totals: AccountTotals = {
     jpPaidThrough: { ember: 0, star: 0, forge: 0 },
+    legacyCores: 0, purpleLimit: DEFAULT_PURPLE_LIMIT, purpleMisses: 0, pityDue: 0,
+    purpleDraws: 0, purpleHits: 0, pityEarned: 0,
     carried: 0, spent: 0, returned: 0, towerAwards: 0, topUps: 0, repair: 0, restored: 0, sparks: 0, pendingJpc: 0,
   };
   queued = 0;
@@ -43,7 +51,19 @@ export class BallAccount {
           return validCount(count) && count <= saved.spent ? count : saved.spent;
         };
         const jpPaidThrough = { ember: paidThrough('ember'), star: paidThrough('star'), forge: paidThrough('forge') };
-        this.totals = { ...saved, topUps, repair, restored, sparks, pendingJpc, jpPaidThrough };
+        // Previous saves kept earned, unredeemed gold in whole repair cycles.
+        const unclaimed = Math.floor(repair / CORE_COST);
+        const counter = (n: unknown) => validCount(n) ? n : 0;
+        this.totals = {
+          carried: saved.carried, spent: saved.spent, returned: saved.returned, towerAwards: saved.towerAwards,
+          topUps, repair: repair % CORE_COST, restored: restored + unclaimed, sparks, pendingJpc, jpPaidThrough,
+          legacyCores: counter(saved.legacyCores) + unclaimed,
+          purpleLimit: validCount(saved.purpleLimit) && saved.purpleLimit > 0 && saved.purpleLimit <= MAX_PURPLE_LIMIT
+            ? saved.purpleLimit : DEFAULT_PURPLE_LIMIT,
+          purpleMisses: counter(saved.purpleMisses) < MAX_PURPLE_LIMIT ? counter(saved.purpleMisses) : 0,
+          pityDue: counter(saved.pityDue), purpleDraws: counter(saved.purpleDraws),
+          purpleHits: counter(saved.purpleHits), pityEarned: counter(saved.pityEarned),
+        };
       } else {
         const legacy = Number(storage?.getItem(legacyAccountKey) ?? 0);
         if (validCount(legacy)) this.totals.carried = legacy;
@@ -60,10 +80,19 @@ export class BallAccount {
   get net(): number { return this.returned + this.towerAwards - this.spent; }
   get balance(): number { return openingBalls + this.totals.carried + this.topUps + this.net; }
   get available(): number { return this.balance - this.queued; }
-  get repair(): number { return this.totals.repair % CORE_COST; }
+  get repair(): number { return this.totals.repair; }
   get part(): string { return REPAIR_PARTS[Math.floor(this.repair / PART_COST)]!; }
-  get coresDue(): number { return Math.floor(this.totals.repair / CORE_COST); }
-  get restored(): number { return this.totals.restored + this.coresDue; }
+  get legacyCores(): number { return this.totals.legacyCores; }
+  get restored(): number { return this.totals.restored; }
+  get purpleLimit(): number { return this.totals.purpleLimit; }
+  get purpleMisses(): number { return this.totals.purpleMisses; }
+  get purpleDraws(): number { return this.totals.purpleDraws; }
+  get purpleHits(): number { return this.totals.purpleHits; }
+  get pityEarned(): number { return this.totals.pityEarned; }
+  get pityDue(): number { return this.totals.pityDue; }
+  get nextGold(): QualificationSource | undefined {
+    return this.legacyCores ? 'legacy' : this.pityDue ? 'pity' : this.ignitionDue ? 'ignition' : undefined;
+  }
 
   get ignition(): number { return this.totals.sparks % 3; }
   get ignitionDue(): number { return Math.floor(this.totals.sparks / 3); }
@@ -88,17 +117,41 @@ export class BallAccount {
     };
   }
 
+  setPurpleLimit(limit: number): void {
+    if (!validCount(limit) || !limit || limit > MAX_PURPLE_LIMIT || limit === this.purpleLimit) return;
+    this.totals.purpleLimit = limit;
+    this.save();
+  }
+
+  // One settled front purple per call, in display order. Save its sparks and streak together.
+  resolvePurple(sparks: 0 | 1 | 2): boolean {
+    this.totals.purpleDraws++;
+    const pity = !sparks && this.purpleMisses + 1 >= this.purpleLimit;
+    if (sparks) {
+      this.totals.purpleHits++;
+      this.totals.sparks += sparks;
+    } else if (pity) {
+      this.totals.pityEarned++;
+      this.totals.pityDue++;
+    }
+    this.totals.purpleMisses = sparks || pity ? 0 : this.purpleMisses + 1;
+    this.save();
+    return pity;
+  }
+
   ignite(amount: number): void {
     this.totals.sparks += amount;
     this.save();
   }
 
   // Keep the entitlement on disk until a physical ball reaches the front.
-  qualifyFromFront(source: 'core' | 'ignition'): boolean {
-    if (source === 'core') {
-      if (!this.coresDue) return false;
-      this.totals.repair -= CORE_COST;
-      this.totals.restored++;
+  qualifyFromFront(source: QualificationSource): boolean {
+    if (source === 'legacy') {
+      if (!this.legacyCores) return false;
+      this.totals.legacyCores--;
+    } else if (source === 'pity') {
+      if (!this.pityDue) return false;
+      this.totals.pityDue--;
     } else {
       if (!this.ignitionDue) return false;
       this.totals.sparks -= 3;
@@ -124,8 +177,10 @@ export class BallAccount {
   launch(): void {
     if (!this.queued) return;
     this.queued -= 1;
-    // Preserve existing points and whole cores in v2 saves. No fractional storage.
-    if ((this.spent + 1) % SHOTS_PER_POINT === 0) this.totals.repair++;
+    if ((this.spent + 1) % SHOTS_PER_POINT === 0 && ++this.totals.repair === CORE_COST) {
+      this.totals.repair = 0;
+      this.totals.restored++;
+    }
     this.record('spent', 1);
   }
 

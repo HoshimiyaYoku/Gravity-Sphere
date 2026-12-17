@@ -183,7 +183,7 @@ export class RelicShow {
     c.restore();
     c.textAlign = 'center';
     c.font = 'bold 30px system-ui'; c.fillStyle = accent;
-    c.fillText(jp ? '星 仪 启 动' : part === undefined ? '核 心 复 燃' : '遗 迹 修 复   ' + (part+1) + ' / 4', 589,69);
+    c.fillText(jp ? '星 仪 启 动' : part === undefined ? '星 核 舱 启 动' : '遗 迹 修 复   ' + (part+1) + ' / 4', 589,69);
     c.fillStyle = '#fff0bd'; c.font = 'bold 79px "Songti SC",serif';
     c.fillText(chapter.title,589,167 + 12*(1-progress),525);
     c.fillStyle = accent;

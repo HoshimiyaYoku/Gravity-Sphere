@@ -297,6 +297,26 @@ it('locks three different rewards on one physical crossing and carries extra ign
   expect(callbacks.onTypeLocked).not.toHaveBeenCalled();
 });
 
+it('counts only scheduled front purples, one per locked dial, even across mixed results', () => {
+  const a = new BallAccount();
+  for (let i = 0; i < 11; i++) a.resolvePurple(0);
+  const { flow, finish, callbacks } = prepareDraw(1, [Math.PI, Math.PI / 12, Math.PI, 0], false, [], 'rapid');
+  callbacks.onMiniResult.mockImplementation((p, fromPurple) => {
+    if (fromPurple) a.resolvePurple(p.kind === 'ignite' ? p.amount : 0);
+  });
+  flow.open('mini', 3, 'base', 'purple-front');
+  flow.open('balance');
+  expect(a.purpleDraws).toBe(11);
+  finish();
+  expect([a.purpleDraws, a.purpleHits, a.pityDue, a.ignitionDue, a.ignition]).toEqual([14, 2, 1, 1, 1]);
+  flow.open('mini');
+  finish();
+  flow.open('balance');
+  finish();
+  expect(callbacks.onMiniResult.mock.calls.map(([, real]) => real)).toEqual([true, true, true, false, false]);
+  expect(a.purpleDraws).toBe(14);
+});
+
 it('uses the locked purple board for all three prizes with identical physical trajectories', () => {
   const results = (band: 'low' | 'high') => {
     const { flow, callbacks, finish, wheelAngles } = prepareDraw(1, [1, 11, 17].map(i => 2 * Math.PI * i / 24), false, [], 'rapid');

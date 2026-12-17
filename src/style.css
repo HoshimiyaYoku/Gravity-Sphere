@@ -221,6 +221,10 @@ h2 { font: bold 18px/1.25 var(--title); color: var(--gold); letter-spacing: .13e
 .route-title, .charge-meter { display: flex; justify-content: space-between; font-weight: 600; color: #ebeae0 }
 #route-count, #mini-charge-count { font: 16px var(--figures); color: var(--gold) }
 #mini-charge-count { color: var(--ice) }
+.charge-meter { align-items: baseline; white-space: nowrap; gap: 3px }
+.purple-meter { color: #d8bafa }
+#purple-count { font: 1.1em var(--figures); color: #edd9ff }
+#purple-limit { min-width: 0; width: 100%; accent-color: #cb95ff }
 #route-story, #forge-mode { color: var(--quiet); font-size: 12px; line-height: 1.6 }
 .route-circuit, .charge-slots { display: flex; gap: 5px; margin-top: 7px }
 .route-circuit { margin-bottom: 6px }

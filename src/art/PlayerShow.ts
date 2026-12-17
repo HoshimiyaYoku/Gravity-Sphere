@@ -15,6 +15,7 @@ export class PlayerShow {
   private readonly canvas = document.querySelector<HTMLCanvasElement>('#win-scatter')!;
   private readonly c = this.canvas.getContext('2d')!;
   private readonly reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  private guarantees = 0;
   private readonly labels: string[] = [];
   private current?: Notice;
   private age = 0;
@@ -23,6 +24,7 @@ export class PlayerShow {
   private nextPaint = 0;
 
   clear() {
+    this.guarantees = 0;
     this.labels.length = 0;
     this.current = undefined;
     this.banner.hidden = this.canvas.hidden = true;
@@ -51,7 +53,10 @@ export class PlayerShow {
     if (!this.current?.grand) this.banner.dataset.size = 'entry';
   }
 
-  sector(label: string) { this.labels.push(label); }
+  sector(label: string, pity = false) {
+    this.labels.push(label);
+    if (pity) this.guarantees++;
+  }
 
   report(title: string, value: number | string, icon: RewardIcon = 'sphere') {
     if (this.current?.grand) return; // The monitor retains every smaller receipt.
@@ -72,7 +77,9 @@ export class PlayerShow {
 
   tick(seconds: number, quality: Quality, lighting: Lighting, drawing: boolean) {
     if (this.labels.length) {
-      this.report(this.labels.length > 1 ? '星仪共振' : '星盘揭晓', this.labels.join(' · '), 'ring');
+      const title = this.guarantees ? '星火保底 · 金球 ×' + this.guarantees : this.labels.length > 1 ? '星仪共振' : '星盘揭晓';
+      this.report(title, this.labels.join(' · '), this.guarantees ? 'star' : 'ring');
+      this.guarantees = 0;
       this.labels.length = 0;
     }
     const dt = Math.min(0.1, seconds);

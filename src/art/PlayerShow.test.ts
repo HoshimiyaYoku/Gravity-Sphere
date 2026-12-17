@@ -5,6 +5,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 function stage() {
   const value = { textContent: '' };
+  const name = { textContent: '' };
   const banner = { dataset: {}, classList: new Set<string>(), hidden: true, style: {} };
   const classes = banner.classList;
   Object.assign(classes, {
@@ -15,11 +16,24 @@ function stage() {
   vi.stubGlobal('matchMedia', () => ({ matches: false }));
   vi.stubGlobal('document', {
     querySelector: (s: string) => s === '#win-scatter' ? canvas : {},
-    getElementById: (id: string) => id === 'prize-banner' ? banner : id === 'prize-value' ? value : {},
+    getElementById: (id: string) => id === 'prize-banner' ? banner : id === 'prize-value' ? value : id === 'prize-name' ? name : {},
   });
   const show = new PlayerShow();
-  return { show, banner, canvas, value, tick: (drawing = false) => show.tick(0.1, 'low', 'steady', drawing) };
+  return { show, banner, canvas, value, name, tick: (drawing = false) => show.tick(0.1, 'low', 'steady', drawing) };
 }
+
+it('announces earned gold alongside all ordinary prizes and clears the count for the next draw', () => {
+  const { show, name, value, tick } = stage();
+  show.sector('30 球', true);
+  show.sector('点火 +1');
+  show.sector('塔 +50', true);
+  tick();
+  expect(name.textContent).toBe('星火保底 · 金球 ×2');
+  expect(value.textContent).toBe('30 球 · 点火 +1 · 塔 +50');
+  show.sector('20 球');
+  tick();
+  expect(name.textContent).toBe('星盘揭晓');
+});
 
 it('does not turn a central impact into an award until the final payout', () => {
   const { show, banner, canvas, value, tick } = stage();
