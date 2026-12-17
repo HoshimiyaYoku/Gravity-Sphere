@@ -203,6 +203,25 @@
             <p id="pending-status" class="pending-status" role="status">待处理　暂无</p>
             <p id="tower-status" hidden></p>
             <p id="feed-status" hidden></p>
+            <section class="run-history" aria-label="本页游玩记录">
+              <h3>本页净收支 <strong id="run-net"></strong></h3>
+              <svg viewBox="0 0 320 72" preserveAspectRatio="none" role="img" aria-label="最近三十分钟净收支，虚线为零">
+                <line id="run-zero" x1="0" x2="320" stroke="#dcba76" stroke-dasharray="3 4"/>
+                <polyline id="run-line" fill="none" stroke="#79ead7" stroke-width="2.3" stroke-linejoin="round"/>
+              </svg>
+              <div class="run-scale"><span id="run-start"></span><span id="run-range"></span><span id="run-clock"></span></div>
+              <div class="run-stats">
+                <span>最大回落 <b id="run-loss"></b></span><span>最长低于峰值 <b id="run-below"></b></span>
+                <span>橙球推出 <b id="run-orange"></b></span><span>金球推出 <b id="run-gold"></b></span>
+              </div>
+              <div class="run-times">配重盘 <span id="run-balance"></span></div>
+              <div class="run-times">JP 航向 <span id="run-navigation"></span></div>
+              <details>
+                <summary>如何读这张图</summary>
+                <p>横轴显示本页最近 30 分钟，虚线代表收支平衡。净收支为正面回收加球塔入账再减实投，含试玩回收，补球不计。最大回落是从先前高点下滑的最大球数。低于峰值期间可能有回收。</p>
+                <p>时间从打开本页起算，暂停、后台和压测不计。表内只统计正面推出的配重球和已赚取的资格球，盘数按排队后实际开抽计算。直接试盘和测试金球不计。刷新后图表重开，账户保留。</p>
+              </details>
+            </section>
             <h3>本机球账户</h3>
             <p id="account-hint" class="debug-note"></p>
             <dl>

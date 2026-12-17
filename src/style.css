@@ -306,6 +306,17 @@ h2 { font: bold 18px/1.25 var(--title); color: var(--gold); letter-spacing: .13e
 #drawer input, #drawer progress { accent-color: var(--ice) }
 #drawer input[type=checkbox] { width: 18px; height: 18px; margin: 0 }
 #drawer progress, #drawer input[type=range], .stress-button { width: 100% }
+.run-history { margin-block: 14px 18px; font-variant-numeric: tabular-nums }
+.run-history h3, .run-scale, .run-times, .run-stats span { display:flex; justify-content:space-between; align-items:baseline; gap:6px }
+.run-history strong { color:var(--ice); font:20px var(--figures) }
+.run-history svg { display:block; height:80px; width:100%; border-block:1px solid #2d5262; background:repeating-linear-gradient(90deg, #5882981c 0 1px, transparent 1px 12.5%),linear-gradient(#0a1c2a,#102d3a) }
+.run-scale { color:#9ebdc7; font-size:11px; padding:4px 0 10px }
+.run-stats { display:grid; grid-template-columns:repeat(2,1fr); gap:6px 18px; font-size:12px; color:#bfd4da; margin-bottom:8px }
+.run-stats b, .run-times span { color:#fce5af }
+.run-times { padding-block:5px; border-top:1px solid #32434c; font-size:13px }
+.run-times span { text-align:right }
+.run-history details { margin:0; font-size:12px }
+.run-history summary { border:0; padding-block:5px; color:var(--ice) }
 .supply-icon { vertical-align: middle; height: 24px; margin-right: 6px }
 summary { padding: 10px 0; cursor: pointer; color: var(--gold); border-top: 1px solid var(--rule) }
 dl > div { display: flex; justify-content: space-between; padding: 6px; border-bottom: 1px solid #32434c }

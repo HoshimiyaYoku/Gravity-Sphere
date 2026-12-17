@@ -1,5 +1,10 @@
 # 最小物理实验测试计划
 
+## 第七轮复测
+
+- 本页曲线每 5 秒记一次净收支，含本页真实回收和试玩，排除账户原有净值和免费补球。记录页展示最近半小时曲线与本页累计极值。金币推出统计仅计已赚取的实体资格，盘数取实际出队开抽。按 390 × 844、320 × 568 依次验证自动投球、暂停打开记录、恢复后读数和时间更新。数字与本机账户净值之差应等于进入页面时的净值。
+- 运行 `pnpm exec vitest run src/core/PlaySession.test.ts` 和 `node --test tools/session-report.check.cjs`。长局以 `tools/session.cjs` 每五秒写入一条 JSONL，结束后用 `node tools/session-report.cjs first.jsonl second.jsonl` 输出间隔、每分钟收支及峰值回落。不可用预置奖励局估算自然触发率。
+
 ## 机关盘与三色航向
 
 - 2026-12-17 用 `pnpm exec vitest run src/jpc/JpcFlow.test.ts src/draw/JpTypeDraw.test.ts src/draw/ObservatoryScreen.test.ts` 复核六个配重格的指针文字、真实穿孔、锁定、机关进入、奖励及互斥。每格中心对应瀑布、迷宫、60 球、瀑布、迷宫和塔值 +100。开机关不调用紫球结算，机关完成前的 JPC 请求不能插入。航向对 360 个等距中点取样，三种 JP 均命中 120 次。

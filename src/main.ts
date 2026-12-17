@@ -1,4 +1,6 @@
 import type { ShowMode } from './art/CabinetShow';
+import { PlaySession } from './core/PlaySession';
+import { sessionReadout } from './art/SessionReadout';
 import { playerConsole, setReadout } from './art/PlayerConsole';
 import { FORGE } from './jpc/Forge';
 import { cameraModes, type CameraMode } from './art/CameraDirector';
@@ -86,6 +88,8 @@ async function boot(): Promise<void> {
   autoQuality.addEventListener('change', configureQuality);
   showQuality();
   const account = new BallAccount(storage);
+  const session = new PlaySession(account.net);
+  const showSession = sessionReadout(session);
   const purpleLimit = element<HTMLInputElement>('purple-limit');
   purpleLimit.max = String(MAX_PURPLE_LIMIT);
   function showPurple() {
@@ -254,7 +258,7 @@ async function boot(): Promise<void> {
     if (event.qualified) {
       experiment.cabinet.screen.story.leaveRails();
       if (qualificationSource) {
-        if (!missedFront) account.qualifyFromFront(qualificationSource);
+        if (!missedFront && account.qualifyFromFront(qualificationSource)) session.mark('gold');
         qualificationSource = undefined;
         updateAccount();
       } else if (missedFront) retryTestBall = true;
@@ -301,6 +305,7 @@ async function boot(): Promise<void> {
         reportEnergyDraw('紫球已回收 · 星图轮盘 +1');
       }
       if (event.miniGame === 'balance' && event.outlet === 'front') {
+        session.mark('orange');
         balanceBallsOutstanding--;
         balanceStock += 1;
         const progress = balanceStock % 3;
@@ -496,6 +501,8 @@ async function boot(): Promise<void> {
         experiment.cabinet.screen.setTowerCredit(collectedGoldThisFrame, account.balance);
         collectedGoldThisFrame = 0;
       }
+      if (!stressMode && !document.hidden) session.advance(Math.min(seconds, 0.5), account.net);
+      showSession();
       // Only the draw clock stops. Table, sensors and accounting continue normally.
       const held = experiment.coverLift(jpc.shot);
       const tower = held && experiment.risingTower;
@@ -531,11 +538,16 @@ async function boot(): Promise<void> {
         if (retryTestBall && experiment.requestQualification()) retryTestBall = false;
         switch (schedule.next(waitingDraws(), miniCooldown, vault.opening, experiment.cabinet.screen.revealingPrize)) {
           case 'jp':
-            if (!account.startJpc()) testPending--;
+            if (account.startJpc()) session.mark('navigation');
+            else testPending--;
             qualificationReport = '资格球已从正面落下。';
             jpc.open('jp');
             break;
-          case 'balance': balanceStock -= 3; jpc.open('balance'); break;
+          case 'balance':
+            balanceStock -= 3;
+            session.mark('balance');
+            jpc.open('balance');
+            break;
           case 'trip':
             expeditions--;
             jpc.open(explorationAt(randomRoll()), 1, rhythm.band);
