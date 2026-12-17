@@ -8,6 +8,20 @@ import { TableSimulation } from './TableSimulation';
 const dt = EXPERIMENT_CONFIG.physics.fixedStepSeconds;
 beforeAll(async () => { await RAPIER.init(); });
 
+it('starts automatic single balls 1.2 seconds apart on unobstructed alternating rails', () => {
+  const sim = new TableSimulation(DEFAULT_TUNING, 'sphere', false);
+  const reservations: number[] = [];
+  try {
+    sim.startAutoFeed(() => {
+      reservations.push(Math.round(sim.seconds / dt));
+      return { count: 1, shape: 'sphere' };
+    });
+    for (let i = 0; i < 146; i++) sim.step(dt);
+    expect(reservations).toEqual([1,73,145]);
+    expect(sim.totalSpawned).toBe(3);
+  } finally { sim.dispose(); }
+});
+
 it('paces the next automatic batch without holding manual balls or rail rewards', () => {
   const sim = new TableSimulation(DEFAULT_TUNING, 'sphere', false);
   try {
@@ -37,7 +51,7 @@ it('alternates paid player batches, reads the new batch size and stops with insu
   try {
     let count = 2;
     sim.startAutoFeed(() => account.reserve(count) ? { count, shape: 'sphere' } : undefined);
-    for (let i = 0; i < 90; i++) sim.step(dt);
+    for (let i = 0; i < 68; i++) sim.step(dt);
     expect(launches).toEqual([-1, -1]);
     count = 1;
     for (let i = 0; i < 200; i++) sim.step(dt);

@@ -16,7 +16,7 @@ export const EXPERIMENT_CONFIG = {
     radius: 0.145,
     initialCount: 240,
     spawnBatchSize: 6,
-    autoFeedInterval: 2,
+    autoFeedInterval: 1.2,
     stressCount: 1000,
     hardLimit: 3000,
   },

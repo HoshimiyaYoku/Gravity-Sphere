@@ -22,11 +22,13 @@ it('respects cooldowns and chest reveals without spending or skipping the next t
 
 it('limits automatic throughput only while events wait', () => {
   const empty = { jp: 0, balance: 0, mini: 0, trip: 0 };
-  expect(batchInterval(empty, 6, true)).toBe(2);
-  expect(batchInterval(busy, 6, false)).toBe(2);
-  expect(batchInterval({ ...empty, mini: 1 }, 6, true)).toBe(6);
-  expect(batchInterval(busy, 1, true)).toBe(3);
-  expect(batchInterval(busy, 6, true)).toBe(18);
+  expect(batchInterval(empty, 6, true)).toBe(1.2);
+  expect(batchInterval(empty, 6, true, 2)).toBe(2);
+  expect(batchInterval(busy, 6, true, 2)).toBe(18);
+  expect(batchInterval(busy, 6, false)).toBe(1.2);
+  expect(batchInterval({ ...empty, mini: 1 }, 6, true)).toBe(3.6);
+  expect(batchInterval(busy, 1, true)).toBe(1.8);
+  expect(batchInterval(busy, 6, true)).toBe(10.8);
 });
 
 it('holds all purple lanes for a clear screen and counts queued batches when pacing', () => {
@@ -34,6 +36,6 @@ it('holds all purple lanes for a clear screen and counts queued batches when pac
   const waiting = { jp: 0, balance: 0, mini: 3, trip: 0 };
   expect(schedule.next(waiting, 0, false, true)).toBeUndefined();
   expect(schedule.next(waiting, 0, false)).toBe('mini');
-  expect(batchInterval(waiting, 6, true)).toBe(6);
-  expect(batchInterval({ ...waiting, mini: 4 }, 6, true)).toBe(12);
+  expect(batchInterval(waiting, 6, true)).toBe(3.6);
+  expect(batchInterval({ ...waiting, mini: 4 }, 6, true)).toBe(7.2);
 });

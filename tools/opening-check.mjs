@@ -25,6 +25,7 @@ try {
     try {
       sim.loadOpening(rack);
       assert.equal(sim.towerCredits,0);
+      sim.autoInterval=2; // Original round-eight reference speed.
       sim.startAutoFeed(()=>({count:6,shape:'sphere'}));
       if (!rack.tower) sim.enqueueMiniGameBall('balance');
       for (let i=0;i<180/dt;i++) {

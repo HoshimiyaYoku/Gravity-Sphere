@@ -30,9 +30,10 @@ export class DrawSchedule {
 }
 
 // Back off only new automatic batches. Manual launches and rewards never wait for a draw.
-export function batchInterval(waiting: Waiting, batch: number, adaptive: boolean) {
-  const base = EXPERIMENT_CONFIG.ball.autoFeedInterval;
+export function batchInterval(waiting: Waiting, batch: number, adaptive: boolean, base: number = EXPERIMENT_CONFIG.ball.autoFeedInterval) {
   if (!adaptive) return base;
   const count = waiting.jp + waiting.balance + Math.ceil(waiting.mini / 3) + waiting.trip;
-  return Math.max(base, Math.min(count, 3) * batch);
+  // The reference pace spaces batches by two seconds. Scale its backlog delay with the selected pace.
+  const delay = Math.min(count, 3) * batch * (base / 2);
+  return Math.max(base, Math.round(delay * 10) / 10);
 }

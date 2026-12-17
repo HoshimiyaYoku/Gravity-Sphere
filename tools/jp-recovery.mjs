@@ -27,6 +27,7 @@ try {
   const { EMBER_JACKPOT } = await vite.ssrLoadModule('/src/draw/JpTypeDraw.ts');
   const { TableSimulation } = await vite.ssrLoadModule('/src/experiment/TableSimulation.ts');
   const sim = new TableSimulation(DEFAULT_TUNING, 'sphere', opening === 240, undefined, true);
+  sim.autoInterval=2; // Legacy paired-rail reference speed.
   const advance = seconds => {
     for (let i = 0; i < seconds / config.physics.fixedStepSeconds; i++) sim.step(config.physics.fixedStepSeconds);
   };
