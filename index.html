@@ -143,13 +143,27 @@
               <input id="music-level" type="range" min="0" max="100" step="1" value="70" />
               <output id="music-percent" for="music-level">70%</output>
             </label>
+            <div class="graphics-panel">
+              <label for="music-preview">配乐试听 · 10 秒</label>
+              <select id="music-preview">
+                <option value="">跟随机台</option>
+                <option value="idle">星仪待机</option>
+                <option value="draw">遗迹航向</option>
+                <option value="rim">贴孔回旋</option>
+                <option value="ember">余烬行进曲</option>
+                <option value="star">星轨华尔兹</option>
+                <option value="forge">星炉锻造</option>
+                <option value="lift">黄金塔升起</option>
+                <option value="grand">遗迹凯旋</option>
+              </select>
+            </div>
             <h3>投球</h3>
             <label class="adaptive-feed">
               <input type="checkbox" id="adaptive-feed" checked />
               抽选排队时放慢自动投球
               <span id="auto-interval"></span>
             </label>
-            <p>选择左右轨道和每次投球数。自动投球会启动推块，左右交替投放。手动拖动机台后，从镜头菜单选择「自动运镜」恢复跟随。</p>
+            <p>选择左右轨道和每次投球数。自动投球会启动推块，左右交替投放。特殊球从中央星核舱投下。自动运镜会在升塔时暂停抽选，回到原机位后继续。手动拖动机台后，从镜头菜单选择「自动运镜」恢复跟随。</p>
             <h3>探索指南</h3>
             <p id="navigation-guide"></p>
             <p id="trial-hint">星炉由实体球落槽计奖，中央为 JP，绿色孔追加一球。瀑布收集五颗蓝球，金球定倍率。迷宫进金槽可续轮。奖球从上轨回台，正面落下才入账。独立试玩共用本机账户。</p>

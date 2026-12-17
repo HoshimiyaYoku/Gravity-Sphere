@@ -7,7 +7,7 @@ import { PIECES } from './pieces';
 const dt = EXPERIMENT_CONFIG.physics.fixedStepSeconds;
 beforeAll(async () => { await RAPIER.init(); });
 
-it.each([-1.53, -1.26, 0, 1.26, 1.53])('rolls a stranded wheel ball off the last few centimetres at x=%f', x => {
+it.each([-2.17, -1.53, -1.26, 0, 1.26, 1.53, 2.17])('rolls a stranded wheel ball off the last few centimetres at x=%f', x => {
   const events: ExperimentEvent[] = [];
   const sim = new TableSimulation(DEFAULT_TUNING, 'sphere', false, event => events.push(event));
   try {

@@ -38,6 +38,7 @@ function drumKit(ctx: AudioContext) {
 export class ObservatoryScore {
   private next = 0;
   private readonly phrase = new PhraseClock();
+  private audition?: { clock: PhraseClock; mode: ShowMode };
   private readonly bus: GainNode;
   private readonly dry: GainNode;
   private playing = false;
@@ -119,8 +120,12 @@ export class ObservatoryScore {
     hit.start(this.next + offset);
   }
 
+  preview(mode?: ShowMode) {
+    this.audition = mode && { clock: new PhraseClock(), mode };
+  }
+
   private playStep(mode: ShowMode, braking: boolean) {
-    const { bar, step, chord, line } = this.phrase.next(mode);
+    const { bar, step, chord, line } = (this.audition?.clock ?? this.phrase).next(mode);
     const t = pulseDuration(mode, braking);
     const width = mode === 'star' ? 3 : 2;
     const down = step % width === 0;
@@ -217,7 +222,7 @@ export class ObservatoryScore {
     if (!this.playing || this.ctx.state !== 'running') return;
     const now = this.ctx.currentTime;
     if (this.next < now) this.next = now + 0.012;
-    while (this.next < now + 0.094) this.next += this.playStep(mode, braking);
+    while (this.next < now + 0.094) this.next += this.playStep(this.audition?.mode ?? mode, !this.audition && braking);
     // Keep the light envelope on the audible downbeat, not the look-ahead clock.
     const phase = (now - this.beatTime) / this.period;
     return this.volume ? phase - Math.floor(phase) : undefined;

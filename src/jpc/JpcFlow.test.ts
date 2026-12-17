@@ -70,7 +70,7 @@ function prepareDraw(seed: number, targets: readonly number[], reducedMotion: bo
     for (let frame = 0; frame < 60 * 600 && !flow.idle; frame += 1) flow.tick(1 / 60);
     expect(flow.idle).toBe(true);
   }
-  return { account, flow, finish, controls, dials, callbacks, wheelAngles, get crossingAngle() { return crossingAngle; },
+  return { account, flow, finish, controls, screen: display.screen, dials, callbacks, wheelAngles, get crossingAngle() { return crossingAngle; },
     get waterfall() { return waterfall; }, get forge() { return forge; }, landings, random };
 }
 
@@ -437,4 +437,24 @@ it('frames independent trials, then clears the shot on reset', () => {
   flow.reset();
   expect(flow.shot).toBe('play');
   expect(callbacks.onTrialPrize).not.toHaveBeenCalled();
+});
+
+it('suspends an airborne forge ball for a tower without consuming time, a seed or a second award', () => {
+  const draw = prepareDraw(1, [], false, [12]);
+  draw.flow.previewForge();
+  for (let i=0; i<95; i++) draw.flow.tick(1/60);
+  const machine = draw.forge!;
+  const seconds = machine.seconds;
+  expect(machine.airborne).toBe(1);
+  const randoms = draw.random.mock.calls.length;
+  draw.screen.drawHeld = true;
+  for (let i=0; i<360; i++) draw.flow.tick(1/60);
+  draw.controls.get('#jpc-close')!.dispatchEvent(new Event('click'));
+  expect(draw.forge).toBe(machine);
+  expect(machine.seconds).toBe(seconds);
+  expect(draw.random).toHaveBeenCalledTimes(randoms);
+  expect(draw.callbacks.onTrialPrize).not.toHaveBeenCalled();
+  draw.screen.drawHeld = false;
+  draw.finish();
+  expect(draw.callbacks.onTrialPrize.mock.calls).toEqual([['星炉 JP', 1380]]);
 });

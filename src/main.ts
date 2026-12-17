@@ -1,3 +1,4 @@
+import type { ShowMode } from './art/CabinetShow';
 import { playerConsole, setReadout } from './art/PlayerConsole';
 import { FORGE } from './jpc/Forge';
 import { cameraModes, type CameraMode } from './art/CameraDirector';
@@ -117,8 +118,26 @@ async function boot(): Promise<void> {
   const soundButton = element<HTMLButtonElement>('cabinet-sound');
   const musicButton = element<HTMLButtonElement>('cabinet-music');
   let cabinetPaused = false;
+  const audition = element<HTMLSelectElement>('music-preview');
+  let previewEnd: number | undefined;
+  function cancelPreview() {
+    window.clearTimeout(previewEnd);
+    audition.value = '';
+    audio.preview();
+  }
+  audition.addEventListener('change', () => {
+    if (!audition.value) return cancelPreview();
+    audio.unlock();
+    audio.preview(audition.value as ShowMode);
+    window.clearTimeout(previewEnd);
+    previewEnd = window.setTimeout(cancelPreview, 10000);
+  });
+  element('drawer').addEventListener('close', cancelPreview);
+  document.querySelectorAll('[data-page]').forEach(node => node.addEventListener('click', cancelPreview));
   const showSoundSetting = () => {
     musicButton.disabled = !audio.supported;
+    audition.disabled = !audio.supported || !audio.music;
+    if (audition.disabled) cancelPreview();
     musicButton.textContent = !audio.supported ? '音乐不可用' : audio.music ? '音乐 开' : '音乐 关';
     musicButton.setAttribute('aria-pressed', String(audio.supported && audio.music));
     soundButton.disabled = !audio.supported;
@@ -471,12 +490,13 @@ async function boot(): Promise<void> {
         setReadout('lift-height', towerLevels(tower) + ' 层');
       }
       if (plate.hidden === !!tower) plate.hidden = !tower;
+      if (!held) miniCooldown = Math.max(0, miniCooldown - Math.min(seconds, 0.1));
+      jpc.tick(seconds);
       if (held) {
+        showCharge(Math.min(miniCharge, MINI_DRAW_CHARGE), Math.ceil(miniCooldown));
         panel.tick(seconds, quality.current, quality.lighting, true);
         return;
       }
-      miniCooldown = Math.max(0, miniCooldown - Math.min(seconds, 0.1));
-      jpc.tick(seconds);
       experiment.follow(jpc.shot);
       while (!stressMode && miniCharge >= MINI_DRAW_CHARGE) {
         miniCharge -= MINI_DRAW_CHARGE;

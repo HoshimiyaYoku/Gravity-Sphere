@@ -428,6 +428,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
   }
 
   function tick(seconds: number): void {
+    if (cabinet.screen.drawHeld) return;
     if (phase === 'forge') return tickForge(seconds);
     if (phase === 'waterfall') return tickWaterfall(seconds);
     if (phase === 'maze') return tickTide(seconds);
@@ -626,6 +627,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
   }
 
   retry.addEventListener('click', () => {
+    if (cabinet.screen.drawHeld) return;
     if (retry.hidden) return;
     if (forgeRetry) launchForge(forge?.landings ?? forgeRetry);
     else if (fallsRetry) launchWaterfall(falls?.state ?? fallsRetry);
@@ -633,7 +635,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     else if (mode === 'jp' && activeJp) launchChallengeBall(activeJp);
     else start();
   });
-  close.addEventListener('click', reset);
+  close.addEventListener('click', () => { if (!cabinet.screen.drawHeld) reset(); });
 
   return {
     get trial() { return phase === 'forge' || phase === 'maze' || phase === 'waterfall' ? phase : undefined; },

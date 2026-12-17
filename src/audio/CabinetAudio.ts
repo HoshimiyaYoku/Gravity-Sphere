@@ -111,6 +111,8 @@ export class CabinetAudio {
     this.score?.setPlaying(this.music && !this.paused);
   }
 
+  preview(mode?: ShowMode) { this.score?.preview(mode); }
+
   tick(mode: ShowMode, braking = false) {
     return this.score?.tick(mode, braking);
   }

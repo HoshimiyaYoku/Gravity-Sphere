@@ -474,5 +474,5 @@ dd, .metric strong { color: var(--gold); font-variant-numeric: tabular-nums }
 #lift-plate img { width:2.4em; filter:drop-shadow(0 0 5px #ffc65e77) }
 #lift-value { color:#ffda79; font-size:1.18em }
 #lift-height { color:#99f7ef }
-.music-level { margin:12px 0; display:grid; grid-template-columns:auto 1fr 4ch; gap:14px; align-items:center; color:var(--gold) }
+.drawer-body .music-level { margin:12px 0; display:grid; grid-template-columns:auto 1fr 4ch; gap:14px; align-items:center; color:var(--gold) }
 .music-level output { font-variant-numeric:tabular-nums; text-align:right }
