@@ -531,3 +531,24 @@ it('suspends an airborne forge ball for a tower without consuming time, a seed o
   draw.finish();
   expect(draw.callbacks.onTrialPrize.mock.calls).toEqual([['星炉 JP', 1380]]);
 });
+
+it('waits through each full star tower ceremony before requesting the next physical seed', () => {
+  const draw = prepareDraw(0, [], true, [...Array<number>(22).fill(starTwenty), starStop]);
+  const { screen, callbacks, flow, random } = draw;
+  callbacks.onJackpotTower.mockImplementation(() => { screen.drawHeld = true; });
+  flow.previewChallenge('star');
+  for (const amount of [3000,3000,3000,3000,365]) {
+    for (let i=0;i<60*600 && !screen.drawHeld;i++) flow.tick(1/60);
+    expect(screen.drawHeld).toBe(true);
+    expect(callbacks.onJackpotTower.mock.lastCall![0].payout).toBe(amount);
+    const seeds = random.mock.calls.length;
+    const awarded = callbacks.onJackpotTower.mock.calls.length;
+    for(let i=0;i<720;i++) flow.tick(1/60);
+    expect(flow.idle).toBe(false);
+    expect(random).toHaveBeenCalledTimes(seeds);
+    expect(callbacks.onJackpotTower).toHaveBeenCalledTimes(awarded);
+    screen.drawHeld=false;
+  }
+  draw.finish();
+  expect(callbacks.onJackpotTower).toHaveBeenCalledTimes(5);
+});

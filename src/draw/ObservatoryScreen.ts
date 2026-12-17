@@ -82,6 +82,7 @@ export class ObservatoryScreen {
   readonly story = new RelicShow(pixel);
 
   get feed(): Feed | undefined {
+    if (this.show.jackpot) return undefined;
     if (this.page === 'dial') return this.locked ? 'rail' : 'ring';
     if (this.page === 'challenge' || (this.page === 'jp-result' && this.hold > 3.8)) return this.jp;
     if (this.page === 'forge') return 'forge';

@@ -45,6 +45,10 @@
           <b id="prize-value"></b>
           <span id="prize-delivery"></span>
         </div>
+        <div id="jp-strip" hidden>
+          <img alt="" id="jp-crest" />
+          <span id="jp-chapter"></span><strong id="jp-total"></strong><span id="jp-issued"></span>
+        </div>
         <div id="lift-plate" hidden role="status">
           <img src="./src/art/icons/tower.svg" alt="" />
           <span id="lift-title"></span><strong id="lift-value"></strong><span id="lift-height"></span>
@@ -260,6 +264,13 @@
             <h3>独立试玩</h3>
             <p>试玩会实际发奖。重置会清空台面和未发奖励，保留本机账户与修复记录。</p>
             <button type="button" id="hall-reset" class="button">清空台面并重新选台</button>
+            <h3>直接体验 JP 发奖</h3>
+            <div id="test-shows" class="test-grid">
+              <button id="test-payout" class="button" type="button">余烬 · 三印复燃 1200</button>
+              <button id="test-forge-payout" class="button" type="button">星炉 · 炉心铸星 1200</button>
+              <button id="tower-star" class="button" type="button">星轨 · 星环归位 3000</button>
+            </div>
+            <h3>挑战与机关</h3>
             <div id="test-picks" class="test-grid">
               <button id="test-ember" class="button" type="button">余烬三段 JP</button>
               <button id="test-star" class="button" type="button">星轨叠塔 JP</button>
@@ -282,11 +293,10 @@
               <section class="jp-recovery" aria-label="本局大奖回收">
                 <strong>本局大奖回收</strong>
                 <div id="recovery-ember"></div>
+                <div id="recovery-forge"></div>
                 <div id="recovery-star"></div>
                 <p>回收率按正面球值除以实发球值计算。留台含轨道、整塔和在途球。重置清空统计，测试发奖照常计账。</p>
               </section>
-              <button id="test-payout" class="button stress-button" type="button">回收测试 · 固定发 1200 球</button>
-              <button id="tower-star" class="button stress-button" type="button">测试 3000 球星轨高塔</button>
               <label class="tuning-row" for="friction">
                 <span>接触摩擦 <output id="friction-value" for="friction"></output></span>
                 <input type="range" id="friction" min="0" max="3" step="0.05" />
@@ -298,7 +308,7 @@
               <button id="dense-reset" class="button stress-button" type="button">重置为千球开局 · 正常计奖</button>
               <p class="debug-note">分层铺入 999 颗普通球和 1 颗探索球。重置清空本局队列。首次手投、自动投球或启动推块后开局，满台时等空位再发球。手机卡顿可用同种子重置返回 240 球。</p>
               <label class="select-row" for="active-limit">
-                <span>常规同屏上限（默认 1000）</span>
+                <span>常规同屏上限（JP 满一周期无空位时可用 1000）</span>
                 <select id="active-limit">
                   <option value="144">144</option><option value="180">180</option>
                   <option value="300">300</option><option value="360">360</option><option value="600">600</option><option value="1000" selected>1000</option><option value="1500">1500</option><option value="2000">2000</option><option value="3000">3000</option>

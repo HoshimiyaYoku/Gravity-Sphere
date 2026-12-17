@@ -42,7 +42,7 @@ export class PlayerShow {
       title: { ember: '余烬 JP', star: '星轨 JP', forge: '星炉 JP' }[id],
       icon: id === 'star' ? 'starTrack' : id,
       value: amount.toLocaleString('zh-CN'),
-      note: id === 'star' ? '星轨聚合 · 球塔待升' : id === 'forge' ? '铸造完成 · 上轨发放' : '炉印复燃 · 上轨发放',
+      note: id === 'star' ? '星轨聚合 · 球塔待升' : id === 'forge' ? '中央炉心 · 铸造舰抵达' : '三印复燃 · 熔核降临',
       grand: true,
     });
   }
@@ -93,7 +93,7 @@ export class PlayerShow {
     if (this.current) {
       const t = this.age += dt;
       const grand = this.current.grand;
-      const duration = grand ? 2.65 : 1.78;
+      const duration = grand ? 1.35 : 1.78;
       if (t >= duration) {
         this.current = undefined;
         this.banner.hidden = true;

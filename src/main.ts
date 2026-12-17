@@ -1,3 +1,4 @@
+import { jackpotNames, type JackpotAward, type JackpotPayout } from './experiment/JackpotPayout';
 import type { ShowMode } from './art/CabinetShow';
 import { PlaySession } from './core/PlaySession';
 import { sessionReadout } from './art/SessionReadout';
@@ -44,8 +45,9 @@ async function boot(): Promise<void> {
   const front = element('settled-balls');
   const side = element('side-balls');
   const sideRate = element('side-rate');
-  const recoveryLabels = { ember: element('recovery-ember'), star: element('recovery-star') };
+  const recoveryLabels = { ember: element('recovery-ember'), forge: element('recovery-forge'), star: element('recovery-star') };
   const testPayout = element<HTMLButtonElement>('test-payout');
+  const testForgePayout = element<HTMLButtonElement>('test-forge-payout');
   const testTower = element<HTMLButtonElement>('tower-star');
   element('forge-mode').textContent = '金球抽三种 JP · 三颗配重开启机关盘。以上按钮可直接试玩。';
   const trials = (['forge', 'waterfall', 'maze'] as const).map(id => ({
@@ -139,6 +141,8 @@ async function boot(): Promise<void> {
   const soundButton = element<HTMLButtonElement>('cabinet-sound');
   const musicButton = element<HTMLButtonElement>('cabinet-music');
   let cabinetPaused = false;
+  let playing: JackpotPayout | undefined;
+  let inFinale = false;
   const audition = element<HTMLSelectElement>('music-preview');
   let previewEnd: number | undefined;
   function cancelPreview() {
@@ -157,7 +161,7 @@ async function boot(): Promise<void> {
   document.querySelectorAll('[data-page]').forEach(node => node.addEventListener('click', cancelPreview));
   const showSoundSetting = () => {
     musicButton.disabled = !audio.supported;
-    audition.disabled = !audio.supported || !audio.music;
+    audition.disabled = !audio.supported || !audio.music || !!playing;
     if (audition.disabled) cancelPreview();
     musicButton.textContent = !audio.supported ? '音乐不可用' : audio.music ? '音乐 开' : '音乐 关';
     musicButton.setAttribute('aria-pressed', String(audio.supported && audio.music));
@@ -363,8 +367,8 @@ async function boot(): Promise<void> {
     const hint = stressMode ? '压测期间暂停账户投球' : insufficient ? `可用 ${account.available} 球，余额不足`
       : account.queued ? `可用 ${account.available} 球 · 待发 ${account.queued} 球` : '每发出 1 球扣 1 球';
     if (accountHint.textContent !== hint) accountHint.textContent = hint;
-    spawnButtons.left.disabled = spawnButtons.right.disabled = stressMode || insufficient;
-    autoButton.disabled = stressMode || (!experiment.autoFeeding && insufficient);
+    spawnButtons.left.disabled = spawnButtons.right.disabled = stressMode || !!experiment.payout || insufficient;
+    autoButton.disabled = stressMode || (!experiment.autoFeeding && (insufficient || !!experiment.payout));
   }
 
   const updatePanel = (snapshot: ExperimentSnapshot): void => {
@@ -390,17 +394,20 @@ async function boot(): Promise<void> {
     front.textContent = String(snapshot.front);
     side.textContent = String(sideCount);
     sideRate.textContent = ordinaryExits ? `普通 ${Math.round(100 * snapshot.ordinarySide / ordinaryExits)}%` : '';
-    for (const id of ['ember', 'star'] as const) {
+    for (const id of ['ember', 'star', 'forge'] as const) {
       const { rate, released, pending, onTable, front, side, escaped } = snapshot.recovery[id];
       const label = recoveryLabels[id];
-      const title = id === 'ember' ? '余烬 JP' : '星轨 JP 塔';
+      const title = id === 'ember' ? '余烬 JP' : id === 'forge' ? '星炉 JP' : '星轨 JP 塔';
       const percent = rate === undefined ? '—' : (100 * rate).toFixed(1) + '%';
       const text = `${title}　${percent}　实发 ${released} · 待发 ${pending}\n正面 ${front} · 侧漏 ${side} · 留台 ${onTable}`
         + (escaped ? ` · 越界 ${escaped}` : '');
       if (label.textContent !== text) label.textContent = text;
     }
-    testPayout.disabled = stressMode || snapshot.recovery.ember.pending > 0;
-    testTower.disabled = stressMode;
+    const payout = experiment.payout;
+    testTower.disabled = testPayout.disabled = testForgePayout.disabled = trialBlocked();
+    drive.disabled = !!payout;
+    element<HTMLButtonElement>('ball-tower').disabled = !!payout;
+    element('jp-strip').parentElement!.classList.toggle('paused',snapshot.paused);
     runState.textContent = snapshot.paused ? '机台暂停' : snapshot.drive ? '推块运行' : '推块待机';
     runState.classList.toggle('state--running', snapshot.drive && !snapshot.paused);
     runState.classList.toggle('state--paused', snapshot.paused);
@@ -426,8 +433,8 @@ async function boot(): Promise<void> {
     for (const id of ['test-ember', 'test-star', 'test-ring', 'test-balance', 'test-triple', 'test-bridge', 'test-resonance', 'test-double']) {
       element<HTMLButtonElement>(id).disabled = stressMode || snapshot.paused || !jpc.idle || experiment.cabinet.screen.drawHeld;
     }
-    element<HTMLButtonElement>('test-chest').disabled = stressMode || vault.opening;
-    qualify.disabled = snapshot.qualification !== 'idle' || snapshot.stressTotal > 0 || waitingDraws().jp > 0 || retryTestBall || !jpc.idle || !!account.nextGold;
+    element<HTMLButtonElement>('test-chest').disabled = stressMode || vault.opening || !!payout;
+    qualify.disabled = !!payout || snapshot.qualification !== 'idle' || snapshot.stressTotal > 0 || waitingDraws().jp > 0 || retryTestBall || !jpc.idle || !!account.nextGold;
     qualificationState.textContent = snapshot.stressTotal ? '重置推台后可投放 JPC 测试资格球。'
       : snapshot.qualification === 'queued' ? '金色资格球在星核舱排队。'
       : snapshot.qualification === 'on-table' ? '金色资格球已从上层入台。把它从正面推出可开启 JPC。'
@@ -473,7 +480,13 @@ async function boot(): Promise<void> {
     setReadout('current-status', current);
     const lifting = experiment.cabinet.screen.drawHeld;
     const liftLabel = lifting ? (jpc.idle ? '升塔演出' : '抽选暂停') + (experiment.risingTower ? ' · 金球推出正面后入账' : ' · 镜头返回中') : '';
-    setReadout('live-caption', liftLabel || current
+    const delivery = payout && (payout.finale ? '发奖完成' : payout.id === 'star' ? '升塔中' : '已发 ' + payout.sent + ' 球');
+    if (payout) {
+      setReadout('jp-chapter',payout.chapter);
+      setReadout('jp-issued',payout.award.id === 'star' ? towerLevels(payout.award.tower)+' 层' : delivery!);
+    }
+    const caption = payout && `${jackpotNames[payout.id]} · 抽选暂停 · 正面回收入账`;
+    setReadout('live-caption', caption || liftLabel || current
       || stress || warning || (seats.browsing && !tour ? '点选机台看存量 · 投球或启动推块即入座' : '') || queue || towerText || tip);
     if (jpc.ignitionProgress) pending.push(`点火 ${jpc.ignitionProgress}/3`);
     if (balanceStock % 3) pending.push(`配重 ${balanceProgress}/3`);
@@ -508,7 +521,8 @@ async function boot(): Promise<void> {
     },
     onFrame: (seconds) => {
       const show = experiment.cabinet.screen.show;
-      show.musicPhase = audio.tick(show.mode, jpc.braking);
+      syncPayout();
+      show.musicPhase = audio.tick(playing ? 'grand' : show.mode, !playing && jpc.braking, playing?.id);
       if (collectedGoldThisFrame > 0) {
         account.record('towerAwards', collectedGoldThisFrame);
         updateAccount();
@@ -520,7 +534,7 @@ async function boot(): Promise<void> {
       // Only the draw clock stops. Table, sensors and accounting continue normally.
       if (tour && (experiment.risingTower || !jpc.idle)) stopTour();
       const held = experiment.coverLift(jpc.shot);
-      const tower = held && experiment.risingTower;
+      const tower = held && !playing && experiment.risingTower;
       const plate = element('lift-plate');
       if (tower && plate.hidden) {
         setReadout('lift-title', tower.kind === 'jackpot' ? '星轨 JP' : '黄金球塔');
@@ -530,9 +544,9 @@ async function boot(): Promise<void> {
       if (plate.hidden === !!tower) plate.hidden = !tower;
       if (!held) miniCooldown = Math.max(0, miniCooldown - Math.min(seconds, 0.1));
       jpc.tick(seconds);
-      if (held) {
+      if (held || experiment.payout) {
         showCharge(Math.min(miniCharge, MINI_DRAW_CHARGE), Math.ceil(miniCooldown));
-        panel.tick(seconds, quality.current, quality.lighting, true);
+        panel.tick(seconds, quality.current, quality.lighting, !playing);
         return;
       }
       experiment.follow(jpc.shot);
@@ -700,24 +714,25 @@ async function boot(): Promise<void> {
       appendLog(`${EXPEDITIONS[game]}${multiplier === 2 ? ' ×2' : ''} · WIN ${amount} 球`);
     },
     onTrialPrize: (title, amount) => {
-      if (title === FORGE.name) panel.jackpot('forge', amount, experiment.impactPoint('forge'));
-      else panel.report(title, amount, title === '星炉补给' ? 'forge' : title.startsWith('星泉') ? 'waterfall' : 'maze');
+      if (title === FORGE.name) {
+        miniCooldown = MINI_DRAW_INTERVAL;
+        return startPayout({id:'forge',amount});
+      }
+      panel.report(title, amount, title === '星炉补给' ? 'forge' : title.startsWith('星泉') ? 'waterfall' : 'maze');
       miniCooldown = MINI_DRAW_INTERVAL;
       playPrize(amount >= 200 && title !== '星炉补给');
       experiment.awardBalls(amount);
       appendLog(`${title} · WIN ${amount} 球 · 上轨待发`);
     },
     onJackpotTower: (reward) => {
-      panel.jackpot('star', reward.payout, experiment.impactPoint('star'));
-      playPrize(reward.payout >= STAR_TOWER_RELEASE_BALLS);
-      experiment.requestTower(reward);
+      startPayout({id:'star',tower:reward});
     },
     onPrize: (payout, jackpot) => {
-      if (jackpot) panel.jackpot('ember', payout, experiment.impactPoint('ember'));
-      else panel.report('余烬补给', payout, 'ember');
-      playPrize(jackpot);
-      experiment.cabinet.screen.win(jackpot ? '余烬 JP' : '余烬补给', payout);
-      experiment.awardBalls(payout, jackpot ? 'ember' : 'supply');
+      if (jackpot) return startPayout({id:'ember',amount:payout});
+      panel.report('余烬补给', payout, 'ember');
+      playPrize(false);
+      experiment.cabinet.screen.win('余烬补给', payout);
+      experiment.awardBalls(payout);
     },
     onReport: (message) => {
       qualificationReport = message;
@@ -749,6 +764,39 @@ async function boot(): Promise<void> {
     }
   }
 
+  function startPayout(award: JackpotAward) {
+    experiment.launchJackpot(award);
+    syncPayout();
+  }
+
+  function syncPayout() {
+    const payout = experiment.payout;
+    if (playing !== payout) {
+      playing = payout;
+      inFinale = false;
+      showSoundSetting();
+      element('jp-strip').hidden = true;
+      updateAccount();
+      if (payout) {
+        element('lift-plate').hidden = true;
+        const { id, amount } = payout;
+        element<HTMLImageElement>('jp-crest').src = rewardIcons[id==='star' ? 'starTrack' : id];
+        setReadout('jp-total','WIN ' + amount.toLocaleString('en-US'));
+        setReadout('jp-chapter',payout.chapter);
+        panel.jackpot(id, amount, experiment.impactPoint(id));
+        playPrize(true);
+        appendLog(`${jackpotNames[id]} · WIN ${amount} 球 · 抽选暂停`);
+      }
+    }
+    if (payout && payout.elapsed>=1.28 && element('jp-strip').hidden) element('jp-strip').hidden = false;
+    if (payout?.finale && !inFinale) {
+      inFinale = true;
+      experiment.cabinet.screen.show.celebrate();
+      panel.impact({x:0.5,y:0.56});
+      void audio.play('grand');
+    }
+  }
+
   function playPrize(grand: boolean) {
     experiment.cabinet.screen.show.celebrate(grand);
     void audio.play(grand ? 'grand' : 'award');
@@ -770,6 +818,7 @@ async function boot(): Promise<void> {
   function clearPending(): void {
     stopTour();
     panel.clear();
+    element('jp-strip').hidden = true;
     element('lift-plate').hidden = true;
     experiment.cabinet.screen.drawHeld = false;
     experiment.cabinet.screen.show.lifting = false;
@@ -833,17 +882,26 @@ async function boot(): Promise<void> {
   // Direct draw and payout tests can change the table too. A purely visual
   // repair tour leaves all three original beds available.
   document.querySelectorAll<HTMLButtonElement>(
-    '#test-picks button:not(#test-restore), .machine-trials button[id], #qualify, #ball-tower, #tower-star, #test-payout',
+    '#test-picks button:not(#test-restore), .machine-trials button[id], #qualify, #ball-tower, #test-shows button',
   ).forEach(button => button.addEventListener('click', sitDown, { capture:true }));
   element('ball-tower').addEventListener('click', () => experiment.requestTower());
   for (const id of ['ember', 'star'] as const) {
     element('test-' + id).addEventListener('click', () => { if (!stressMode) jpc.previewChallenge(id); });
   }
-  testTower.addEventListener('click', () => experiment.requestTower({ kind: 'jackpot', shape: 'cylinder', payout: STAR_TOWER_RELEASE_BALLS }));
-  testPayout.addEventListener('click', () => {
-    experiment.awardBalls(EMBER_JACKPOT, 'ember');
-    appendLog(`测试余烬 JP · ${EMBER_JACKPOT} 球已排队，启动推块观察回收`);
+  testTower.addEventListener('click', () => {
+    if (!trialBlocked()) startPayout({id:'star', tower:{kind:'jackpot', shape:'cylinder', payout:STAR_TOWER_RELEASE_BALLS}});
   });
+  testPayout.addEventListener('click', () => {
+    if (!trialBlocked()) startPayout({id:'ember', amount:EMBER_JACKPOT});
+  });
+  testForgePayout.addEventListener('click', () => {
+    if (!trialBlocked()) startPayout({id:'forge', amount:1200});
+  });
+  element('tests').addEventListener('click', event => {
+    if (experiment.payout && (event.target as Element).closest('#test-picks, #test-shows, #qualify, #ball-tower')) {
+      event.stopImmediatePropagation();
+    }
+  }, true);
   function stopAutoFeed(): void {
     if (!experiment.autoFeeding) return;
     account.queued -= experiment.stopAutoFeed();
@@ -872,7 +930,7 @@ async function boot(): Promise<void> {
   feedCount.addEventListener('change', updateAccount);
   function reservePlayerBatch(): number {
     const count = Number(feedCount.value);
-    if (stressMode || !account.reserve(count)) return 0;
+    if (stressMode || experiment.payout || !account.reserve(count)) return 0;
     updateAccount();
     return count;
   }

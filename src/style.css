@@ -571,3 +571,41 @@ dd, .metric strong { color: var(--gold); font-variant-numeric: tabular-nums }
 @container (max-height:455px) {
   #scene:has(~ #seat-row:not([hidden])) { height:calc(100% - 30px) }
 }
+
+/* Narrow bulbs outside the play area keep the curtain bright at any camera angle. */
+#jp-strip {
+  position:absolute; left:50%; bottom:3.5%; translate:-50% 0; pointer-events:none;
+  display:flex; align-items:center; gap:.62em; white-space:nowrap;
+  font:bold clamp(11px,min(3.45cqw,3.15cqh),22px) var(--title);
+  padding:.36em .92em; background:linear-gradient(105deg,#183652f7,#091523f7 60%,#232336fa);
+  box-shadow:inset 0 0 0 3px #09101d,inset 0 0 0 4px #b48b48,0 3px 14px #0008;
+  border:1px solid #ffdf88; border-radius:4px 15px; color:#ffecac;
+}
+#jp-crest { width:2.1em; filter:drop-shadow(0 0 6px #f8cd5877) }
+#jp-total { font:bold 1.3em system-ui; color:#ffe696; text-shadow:0 0 9px #ff9b347d }
+#jp-issued { font:600 .93em system-ui; color:#9ff2ea; font-variant-numeric:tabular-nums }
+#scene[data-payout=ember] + .glass-edge { --lamp:#ff552e; --gem:#ffbf36 }
+#scene[data-payout=star] + .glass-edge { --lamp:#477aff; --gem:#78faff }
+#scene[data-payout=forge] + .glass-edge { --lamp:#1bceb1; --gem:#ffb845 }
+#scene[data-payout] + .glass-edge {
+  box-shadow:inset 0 0 18px color-mix(in srgb,var(--lamp) 56%,transparent);
+}
+#app #scene[data-payout] + .glass-edge::before,
+#app #scene[data-payout] + .glass-edge::after {
+  inset:0 auto 0 0; width:6px;
+  background:linear-gradient(to bottom,#fffeec 2%,var(--gem) 24%,var(--lamp) 65%,#fff8c3) 0 0 / 100% 120px;
+  mask:radial-gradient(ellipse at center,#000 53%,transparent 74%) 0 0 / 100% 12px;
+  opacity:.58; animation:none;
+}
+#app #scene[data-payout] + .glass-edge::after { left:auto; right:0 }
+@media (prefers-reduced-motion:no-preference) {
+  #app:not([data-lighting=steady]) .stage:not(.paused) #scene[data-payout] + .glass-edge::before,
+  #app:not([data-lighting=steady]) .stage:not(.paused) #scene[data-payout] + .glass-edge::after {
+    animation:chasing-lamps 1.7s linear infinite;
+  }
+  #app[data-lighting=vivid] .stage:not(.paused) #scene[data-payout] + .glass-edge::before,
+  #app[data-lighting=vivid] .stage:not(.paused) #scene[data-payout] + .glass-edge::after {
+    animation-duration:.74s; opacity:1;
+  }
+}
+@keyframes chasing-lamps { to { background-position:0 -120px } }

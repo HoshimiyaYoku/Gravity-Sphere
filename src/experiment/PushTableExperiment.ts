@@ -1,8 +1,12 @@
+import { JackpotStage } from '../art/JackpotStage';
+import { JackpotGlass } from '../art/JackpotGlass';
+import { SCREEN_WIDTH } from '../draw/ObservatoryScreen';
 import { Railworks } from '../art/Railworks';
 import { towerAura } from '../art/TowerAura';
 import { RestorationGallery } from '../art/RestorationGallery';
 import { cabinetReflections, pusherInlay } from '../art/StarAtlas';
 import { MAX_TOWER_LEVELS, towerLevels, type BallTowerReward } from '../config/ballTower';
+import type { JackpotAward } from './JackpotPayout';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
@@ -109,6 +113,9 @@ export class PushTableExperiment {
   private towerRings!: THREE.InstancedMesh;
   private towerFoot!: THREE.Mesh;
   private readonly towerViews: THREE.Group[] = [];
+  private jackpotStage?: JackpotStage;
+  private jackpotGlass?: JackpotGlass;
+  private readonly towerTop = new THREE.Vector3();
   private readonly rails = new Railworks();
   private readonly aura = towerAura();
   private readonly feedNotice: NonNullable<TableSimulation['onRewardLaunch']> = (total,sent,special) => {
@@ -243,13 +250,25 @@ export class PushTableExperiment {
     this.director.select(mode, this.controls.target);
   }
 
+  get payout() { return this.simulation.payout; }
+
+  launchJackpot(award: JackpotAward) {
+    this.simulation.launchJackpot(award);
+    this.coverLift('play');
+    this.emitSnapshot();
+  }
+
   get risingTower() { return this.simulation.presentingTower; }
 
   coverLift(resume: Shot) {
     const reward = this.risingTower;
-    const hold = this.director.coverLift(reward ? ballTowerLayout(reward).size[1] : 0, resume);
+    const target = this.payout ? 'play' : resume;
+    const travelling = this.director.coverLift(reward ? ballTowerLayout(reward).size[1] : 0, target);
+    if (this.payout && !travelling) this.director.follow(target);
+    const hold = travelling || !!this.payout;
     const screen = this.cabinet.screen;
     screen.drawHeld = hold;
+    screen.show.jackpot = this.payout?.id;
     screen.show.lifting = hold && !!reward;
     return hold;
   }
@@ -355,6 +374,8 @@ export class PushTableExperiment {
     this.resizeObserver.disconnect();
     this.controls.dispose();
     this.simulation.dispose();
+    this.jackpotStage?.dispose();
+    this.jackpotGlass?.dispose();
     this.cabinet.dispose();
     this.jackpotBoards.ember.dispose();
     this.jackpotBoards.star.dispose();
@@ -530,6 +551,41 @@ export class PushTableExperiment {
     this.scene.add(this.towerView);
   }
 
+  private presentPayout() {
+    const { screen, displayGroup } = this.cabinet;
+    const payout = this.payout;
+    const canvas = this.renderer.domElement;
+    screen.group.visible = !payout;
+    if (!payout) {
+      if (this.jackpotStage) this.jackpotStage.group.visible = false;
+      if (this.jackpotGlass) this.jackpotGlass.group.visible = false;
+      if (canvas.dataset.payout) delete canvas.dataset.payout;
+      return;
+    }
+    if (!this.jackpotGlass || !this.jackpotStage) {
+      this.jackpotStage = new JackpotStage(this.housing.lensMap);
+      this.jackpotGlass = new JackpotGlass(SCREEN_WIDTH,this.housing.lensMap);
+      this.scene.add(this.jackpotStage.group);
+      displayGroup.add(this.jackpotGlass.group);
+    }
+    if (canvas.dataset.payout !== payout.id) canvas.dataset.payout = payout.id;
+    this.jackpotStage.group.visible = this.jackpotGlass.group.visible = true;
+    let top: THREE.Vector3 | undefined;
+    let progress = payout.sent/payout.amount;
+    if (payout.award.id === 'star') {
+      const reward = payout.award.tower;
+      for (const [body, tower] of this.simulation.towers) {
+        if (tower !== reward) continue;
+        const {x,y,z} = body.translation();
+        const height = ballTowerLayout(reward).size[1];
+        top = this.towerTop.set(x,y+height/2,z);
+        progress = Math.min(1,Math.max(0,top.y/height));
+      }
+    }
+    this.jackpotGlass.update(payout,screen.show,progress);
+    this.jackpotStage.update(payout,screen.show,this.renderedQuality==='low',top);
+  }
+
   private animate(time: number): void {
     const frameSeconds = Math.max((time - this.lastFrame) / 1000, 0);
     this.lastFrame = time;
@@ -576,7 +632,8 @@ export class PushTableExperiment {
     const canvas = this.renderer.domElement;
     if (canvas.dataset.shot !== shot) canvas.dataset.shot = shot;
     const screen = this.cabinet.screen;
-    screen.renderIfDirty();
+    this.presentPayout();
+    if (!this.payout) screen.renderIfDirty();
     const feed = screen.feed;
     const held = screen.drawHeld ? 'true' : 'false';
     if (canvas.dataset.drawHeld !== held) canvas.dataset.drawHeld = held;

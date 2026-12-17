@@ -89,7 +89,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
   let startPhase = 0;
 
   function updateControls(): void {
-    close.hidden = phase !== 'complete';
+    close.hidden = phase !== 'complete' || cabinet.screen.drawHeld;
   }
 
   function drawTitle(): string {
@@ -331,8 +331,9 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     const phaseBeforeResult = phase;
     const title = name + (bonus === 2 ? ' ×2' : '');
     holdResult();
-    status.textContent = title + ' · WIN ' + total + ' 球 · 上轨发放';
-    cabinet.setDisplay(title, 'WIN ' + total + ' 球 · 上轨发放');
+    const receipt = 'WIN ' + total + ' 球 · ' + (title === FORGE.name ? '炉心铸星' : '上轨发放');
+    status.textContent = title + ' · ' + receipt;
+    cabinet.setDisplay(title, receipt);
     cabinet.screen.showTrialResult(title, total, phaseBeforeResult === 'forge');
     callbacks.onTrialPrize(title, total);
     updateControls();
@@ -630,7 +631,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
         nextBallIn = 1;
       } else {
         const payout = pass ? entry.amount : EMBER_STAGE_AWARDS[round - 1]!;
-        message = `${slot + 1} 号 · ${pass ? '余烬 JP' : '余烬补给'} · 上轨发放 ${payout} 球`;
+        message = `${slot + 1} 号 · ${pass ? '余烬 JP · 熔核星雨' : '余烬补给 · 上轨发放'} ${payout} 球`;
         if (pass) entry.claim();
         callbacks.onPrize(payout, pass);
       }

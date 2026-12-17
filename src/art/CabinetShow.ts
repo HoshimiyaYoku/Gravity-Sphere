@@ -18,6 +18,7 @@ export class CabinetShow {
   burst = 0;
   nearMouth = false;
   lifting = false;
+  jackpot?: 'ember' | 'forge' | 'star';
   proximity = 0;
   private grandTime = 0;
   mode: ShowMode = 'idle';
@@ -34,6 +35,7 @@ export class CabinetShow {
   }
 
   reset() {
+    this.jackpot = undefined;
     this.nearMouth = false;
     this.proximity = 0;
     this.beat = 0;
@@ -42,8 +44,8 @@ export class CabinetShow {
 
   tick(dt: number, mode: ShowMode, still: boolean) {
     this.grandTime = Math.max(0, this.grandTime - dt);
-    this.mode = this.lifting ? 'lift' : this.grandTime > 0 ? 'grand' : mode;
-    this.tint.setHex(palette[this.mode]);
+    this.mode = this.jackpot ? 'grand' : this.lifting ? 'lift' : this.grandTime > 0 ? 'grand' : mode;
+    this.tint.setHex(palette[this.jackpot ?? this.mode]);
     this.burst = Math.max(0, this.burst - dt / 1.15);
     this.pulse = Math.max(0, this.pulse - dt / 0.42);
     this.steady = still || this.lighting === 'steady';
@@ -72,6 +74,12 @@ export class CabinetShow {
     if (this.mode === 'idle') speed = 0.12;
     if (this.mode === 'draw') speed = 0.35;
     if (this.mode === 'rim') speed = 0.42 + 0.55 * this.proximity;
+    if (this.jackpot && !this.steady) {
+      const strong = this.lighting === 'vivid';
+      this.lightPower += strong ? 0.67 : 0.14;
+      this.chase = strong ? 2 : 0.32;
+      speed = strong ? 1.05 : 0.42;
+    }
     this.sweep += dt * speed;
   }
 }
@@ -182,7 +190,10 @@ export function cabinetLights(halfWidth: number, sill: number, crown: number, wi
       const phase = positions[i]!;
       const wave = show.chase * (0.5 + 0.5 * Math.cos(2 * Math.PI * (show.sweep - phase))) ** 5;
       const inside = i >= casingCount;
-      color.copy(show.tint).lerp(gold, Math.min(0.65, wave * 0.38));
+      if (show.jackpot && !show.steady) {
+        const trail = (show.sweep * 0.62 - phase + 1) % 1;
+        color.setHSL(trail, 0.94, 0.68).lerp(show.tint, 0.35).lerp(gold, Math.min(1, wave * 0.6));
+      } else color.copy(show.tint).lerp(gold, Math.min(0.65, wave * 0.38));
       color.multiplyScalar(show.lightPower * (inside ? 1.18 : 0.98) + wave * 1.05);
       lamps.setColorAt(i, color);
     }
