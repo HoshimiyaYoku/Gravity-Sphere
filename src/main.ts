@@ -288,7 +288,7 @@ async function boot(): Promise<void> {
     repairStatus.textContent = `核心 ${account.restored + 1} · 修复${account.part}　${account.repair} / ${CORE_COST}`;
     repairProgress.value = account.repair;
     repairGuide.textContent = account.coresDue
-      ? `已修复 ${account.coresDue} 座待兑现 · 金球${qualificationSource === 'core' ? '已送往推台，推出正面开启 JPC' : '等待上轨发放'}`
+      ? `已修复 ${account.coresDue} 座待兑现 · 金球${qualificationSource === 'core' ? '已送往推台，推出正面开启 JPC' : '等待星核舱发放'}`
       : `每实投 ${SHOTS_PER_POINT} 球修复 1 点，集齐四件送 JPC 资格球。还需 ${(CORE_COST - account.repair) * SHOTS_PER_POINT - account.spent % SHOTS_PER_POINT} 球。`;
     const count = Number(feedCount.value);
     accountBalance.textContent = account.balance.toLocaleString('zh-CN');

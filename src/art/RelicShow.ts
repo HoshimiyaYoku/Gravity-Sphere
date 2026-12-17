@@ -65,7 +65,7 @@ export class RelicShow {
   }
 
   launch() {
-    this.queue.push({ title: '金色资格球', detail: '已从上轨发出，推出正面开启航向抽选', accent: gold });
+    this.queue.push({ title: '金色资格球', detail: '已从星核舱发出，推出正面开启航向抽选', accent: gold });
   }
 
   leaveRails() {

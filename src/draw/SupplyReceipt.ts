@@ -76,7 +76,7 @@ export class SupplyReceipt {
 
   win(title: string, amount: number | Special, tower = false) {
     const special = typeof amount !== 'number';
-    this.enqueue({ title, detail: special ? tokens[amount].label + ' · 上轨发放' : tower ? '普通塔值增加' : '普通球 · 上轨发放',
+    this.enqueue({ title, detail: special ? tokens[amount].label + ' · 星核舱发放' : tower ? '普通塔值增加' : '普通球 · 上轨发放',
       win: special ? 'WIN ×1' : tower ? '塔值 +' + amount : 'WIN ' + amount,
       tint: special ? colorOf(amount) : '#ffbe39' });
   }

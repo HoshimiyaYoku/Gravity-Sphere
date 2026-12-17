@@ -53,7 +53,11 @@ export function createBallTower(world: RAPIER.World, layout: TableBox): RAPIER.R
 export function createTableBodies(world: RAPIER.World, friction: number) {
   const surfaces = TABLE_BOXES.map(({ box, material }) => {
     const desc = boxCollider(box).setFriction(friction);
-    if (material === 'rewardGuide') desc.setCollisionGroups(collisionGroups(rewardGuide, largeSpheres));
+    if (material === 'rewardGuide') {
+      // Polished guide faces release the upper hemisphere before the lip.
+      desc.setCollisionGroups(collisionGroups(rewardGuide, largeSpheres))
+        .setFriction(0.055).setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min);
+    }
     return world.createCollider(desc);
   });
   const { vertices, indices } = createLowerDeckMeshData();
@@ -78,7 +82,8 @@ export function createTableBodies(world: RAPIER.World, friction: number) {
     const vertices = new Float32Array([...face.flat(), ...face.flatMap(([x, y, z]) => [x + dx, y + dy, z + dz])]);
     surfaces.push(world.createCollider(RAPIER.ColliderDesc.convexHull(vertices)!.setFriction(friction)));
   }
-  return { surfaces, pushers, outletByHandle };
+  // The general deck tuning must not overwrite the polished guide finish.
+  return { surfaces: surfaces.filter(collider => collider.collisionGroups() >>> 16 !== rewardGuide), pushers, outletByHandle };
 }
 
 export function positionPusher(pusher: RAPIER.RigidBody, stageIndex: number, seconds: number): void {

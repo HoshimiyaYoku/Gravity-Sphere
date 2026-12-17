@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { DEFAULT_TUNING, EXPERIMENT_CONFIG } from '../config/experiment';
 import { PIECES, PIECE_SHAPES, QUALIFICATION_RADIUS } from './pieces';
 import { TableSimulation, type ExperimentEvent } from './TableSimulation';
-import { OUTLETS, LOWER_STAGE, ballTowerLayout, CATCH_SETTLE_Y, pusherTopY, pusherStroke, upperRailGeometry } from './tableLayout';
+import { OUTLETS, SPECIAL_PORT, LOWER_STAGE, ballTowerLayout, CATCH_SETTLE_Y, pusherTopY, pusherStroke, upperRailGeometry } from './tableLayout';
 import { applyRollingDrag, createPieceBody } from './tablePhysics';
 
 const { ball, physics } = EXPERIMENT_CONFIG;
@@ -187,7 +187,7 @@ describe('push table physics', () => {
       const ballOnTable = sim.pieces.values().next().value!;
       expect(ballOnTable.miniGame).toBe('explore');
       expect(ballOnTable.body.translation().y).toBeGreaterThan(EXPERIMENT_CONFIG.table.upper.topY);
-      expect(ballOnTable.body.translation().z).toBeCloseTo(upperRailGeometry('playerLeft').start[2], 0);
+      expect(ballOnTable.body.translation().z).toBeCloseTo(SPECIAL_PORT.z, 1);
     } finally {
       sim.dispose();
     }
@@ -730,7 +730,7 @@ describe('push table physics', () => {
     }
   });
 
-  it('queues one larger spherical qualification on the upper reward rail', () => {
+  it('queues one larger spherical qualification from the upper magazine', () => {
     const sim = new TableSimulation(DEFAULT_TUNING, 'sphere', false);
     try {
       expect(sim.requestQualification()).toBe(true);

@@ -34,6 +34,9 @@ export const cylinderTowerBalls = (levels: number): Triple[] => Array.from({ len
   }),
 ).flat();
 
+// The rotary magazine clears the two ordinary feed tips. Its exit is above the upper slab.
+export const SPECIAL_PORT = { x: 0, y: 3.16, z: table.upper.rearZ + 1.02, interval: 0.52 } as const;
+
 export const UPPER_FEED = {
   halfGauge: 0.112,
   radius: 0.033,
@@ -91,7 +94,9 @@ const bevelStartX = halfWidth - 0.48;
 export function lowerDeckHeight(x: number, z: number): number {
   const edge = Math.min(1, Math.max(0, (Math.abs(x) - bevelStartX) / (halfWidth - bevelStartX)));
   const entrance = Math.min(1, Math.max(0, (z - table.sideOpening.rearZ) / 0.40));
-  return table.lower.topY - table.sideOpening.edgeDrop * edge * entrance;
+  // Keep the starting row and the flat deck level. Only the final 12 cm roll over.
+  const lip = Math.max(0, Math.min(1, (z - table.lower.frontZ + 0.12) / 0.12));
+  return table.lower.topY - table.sideOpening.edgeDrop * edge * entrance - 0.058 * lip * lip;
 }
 
 export function initialSurfaceY(stageIndex: number, x: number, z: number): number {
@@ -102,21 +107,24 @@ export function initialSurfaceY(stageIndex: number, x: number, z: number): numbe
 
 export function createLowerDeckMeshData() {
   const widths = [-halfWidth, -bevelStartX, bevelStartX, halfWidth];
-  const depths = [backingRearZ(LOWER_STAGE), table.sideOpening.rearZ, table.sideOpening.rearZ + 0.40, table.lower.frontZ];
+  const depths = [backingRearZ(LOWER_STAGE), table.sideOpening.rearZ, table.sideOpening.rearZ + 0.40,
+    ...[0.12, 0.08, 0.04, 0].map(offset => table.lower.frontZ - offset)];
   const top = depths.flatMap(z => widths.flatMap(x => [x, lowerDeckHeight(x, z), z]));
   const base = depths.flatMap(z => widths.flatMap(x => [x, table.lower.topY - table.lower.thickness, z]));
   const indices: number[] = [];
-  for (let row = 0; row < 3; row += 1) {
+  const bottom = widths.length * depths.length;
+  for (let row = 0; row < depths.length - 1; row += 1) {
     for (let col = 0; col < 3; col += 1) {
       const a = row * 4 + col;
       indices.push(a, a + 4, a + 1, a + 1, a + 4, a + 5,
-        a + 16, a + 17, a + 20, a + 17, a + 21, a + 20);
+        a + bottom, a + bottom + 1, a + bottom + 4, a + bottom + 1, a + bottom + 5, a + bottom + 4);
     }
   }
-  const perimeter = [0, 1, 2, 3, 7, 11, 15, 14, 13, 12, 8, 4];
+  const side = depths.slice(1,-1).map((_, i) => (i+1)*4);
+  const perimeter = [0, 1, 2, 3, ...side.map(i => i+3), bottom-1, bottom-2, bottom-3, bottom-4, ...side.reverse()];
   perimeter.forEach((a, i) => {
     const b = perimeter[(i + 1) % perimeter.length]!;
-    indices.push(a, b, a + 16, b, b + 16, a + 16);
+    indices.push(a, b, a + bottom, b, b + bottom, a + bottom);
   });
   return { vertices: new Float32Array([...top, ...base]), indices: new Uint32Array(indices) };
 }
@@ -129,7 +137,7 @@ export const REWARD_GUIDES = [-1, 1].map((side): TableBox => {
   const rearX = side * 2.35;
   const frontX = side * 1.53;
   const rearZ = table.sideOpening.rearZ + 0.31;
-  const frontZ = table.lower.frontZ - 0.02;
+  const frontZ = table.lower.frontZ - 0.31;
   return {
     size: [0.075, 0.20, Math.hypot(frontX - rearX, frontZ - rearZ)],
     center: [(rearX + frontX) / 2, 0.416, (rearZ + frontZ) / 2],

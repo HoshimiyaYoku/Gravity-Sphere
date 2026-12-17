@@ -639,11 +639,11 @@ export class ObservatoryScreen {
         title = this.tower.kind === 'jackpot' ? '星轨球塔' : '普通球塔';
         status = phaseNames[this.towerPhase]; glyph = 'tower';
       } else if (this.qualification !== 'idle') {
-        title = 'JPC 资格球'; status = this.qualification === 'queued' ? '上轨待发' : '推出正面开启挑战';
+        title = 'JPC 资格球'; status = this.qualification === 'queued' ? '星核舱待发' : '推出正面开启挑战';
       } else if (this.stress) {
         title = '同屏压测'; status = '推台运行监测';
       } else if (this.wheelBalls > 0) {
-        title = '星图轮盘'; status = '紫球从上轨入台，推落正面即可开盘';
+        title = '星图轮盘'; status = '紫球从星核舱入台，推落正面即可开盘';
       }
     } else if (challenge) {
       caption = this.page === 'jp-result' ? '星仪记录 · 落孔结果' : '遗迹星仪 · JP 挑战';
