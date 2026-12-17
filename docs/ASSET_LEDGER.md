@@ -18,6 +18,8 @@
 
 ## 美术、字体与音频
 
+第九轮中，`JackpotStage.ts`、`JackpotGlass.ts` 的星球纹理、机械、光环和屏幕用项目原创 Three.js 与 Canvas 代码生成。跑灯用 CSS，庆典乐句与配器用项目原创 Web Audio 代码生成，随程序采用 AGPL-3.0-only。复用项目自有余烬、星轨、星炉徽记与原有音效。文档 `docs/screens/jp9-*.png` 为本项目试玩截图，署名 Gravity Sphere contributors，按 CC BY-SA 4.0 提供。本轮未导入第三方素材。
+
 标题旁的四段修复线路、菱形节点与光晕是本项目原创 CSS 图形。引水轮、传动轴、定星环与日曜镜的修复提示为原创试作文本。
 
 当前无外部模型、纹理、图标、网络字体、音效或音乐。场景由 Three.js 程序几何、CSS 和操作系统字体构成。
