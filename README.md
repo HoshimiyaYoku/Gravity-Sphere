@@ -33,6 +33,10 @@ GRAVITY SPHERE 是一款原创、免费、无真钱交易的网页 3D 物理街�
 
 [三色试玩](https://hoshimiyayoku.github.io/gravity-sphere-playtest/?jp=3) · [单孔抽选](docs/screens/ring.png) · [星炉特写](docs/screens/forge.png) · [上轨派彩](docs/screens/payout.png) · [复测记录](docs/TEST_PLAN.md#观测站界面复测)
 
+**第五轮**　[试听八段配乐](https://hoshimiyayoku.github.io/gravity-sphere-playtest/?jp=3#music-preview) · [星核舱出球](docs/screens/magazine.png) · [高塔特写](docs/screens/lift.png) · [升塔复测](docs/TEST_PLAN.md#第五轮复测)
+
+自动运镜下，点「星炉 JP」，球开始运动后在「更多试玩」里点「测试 3000 球星轨高塔」。镜头会暂时离开旋盘，展示实际升塔及塔值，切回后继续同一局。测试奖励也会回到台面。配乐试听可直接从设置进入，不启动抽选。
+
 第四轮已加入[主屏实况](docs/screens/live.png)、[穿孔后跟拍](docs/screens/rail.png)、[遗迹修复](docs/screens/repair.png)和[玩家视野奖牌](docs/screens/jp-award.png)。打开[三盘共振](https://hoshimiyayoku.github.io/gravity-sphere-playtest/?jp=3#test-triple)，点同名按钮就能看三盘一起停。选择「主屏近景」再点「星炉 JP」，可同时看旋盘与每球落槽记录。
 
 点「启动推块」，选择每次投球数，从左右两轨投球。也可以直接点「自动投球」。顶部切换自动运镜、正面推台、主屏近景和整柜全景。拖动机台进入自由视角，选择自动运镜可恢复跟随。

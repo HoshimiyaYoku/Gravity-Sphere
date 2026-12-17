@@ -108,3 +108,5 @@ V 形前窗、透明接球护罩、侧翼、黄铜包边与夹件由本项目在
 原创配乐沿用并扩写待机与单孔旋律。余烬行进曲、星轨六八拍、星炉切分乐句、升塔上行与揭晓乐段见 [Arrangements.ts](../src/audio/Arrangements.ts)。[ObservatoryScore.ts](../src/audio/ObservatoryScore.ts) 通过 Web Audio 合成铜管、弓弦、敲击音与鼓组，未使用外部音源。升塔铭牌沿用原创球塔图标。© 2026 Gravity Sphere 贡献者。旋律、录音与美术 CC BY-SA 4.0，合成与编排程序 AGPL-3.0-only。
 
 [双轨、珐琅斜导轨与星核舱](../src/art/Railworks.ts)使用程序生成的几何体、顶点颜色和实例灯。[升塔星辉](../src/art/TowerAura.ts)由程序着色器生成，未导入第三方机柜、图标、纹理或影片。© 2026 Gravity Sphere 贡献者，原创造型与画面 CC BY-SA 4.0，程序 AGPL-3.0-only。
+
+本轮隔离存档截图 `docs/screens/magazine.png`、`lift.png` 和 `lift-small.png` 来自 390×844 Chrome 视口，© 2026 Gravity Sphere 贡献者，CC BY-SA 4.0，仅收录在文档中。
