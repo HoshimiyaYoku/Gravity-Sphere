@@ -6,6 +6,7 @@ import type { OpeningRack } from './OpeningRack';
 import { SeededRandom } from '../core/SeededRandom';
 import { SettlementLedger } from '../core/SettlementLedger';
 import { FIRST_WAVE, JackpotPayout, PORT_Y, PORT_Z, type JackpotAward } from './JackpotPayout';
+import type { DeckPlay } from './DeckPlay';
 import { JackpotRecovery } from './JackpotRecovery';
 import type { MiniGameBall } from '../draw/miniGameDraw';
 import { PIECES, PIECE_SHAPES, type PieceShape, type ShapeSelection } from './pieces';
@@ -21,6 +22,8 @@ export type ExperimentEvent =
   | { type: 'recovered'; id: string; qualified: boolean; miniGame?: MiniGameBall; simulationSeconds: number };
 
 interface LivePiece {
+  crossed:boolean;
+  stampable:boolean;
   id: string;
   number: number;
   shape: PieceShape;
@@ -54,6 +57,7 @@ const impactSpacingSeconds = 0.15;
 const maxImpactChecksPerStep = 12;
 
 export class TableSimulation {
+  deck?:DeckPlay;
   onRewardLaunch?: (total: number, sent: number, special?: MiniGameBall | 'qualification') => void;
   readonly world = new RAPIER.World(physics.gravity);
   readonly pieces = new Map<number, LivePiece>();
@@ -187,7 +191,7 @@ export class TableSimulation {
 
   enqueue(count: number, shape: ShapeSelection, side: FeedSide = 'left'): FeedOrder {
     if (this.awaitingFirstInput && count > 0) this.running = true;
-    const order: FeedOrder = { route: side === 'left' ? 'playerLeft' : 'playerRight', remaining: count, shape };
+    const order: FeedOrder = { route: side === 'left' ? 'playerLeft' : 'playerRight', remaining: count, batchSize: count, shape };
     this.feedOrders.push(order);
     return order;
   }
@@ -212,7 +216,7 @@ export class TableSimulation {
   }
 
   private scheduleAutoFeed(): void {
-    if (!this.reserveAutoBatch || !this.running || this.seconds < this.lastAutoAt + this.autoInterval || this.autoOrder?.remaining) return;
+    if (!this.reserveAutoBatch || !this.running || this.seconds + 1e-8 < this.lastAutoAt + this.autoInterval || this.autoOrder?.remaining) return;
     if (this.feedOrders.some(order => order.route === 'playerLeft' || order.route === 'playerRight')) return;
     const batch = this.reserveAutoBatch();
     if (!batch) {
@@ -410,7 +414,10 @@ export class TableSimulation {
       positionPusher(this.pushers[0]!, 0, this.driveSeconds);
     }
     this.stepLowerPusher(dt);
+    const deck = this.deck;
+    deck?.before(dt,this.seconds,!!payout || this.towerPhase==='retracting' || this.towerPhase==='lifting' || this.towerPhase==='returning');
     this.world.step(this.queue);
+    deck?.motion(this.driveSeconds,this.pushers[LOWER_STAGE]!);
     this.collectExits();
     for (const [body, reward] of this.towers) {
       if (body !== this.tower || this.towerPhase === 'on-table') this.scatterCylinderIfTipped(body, reward);
@@ -426,14 +433,17 @@ export class TableSimulation {
         this.removeTower(body);
       }
       for (const [handle, piece] of this.pieces) {
-        if (piece.body.isSleeping()) continue;
+        if (piece.body.isSleeping() && (!deck || piece.crossed)) continue;
         const position = piece.body.translation();
+        deck?.observe(piece,position);
         if (position.y >= CATCH_FLOOR_Y - 0.4 && Math.abs(position.x) <= 6 && position.z >= table.upper.rearZ - 3.5 && position.z <= TRAY_FRONT_Z + 0.85) continue;
+        deck?.leave(piece);
         this.remove(handle, piece);
         if (piece.jackpot) piece.jackpot.escaped += piece.towerValue ?? 1;
         this.recovered += 1;
         this.onEvent?.({ type: 'recovered', id: piece.id, qualified: piece.qualified, miniGame: piece.miniGame, simulationSeconds: this.seconds });
       }
+      deck?.finishSample();
     }
   }
 
@@ -443,7 +453,7 @@ export class TableSimulation {
   }
 
   private createPiece(x: number, y: number, z: number, selection: ShapeSelection | 'reward' | 'qualification', options: {
-    resting?: boolean; towerValue?: number; miniGame?: MiniGameBall; velocity?: RAPIER.Vector; jackpot?: JackpotRecovery;
+    resting?: boolean; supply?:boolean; towerValue?: number; miniGame?: MiniGameBall; velocity?: RAPIER.Vector; jackpot?: JackpotRecovery;
   } = {}): LivePiece {
     const number = this.totalSpawned + 1;
     const shape = selection === 'mixed' ? PIECE_SHAPES[(number - 1) % PIECE_SHAPES.length]! : selection;
@@ -455,7 +465,9 @@ export class TableSimulation {
     if (this.onBallImpact && !PIECES[shape].vertices) collider.setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS);
     if (options.velocity) body.setLinvel(options.velocity, true);
     const id = `ball-${String(number).padStart(4, '0')}`;
-    const piece = { id, number, shape, qualified, gold: options.towerValue !== undefined, towerValue: options.towerValue,
+    const crossed = z>=table.upper.frontZ;
+    const stampable = !crossed && shape==='sphere' && !options.supply && !options.jackpot && options.towerValue===undefined;
+    const piece = { id, number, shape, qualified, crossed, stampable, gold: options.towerValue !== undefined, towerValue: options.towerValue,
       jackpot: options.jackpot, miniGame: options.miniGame, body, collider };
     this.pieces.set(collider.handle, piece);
     if (options.resting) body.sleep();
@@ -529,10 +541,14 @@ export class TableSimulation {
       this.releaseFromUpperRail(rail, order);
       if (route === 'reward') this.nextRewardRail = rail === 'playerLeft' ? 'playerRight' : 'playerLeft';
     }
+    const first = order.remaining === order.batchSize;
     order.remaining -= count;
     if (order.remaining === 0) this.feedOrders.splice(orderIndex, 1);
     this.feedReadyAt[route] = this.seconds + (route === 'stress' ? stressFeedInterval : route === 'magazine' ? SPECIAL_PORT.interval : railFeedInterval);
-    if (route === 'playerLeft' || route === 'playerRight') this.onPlayerLaunch?.();
+    if (route === 'playerLeft' || route === 'playerRight') {
+      this.onPlayerLaunch?.();
+      this.deck?.paid(route === 'playerLeft' ? 'left' : 'right', first, this.seconds);
+    }
     if (route === 'reward' || route === 'magazine') {
       const total = order.batchSize ?? 1;
       this.onRewardLaunch?.(total, total - order.remaining, order.shape === 'qualification' ? 'qualification' : order.miniGame);
@@ -566,7 +582,7 @@ export class TableSimulation {
     const cos = Math.cos(yaw);
     this.lastRailBall[rail] = this.createPiece(start[0] + onward * sin, start[1] - onward * drop / run + height + 0.007 - clearance,
       start[2] + onward * cos, order.shape, { miniGame: order.miniGame, jackpot: order.jackpot,
-        velocity: { x: speed * sin, y: -speed * drop / run, z: speed * cos } });
+        supply:order.route==='reward', velocity: { x: speed * sin, y: -speed * drop / run, z: speed * cos } });
     if (order.jackpot) order.jackpot.pending--;
   }
 
@@ -682,6 +698,8 @@ export class TableSimulation {
     for (const [handle, outlet] of this.pendingExits) {
       const piece = this.pieces.get(handle)!;
       if (piece.body.translation().y > CATCH_SETTLE_Y || !this.ledger.settle(piece.id)) continue;
+      const bonus=this.deck?.leave(piece,outlet);
+      if (bonus) this.enqueueRewardBalls(bonus);
       this.remove(handle, piece);
       const total = ++this.outlets[outlet];
       if (piece.jackpot) piece.jackpot[outlet === 'front' ? 'front' : 'side'] += piece.towerValue ?? 1;
