@@ -2,6 +2,7 @@ import { towerLevels, REGULAR_BALL_TOWER, type BallTowerReward } from '../config
 import RAPIER from '@dimforge/rapier3d-compat';
 
 import { DEFAULT_TUNING, EXPERIMENT_CONFIG } from '../config/experiment';
+import type { OpeningRack } from './OpeningRack';
 import { SeededRandom } from '../core/SeededRandom';
 import { SettlementLedger } from '../core/SettlementLedger';
 import { JackpotRecovery } from './JackpotRecovery';
@@ -80,7 +81,7 @@ export class TableSimulation {
   private readonly feedReadyAt: Record<FeedRoute, number> = { playerLeft: 0, playerRight: 0, reward: 0, magazine: 0, stress: 0 };
   private readonly lastRailBall: Partial<Record<UpperFeed, LivePiece>> = {};
   private nextFeedRoute = 0;
-  private awaitingDenseStart = false;
+  private awaitingFirstInput = false;
   private reserveAutoBatch?: () => PlayerBatch | undefined;
   private autoOrder?: FeedOrder;
   private nextAutoSide: FeedSide = 'left';
@@ -160,7 +161,7 @@ export class TableSimulation {
   }
 
   enqueue(count: number, shape: ShapeSelection, side: FeedSide = 'left'): FeedOrder {
-    if (this.awaitingDenseStart && count > 0) this.running = true;
+    if (this.awaitingFirstInput && count > 0) this.running = true;
     const order: FeedOrder = { route: side === 'left' ? 'playerLeft' : 'playerRight', remaining: count, shape };
     this.feedOrders.push(order);
     return order;
@@ -284,10 +285,34 @@ export class TableSimulation {
     this.stressFed = count;
   }
 
+  loadOpening(rack: OpeningRack): void {
+    if (this.pieces.size || this.towers.size) throw new Error('Opening rack requires an empty table');
+    for (const {x,z,kind} of rack.targets) {
+      this.createPiece(x,table.lower.topY + 0.001,z,'reward',{ resting:true, miniGame:kind });
+    }
+    for (const {x,base,z} of rack.balls) {
+      this.createPiece(x,base,z,'sphere',{ resting:true });
+    }
+    if (rack.tower) {
+      // This is a tower left on the bed, not a lift, an award or a recorded JP.
+      const layout = ballTowerLayout(REGULAR_BALL_TOWER);
+      const tower = createBallTower(this.world, layout);
+      tower.setTranslation({ x:rack.tower.x, y:layout.center[1], z:rack.tower.z },true);
+      tower.setBodyType(RAPIER.RigidBodyType.Dynamic,true);
+      tower.setEnabledRotations(true,true,true,true);
+      tower.sleep();
+      this.towers.set(tower,REGULAR_BALL_TOWER);
+      this.tower = tower;
+      this.activeTowerReward = REGULAR_BALL_TOWER;
+      this.towerPhase = 'on-table';
+    }
+    this.awaitingFirstInput = true;
+  }
+
   startDenseTable(): void {
     // Only the explicit opening preset adds a playable blue ball, never a stress run.
     this.stackSpheres(1000, true);
-    this.awaitingDenseStart = true;
+    this.awaitingFirstInput = true;
   }
 
   private stackSpheres(count: number, playable = false): void {
@@ -334,9 +359,9 @@ export class TableSimulation {
 
   step(dt: number): void {
     // Stack gravity starts with the very first input. Never freeze a running table on drive stop.
-    if (this.awaitingDenseStart) {
+    if (this.awaitingFirstInput) {
       if (!this.running && !this.towerQueued) return;
-      this.awaitingDenseStart = false;
+      this.awaitingFirstInput = false;
     }
     this.seconds += dt;
     if (this.reserveAutoBatch) this.scheduleAutoFeed();

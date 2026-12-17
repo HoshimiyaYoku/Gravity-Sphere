@@ -9,6 +9,7 @@ import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
 
 import { CABINET_FLOOR_Y, createObservatoryCabinet, MECHANISM_MOUNTS, SCREEN_MOUNT } from '../art/ObservatoryCabinet';
 import { PlayfieldLights } from '../art/PlayfieldLights';
+import type { Opening } from './OpeningRack';
 import { DEFAULT_TUNING, EXPERIMENT_CONFIG } from '../config/experiment';
 import { qualityProfiles, RenderQuality, type Quality } from '../config/renderQuality';
 import { FixedStepRunner } from '../core/FixedStepRunner';
@@ -291,7 +292,7 @@ export class PushTableExperiment {
     this.emitSnapshot();
   }
 
-  reset(dense = false): void { this.rebuild(undefined, dense); }
+  reset(opening: Opening = 'standard'): void { this.rebuild(undefined, opening); }
 
   get autoFeeding(): boolean { return this.simulation.autoFeeding; }
 
@@ -373,13 +374,14 @@ export class PushTableExperiment {
     this.renderer.dispose();
   }
 
-  private rebuild(crowdCapacity?: number, dense = false): void {
+  private rebuild(crowdCapacity?: number, opening: Opening = 'standard'): void {
     const tuning = { ...this.simulation.tuning, activeLimit: this.normalCapacity ?? this.simulation.tuning.activeLimit };
     this.normalCapacity = crowdCapacity === undefined ? undefined : tuning.activeLimit;
     if (crowdCapacity !== undefined) tuning.activeLimit = crowdCapacity;
     this.simulation.dispose();
-    this.simulation = new TableSimulation(tuning, this.shape, !dense && crowdCapacity === undefined, this.callbacks.onEvent, crowdCapacity === undefined, this.callbacks.onPlayerLaunch);
-    if (dense) this.simulation.startDenseTable();
+    this.simulation = new TableSimulation(tuning, this.shape, opening === 'standard' && crowdCapacity === undefined, this.callbacks.onEvent, crowdCapacity === undefined, this.callbacks.onPlayerLaunch);
+    if (opening === 'dense') this.simulation.startDenseTable();
+    else if (typeof opening === 'object') this.simulation.loadOpening(opening);
     this.rails.reset();
     this.simulation.onRewardLaunch = this.feedNotice;
     if (crowdCapacity === undefined) this.simulation.setBallImpactListener(this.onBallImpact);
