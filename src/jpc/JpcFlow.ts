@@ -27,6 +27,7 @@ interface Callbacks {
   onIgnition: (amount: number, completed: boolean) => void;
   onTypeLocked: (label: string) => void;
   onForgeCenter?: () => void;
+  onMoment?: (id: Destination['id'] | Mechanism['game'], title: string, detail: string) => void;
   onChallenge?: (id: Destination['id']) => void;
   onMiniResult: (result: MiniDrawOption, fromPurple: boolean) => void;
   onMechanism?: (entry: Mechanism) => void;
@@ -276,6 +277,8 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     try {
       maze = new TideMaze(crypto.getRandomValues(new Uint32Array(1))[0]!);
       cabinet.screen.updateTide(state, maze);
+      callbacks.onMoment?.('maze', TIDE.name + (state.multiplier === 2 ? ' ×2' : ''),
+        state.round === 1 ? '金槽开启水门' : '第 ' + state.round + ' 轮 · 已攒 ' + state.bank * state.multiplier);
       callbacks.onCue?.('launch');
       status.textContent = TIDE.name + (state.multiplier === 2 ? ' ×2' : '') +
         ' · 第 ' + state.round + ' 轮 · 已攒 ' + state.bank * state.multiplier + ' 球 · ' +
@@ -307,6 +310,8 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
       retry.hidden = true;
       callbacks.onCue?.('pocket');
       const hit = tideLanding(tideRound, live.slot);
+      callbacks.onMoment?.('maze', hit.next ? '水门开启' : '潮汐归流',
+        '+' + hit.value * tideRound.multiplier + ' 球 · ' + (hit.next ? '继续' : '合计 ' + hit.total));
       status.textContent = TIDE.name + ' · ' + (live.slot + 1) + ' 号槽 +' + hit.value * tideRound.multiplier +
         ' 球' + (hit.next ? ' · 水门开启，继续下一轮' : ' · 合计 ' + hit.total + ' 球');
       return;
@@ -344,6 +349,8 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
       falls = new Waterfall(crypto.getRandomValues(new Uint32Array(1))[0]!, state);
       phase = 'waterfall';
       cabinet.screen.updateWaterfall(falls);
+      callbacks.onMoment?.('waterfall', FALLS.name + (state.bonus === 2 ? ' ×2' : ''),
+        falls.gold ? '金球重投' : state.blueSlots.length ? '续集蓝球' : '五颗蓝球集泉');
       announceWaterfall(falls);
     } catch (error) {
       console.error(error);
@@ -379,7 +386,14 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     fallsRunner.advance(seconds, () => live.step());
     cabinet.screen.updateWaterfall(live);
     if (live.released > released) callbacks.onCue?.('launch');
-    if (live.gold !== gold) callbacks.onCue?.('rim');
+    if (live.gold !== gold) {
+      callbacks.onCue?.('rim');
+      callbacks.onMoment?.('waterfall', '金球定倍率', '基础 ' + waterfallScore(live.state).base + ' 球');
+    }
+    if (live.finished) {
+      const { base, factor } = waterfallScore(live.state);
+      callbacks.onMoment?.('waterfall', '星泉汇流', base + ' × ' + factor + (live.state.bonus === 2 ? ' × 2' : ''));
+    }
     if (live.state !== state) callbacks.onCue?.(live.finished ? 'pocket' : 'spark');
     if (live.state !== state || live.gold !== gold) announceWaterfall(live);
     retry.hidden = live.finished || live.seconds < FALLS.retryAfter;
@@ -426,6 +440,8 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
         if (slot === 0) callbacks.onForgeCenter?.();
         callbacks.onCue?.(slot === 0 ? 'pocket' : 'spark');
         const reward = forgeAward(slot, live.central);
+        if (slot === 0) callbacks.onMoment?.('forge', '炉心点亮', 'JP +' + reward);
+        else if (!reward) callbacks.onMoment?.('forge', '星火回流', '追加一球');
         callbacks.onReport('星炉 ' + (slot ? slot + ' 号槽' : '中央 JP') +
           (reward ? ' +' + reward + ' 球' : ' · 追加一球'), false);
       }
@@ -604,10 +620,12 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
       cabinet.setChallengeProgress(jp.id, pass ? round : round - 1, slot);
       if (pass && round < 3) {
         round++;
+        callbacks.onMoment?.('ember', '炉印点亮', '进入第 ' + round + ' 段');
         message = `${slot + 1} 号炉印点亮 · ${challengeGoal(jp)}`;
         nextBallIn = 1;
       } else if (!pass && round === 1 && !firstStageRetried) {
         firstStageRetried = true;
+        callbacks.onMoment?.('ember', '余火重燃', '首段再投一球');
         message = `${slot + 1} 号未点亮 · 余火重燃，首段再投一球`;
         nextBallIn = 1;
       } else {
@@ -627,6 +645,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
       cabinet.setChallengeProgress(jp.id, star.balls, slot, gained);
       cabinet.setStarPockets(star.pockets, slot);
       if (gained) {
+        if (!fullTowers) callbacks.onMoment?.('star', '塔值 +' + gained, (slot+1) + ' 号下次 +' + star.pockets[slot]);
         boards.star.setPocketAwards(star.pockets);
         nextBallIn = 1;
         message = `${slot + 1} 号孔 +${gained} 球 · 下次 +${star.pockets[slot]}`;

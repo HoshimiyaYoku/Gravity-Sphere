@@ -4,7 +4,8 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { ObservatoryScreen } from './ObservatoryScreen';
 import { StarTowerDraw } from './JpTypeDraw';
 import { beginTrip, CHEST_DURATION } from './Expedition';
-import { beginTide, type TideMaze } from './TideMaze';
+import { atGate } from '../art/WaterShow';
+import { beginTide, TIDE, type TideMaze } from './TideMaze';
 import { beginWaterfall, type Waterfall } from './Waterfall';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -325,5 +326,36 @@ it('switches the face, two companion maps and labels together, without carrying 
   screen.setWheelAngle(0, true);
   screen.renderIfDirty();
   expect(labels).not.toContain('点火 +1');
+  screen.dispose();
+});
+
+it('uses the live gate distance, freezes the crest under lift and hides it after payout', () => {
+  expect(atGate({x:0,y:6},TIDE)).toBe(0);
+  expect(atGate({x:0.07,y:0.74},TIDE)).toBe(1);
+  expect(atGate({x:3,y:0.75},TIDE)).toBe(0);
+  expect(atGate(undefined,TIDE)).toBe(0);
+  const { screen } = instrument();
+  const board = { position:{ x:0.07,y:0.74 }, angles:[0,0,0,0,0], seconds:5 } as TideMaze;
+  const state = beginTide(1);
+  screen.updateTide(state,board);
+  for (let i=0; i<13; i++) screen.tick(0.1);
+  const group = screen.group.getObjectByName('水道光纹')!;
+  const drops = group.children[0] as THREE.InstancedMesh;
+  expect(drops.count).toBe(22);
+  screen.drawHeld = true;
+  const light = drops.instanceMatrix.version;
+  screen.tick(0.1);
+  expect(drops.instanceMatrix.version).toBe(light);
+  screen.drawHeld = false;
+  board.slot = 3;
+  screen.updateTide(state,board);
+  screen.tick(0.1);
+  expect(drops.count).toBe(20);
+  screen.show.lighting = 'steady';
+  screen.tick(0.1);
+  expect(drops.count).toBe(0);
+  screen.showTrialResult('潮汐迷宫',25);
+  screen.renderIfDirty();
+  expect(group.visible).toBe(false);
   screen.dispose();
 });

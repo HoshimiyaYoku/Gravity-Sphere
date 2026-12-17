@@ -641,6 +641,7 @@ async function boot(): Promise<void> {
       experiment.cabinet.screen.story.enter(id);
       panel.enter(id);
     },
+    onMoment: (id, title, detail) => panel.moment(id, title, detail),
     onForgeCenter: () => panel.impact(experiment.impactPoint('forge')),
     onIgnition: (amount, completed) => {
       if (completed) {
@@ -678,7 +679,7 @@ async function boot(): Promise<void> {
     },
     onMechanism: ({ game, label }) => {
       void audio.play('reveal');
-      panel.report('配重就位', label + ' · 开启', game === 'maze' ? 'ring' : 'starTrack');
+      panel.report('配重就位', label + ' · 开启', game);
       appendLog('配重机关盘 · ' + label + ' 开启');
     },
     onExpedition: (game, amount, multiplier) => {
@@ -691,7 +692,7 @@ async function boot(): Promise<void> {
     },
     onTrialPrize: (title, amount) => {
       if (title === FORGE.name) panel.jackpot('forge', amount, experiment.impactPoint('forge'));
-      else panel.report(title, amount, title === '星炉补给' ? 'forge' : 'star');
+      else panel.report(title, amount, title === '星炉补给' ? 'forge' : title.startsWith('星泉') ? 'waterfall' : 'maze');
       miniCooldown = MINI_DRAW_INTERVAL;
       playPrize(amount >= 200 && title !== '星炉补给');
       experiment.awardBalls(amount);

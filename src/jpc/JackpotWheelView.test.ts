@@ -35,3 +35,15 @@ it('paints upgraded ball counts on the existing dial and fills fractional previe
   expect(labels).toHaveLength(0);
   view.dispose();
 });
+
+it('shows open arcs at the live lip only for a nearby ball with animated lighting', async () => {
+  const { approachLight, lightLip } = await import('../art/ApproachLight');
+  const arcs = approachLight(0xffcc56);
+  lightLip(arcs,1.1,0.2,0.21,0.4,1,false);
+  expect(arcs.visible).toBe(false);
+  lightLip(arcs,1.1,0.2,0.21,0.1,1,false);
+  expect(arcs.visible).toBe(true);
+  expect(arcs.position.toArray()).toEqual([1.1,0.028,0.2]);
+  lightLip(arcs,1.1,0.2,0.21,0.1,1,true);
+  expect(arcs.visible).toBe(false);
+});

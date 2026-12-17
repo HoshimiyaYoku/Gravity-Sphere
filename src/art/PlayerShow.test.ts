@@ -6,7 +6,7 @@ afterEach(() => vi.unstubAllGlobals());
 function stage() {
   const value = { textContent: '' };
   const name = { textContent: '' };
-  const banner = { dataset: {}, classList: new Set<string>(), hidden: true, style: {} };
+  const banner = { dataset: {}, classList: new Set<string>(), hidden: true, style: { setProperty: vi.fn() } };
   const classes = banner.classList;
   Object.assign(classes, {
     contains: (s: string) => classes.has(s),
@@ -15,7 +15,7 @@ function stage() {
   const canvas = { hidden: true, getContext: () => ({}) };
   vi.stubGlobal('matchMedia', () => ({ matches: false }));
   vi.stubGlobal('document', {
-    querySelector: (s: string) => s === '#win-scatter' ? canvas : {},
+    querySelector: (s: string) => s === '#win-scatter' ? canvas : { style: {} },
     getElementById: (id: string) => id === 'prize-banner' ? banner : id === 'prize-value' ? value : id === 'prize-name' ? name : {},
   });
   const show = new PlayerShow();
@@ -65,4 +65,17 @@ it('keeps continued draws clear, combines simultaneous sectors and clears pendin
   show.clear();
   tick();
   expect(banner.hidden).toBe(true);
+});
+
+it('unfolds a mechanism crest once and preserves a large award over smaller cues', () => {
+  const { show, banner, name, value, tick } = stage();
+  show.moment('maze','水门开启','+50 球 · 继续');
+  tick(true);
+  expect(banner.dataset).toMatchObject({ icon:'maze', size:'moment' });
+  expect(banner.style.setProperty).toHaveBeenCalledWith('--unfold','1');
+  expect(name.textContent).toBe('水门开启');
+  show.jackpot('star',3000,{ x:0.5,y:0.5 });
+  show.moment('star','下一轮','继续');
+  tick(true);
+  expect(value.textContent).toBe('3,000');
 });

@@ -1,5 +1,7 @@
 import ember from '../art/icons/ember.svg';
 import starTrack from '../art/icons/astral.svg';
+import maze from '../art/icons/tide.svg';
+import waterfall from '../art/icons/cascade.svg';
 import forge from '../art/icons/foundry.svg';
 import ringUrl from '../art/icons/meridian-ring.svg';
 import sphereUrl from '../art/icons/sphere.svg';
@@ -9,7 +11,7 @@ import starUrl from '../art/icons/jackpot-star.svg';
 import { JP_TYPES } from './JpTypeDraw';
 import { BALANCE_DRAW_OPTIONS, MINI_BOARDS, type energyDraw, type Mechanism, type MiniDrawOption } from './miniGameDraw';
 
-export const rewardIcons = { ember, starTrack, forge, sphere: sphereUrl, ring: ringUrl, token: tokenUrl, tower: towerUrl, star: starUrl };
+export const rewardIcons = { ember, starTrack, forge, maze, waterfall, sphere: sphereUrl, ring: ringUrl, token: tokenUrl, tower: towerUrl, star: starUrl };
 export type RewardIcon = keyof typeof rewardIcons;
 export type DialSector = { label: string; color: number; icon: RewardIcon };
 
@@ -20,7 +22,7 @@ export function supplyIcon(reward: SupplyReward): RewardIcon {
 }
 
 function rewardSector(option: MiniDrawOption | Mechanism): DialSector {
-  if (option.kind === 'mechanism') return { ...option, icon: option.game === 'maze' ? 'ring' : 'starTrack' };
+  if (option.kind === 'mechanism') return { ...option, icon: option.game };
   if (option.kind === 'ignite') return { ...option, icon: 'star' };
   if (option.kind === 'tower') return { ...option, icon: 'tower' };
   if (option.kind === 'balls') return { ...option, icon: 'sphere' };

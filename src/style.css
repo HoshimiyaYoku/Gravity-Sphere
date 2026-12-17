@@ -492,3 +492,34 @@ dd, .metric strong { color: var(--gold); font-variant-numeric: tabular-nums }
 #lift-height { color:#99f7ef }
 .drawer-body .music-level { margin:12px 0; display:grid; grid-template-columns:auto 1fr 4ch; gap:14px; align-items:center; color:var(--gold) }
 .music-level output { font-variant-numeric:tabular-nums; text-align:right }
+
+/* The side feathers live on the player glass. Their clock follows pause, lift and reduced motion. */
+.ribbon:is([data-size=moment],[data-size=entry]) {
+  --edge:#ffda7a; --enamel:#805021; --flare:#f7ad38;
+  --feather:min(11cqw,80px);
+  border-color:var(--edge);
+  background:linear-gradient(116deg,var(--enamel),#071c31 67%);
+  box-shadow:inset 0 0 0 3px #041320,inset 0 0 0 4px #ffe4a566,0 4px 16px #010913cd;
+  padding-inline:.98em;
+}
+.ribbon[data-icon=maze] { --edge:#96ffe7; --enamel:#09675c; --flare:#60ffcd }
+.ribbon[data-icon=waterfall] { --edge:#8eeeff; --enamel:#0b5186; --flare:#53ddff }
+.ribbon[data-icon=ember] { --edge:#ffa975; --enamel:#882716; --flare:#ff713e }
+.ribbon[data-icon=starTrack] { --edge:#91dfff; --enamel:#174f97; --flare:#55aeff }
+.ribbon:is([data-size=moment],[data-size=entry])::before,
+.ribbon:is([data-size=moment],[data-size=entry])::after {
+  content:''; position:absolute; top:8%; height:84%; width:var(--feather);
+  background:linear-gradient(150deg,#ffda84 4%,var(--flare) 34%,#fff6ce 65%,var(--edge));
+  clip-path:polygon(0% 7%,100% 25%,100% 36%,15% 34%,5% 26%,80% 27%,11% 19%,0% 7%,32% 44%,100% 44%,100% 54%,48% 63%,32% 44%,60% 71%,100% 65%,100% 78%,79% 85%,60% 71%);
+  opacity:var(--unfold,1);
+}
+.ribbon:is([data-size=moment],[data-size=entry])::before {
+  right:100%; transform-origin:100% 50%; transform:scaleX(var(--unfold,1));
+}
+.ribbon:is([data-size=moment],[data-size=entry])::after {
+  right:0; transform-origin:100% 50%; transform:scaleX(calc(-1 * var(--unfold,1)));
+}
+.ribbon:is([data-size=moment],[data-size=entry]) img { width:2.05em; filter:drop-shadow(0 1px 4px #00152d) }
+.ribbon[data-size=moment] { top:9% }
+.ribbon[data-size=moment]:is([data-icon=maze],[data-icon=waterfall]) { top:90% }
+.ribbon[data-size=moment] b { color:var(--edge) }

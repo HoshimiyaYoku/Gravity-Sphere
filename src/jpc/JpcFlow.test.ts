@@ -64,7 +64,7 @@ function prepareDraw(seed: number, targets: readonly number[], reducedMotion: bo
   const landings = vi.fn<(pocket: number, angle: number) => void>();
   const board = { update() {}, settle: landings, setLayers() {}, setPocketAwards() {} } as unknown as JackpotWheelView;
   const account = new BallAccount();
-  const callbacks = { onChallenge: vi.fn(), onForgeCenter: vi.fn(), lockJackpot: account.lockJackpot.bind(account), onCue: vi.fn(), onIgnition: vi.fn(), onPrize: vi.fn(), onJackpotTower: vi.fn(), onReport: vi.fn(), onTypeLocked: vi.fn(), onMiniResult: vi.fn(), onMechanism: vi.fn(), onExpedition: vi.fn(), onTrialPrize: vi.fn() };
+  const callbacks = { onMoment: vi.fn(), onChallenge: vi.fn(), onForgeCenter: vi.fn(), lockJackpot: account.lockJackpot.bind(account), onCue: vi.fn(), onIgnition: vi.fn(), onPrize: vi.fn(), onJackpotTower: vi.fn(), onReport: vi.fn(), onTypeLocked: vi.fn(), onMiniResult: vi.fn(), onMechanism: vi.fn(), onExpedition: vi.fn(), onTrialPrize: vi.fn() };
   const flow = createJpcFlow(panel, display, { ember: board, star: board }, callbacks);
   function finish() {
     for (let frame = 0; frame < 60 * 600 && !flow.idle; frame += 1) flow.tick(1 / 60);
@@ -85,6 +85,11 @@ it.each([[0, 400, '星泉瀑布 ×2'], [0xffffffff, 200, '星泉瀑布']] as con
     for (let i = 0; i < 60 * 40 && !draw.waterfall?.finished; i++) flow.tick(1 / 60);
     expect(draw.waterfall!.state.blueSlots).toEqual([4, 3, 4, 1, 2]);
     expect(draw.waterfall!.state.goldSlot).toBe(3);
+    expect(callbacks.onMoment.mock.calls).toEqual([
+      ['waterfall',title,'五颗蓝球集泉'],
+      ['waterfall','金球定倍率','基础 20 球'],
+      ['waterfall','星泉汇流',roll ? '20 × 10' : '20 × 10 × 2'],
+    ]);
     expect(callbacks.onTrialPrize).not.toHaveBeenCalled();
     finish();
     flow.tick(1 / 30);
@@ -143,6 +148,14 @@ it('waits for three real centre landings and pays a doubled tide prize once', ()
   finish();
   flow.tick(1);
   expect(random).toHaveBeenCalledTimes(4);
+  expect(callbacks.onMoment.mock.calls).toEqual([
+    ['maze','潮汐迷宫 ×2','金槽开启水门'],
+    ['maze','水门开启','+50 球 · 继续'],
+    ['maze','潮汐迷宫 ×2','第 2 轮 · 已攒 50'],
+    ['maze','水门开启','+100 球 · 继续'],
+    ['maze','潮汐迷宫 ×2','第 3 轮 · 已攒 150'],
+    ['maze','潮汐归流','+450 球 · 合计 600'],
+  ]);
   expect(callbacks.onTrialPrize.mock.calls).toEqual([['潮汐迷宫 ×2', 600]]);
   expect(callbacks.onPrize).not.toHaveBeenCalled();
   expect(callbacks.onTypeLocked).not.toHaveBeenCalled();
@@ -223,6 +236,7 @@ it('sends a third-sector navigation stop into the physical forge, with exactly o
   finish();
   expect(callbacks.onTypeLocked.mock.calls).toEqual([['星炉 JP']]);
   expect(callbacks.onChallenge.mock.calls).toEqual([['forge']]);
+  expect(callbacks.onMoment).toHaveBeenCalledWith('forge','炉心点亮','JP +1200');
   expect(callbacks.onTrialPrize.mock.calls).toEqual([['星炉 JP', 1380]]);
   expect(callbacks.onPrize).not.toHaveBeenCalled();
   expect(callbacks.onJackpotTower).not.toHaveBeenCalled();
@@ -379,6 +393,7 @@ it('pays the forge once after the last landing and never queues a tower or ember
   expect(draw.forge!.score.total).toBe(1380);
   expect(callbacks.onForgeCenter).toHaveBeenCalledTimes(1);
   expect(callbacks.onChallenge.mock.calls).toEqual([['forge']]);
+  expect(callbacks.onMoment).toHaveBeenCalledWith('forge','炉心点亮','JP +1200');
   expect(callbacks.onTrialPrize).not.toHaveBeenCalled();
   finish();
   expect(draw.forge).toBeUndefined();
@@ -408,6 +423,7 @@ it('retains occupied slots on a mechanical retry and does not pay after a table 
   retry.dispatchEvent(new Event('click'));
   expect(draw.forge!.landings).toEqual(original);
   expect(callbacks.onChallenge.mock.calls).toEqual([['forge']]);
+  expect(callbacks.onMoment.mock.calls).toEqual([['forge','星火回流','追加一球']]);
   expect(draw.forge!.score.shots).toBe(5);
   expect(draw.forge!.central).toBe(1201);
   expect(draw.forge!.airborne).toBe(0);

@@ -1,5 +1,6 @@
 import { MAX_TOWER_LEVELS } from '../config/ballTower';
 import * as THREE from 'three';
+import { approachLight, lightLip } from '../art/ApproachLight';
 
 import { redAdvances, STAR_POCKET_AWARDS, type JpId } from '../draw/JpTypeDraw';
 import { OrbitLights, type CabinetShow } from '../art/CabinetShow';
@@ -19,6 +20,7 @@ export class JackpotWheelView {
   private readonly ball: THREE.Mesh;
   private readonly labels: THREE.CanvasTexture;
   private readonly ink: CanvasRenderingContext2D;
+  private readonly approach: ReturnType<typeof approachLight>;
   private readonly highlight: THREE.Mesh;
   private readonly rimLights: OrbitLights;
   private readonly sockets: THREE.InstancedMesh;
@@ -158,7 +160,8 @@ export class JackpotWheelView {
       new THREE.MeshBasicMaterial({ color: 0xffef91, toneMapped: false }));
     this.highlight.rotation.x = -Math.PI / 2;
     this.highlight.visible = false;
-    this.group.add(this.highlight);
+    this.approach = approachLight(variant === 'star' ? 0x72ecff : 0xff9848);
+    this.group.add(this.highlight, this.approach);
 
     this.ball = new THREE.Mesh(new THREE.SphereGeometry(ballRadius, 14, 9), new THREE.MeshStandardMaterial({
       color: 0xffddb0, emissive: 0xc25618, emissiveIntensity: 0.32, roughness: 0.27, metalness: 0.20,
@@ -224,6 +227,7 @@ export class JackpotWheelView {
     if (stage !== undefined) this.lightPockets(stage);
     this.ball.visible = physics !== undefined;
     this.highlight.visible = false;
+    this.approach.visible = false;
     this.revealSeconds = 0;
     if (!physics) { this.setLayers(0); return; }
     this.rotor.rotation.y = -physics.angle;
@@ -238,6 +242,7 @@ export class JackpotWheelView {
     const radius = JACKPOT_WHEEL.pocketOrbit;
     this.highlight.position.set(radius * Math.cos(angle), 0.052, radius * Math.sin(angle));
     this.highlight.visible = true;
+    this.approach.visible = false;
     this.highlight.scale.setScalar(1);
     this.revealSeconds = 0.72;
   }
@@ -245,8 +250,17 @@ export class JackpotWheelView {
   tickPresentation(seconds: number, reducedMotion: boolean, show: CabinetShow): void {
     const target = this.highlight.visible ? this.highlight : this.ball;
     this.rimLights.update(show, target.visible, target.position);
+    if (this.ball.visible && !this.highlight.visible) {
+      const { x, y, z } = this.ball.position;
+      const a = -this.rotor.rotation.y;
+      const nearest = a + Math.round((Math.atan2(z,x)-a)/pocketPitch)*pocketPitch;
+      const { pocketOrbit, pocketRadius, ballRadius } = JACKPOT_WHEEL;
+      const u = pocketOrbit*Math.cos(nearest), v = pocketOrbit*Math.sin(nearest);
+      lightLip(this.approach,u,v,pocketRadius,Math.hypot(x-u,z-v,Math.max(0,y-ballRadius)),
+        show.time,reducedMotion || show.steady);
+    }
     if (this.revealSeconds <= 0) return;
-    this.revealSeconds = reducedMotion ? 0 : Math.max(0, this.revealSeconds - Math.min(seconds, 0.1));
+    this.revealSeconds = reducedMotion || show.steady ? 0 : Math.max(0, this.revealSeconds - Math.min(seconds, 0.1));
     const remaining = this.revealSeconds / 0.72;
     this.highlight.scale.setScalar(1 + 0.6 * remaining ** 2);
   }

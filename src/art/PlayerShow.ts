@@ -53,6 +53,12 @@ export class PlayerShow {
     if (!this.current?.grand) this.banner.dataset.size = 'entry';
   }
 
+  moment(id: 'ember' | 'star' | 'forge' | 'maze' | 'waterfall', title: string, detail: string) {
+    if (this.current?.grand) return;
+    this.report(title, detail, id === 'star' ? 'starTrack' : id);
+    this.banner.dataset.size = 'moment';
+  }
+
   sector(label: string, pity = false) {
     this.labels.push(label);
     if (pity) this.guarantees++;
@@ -97,6 +103,11 @@ export class PlayerShow {
         // A full star tower can pay out mid-challenge. Leave the next live ball clear.
         const compact = !grand || (drawing && t > 0.72);
         if (this.banner.classList.contains('ribbon') !== compact) this.banner.classList.toggle('ribbon', compact);
+        if (this.banner.dataset.size === 'moment' || this.banner.dataset.size === 'entry') {
+          const unfold = still ? 1 : ease(t / 0.44);
+          this.banner.style.setProperty('--unfold', String(unfold));
+          this.seal.style.transform = 'rotate(' + (-36*(1-unfold)) + 'deg) scale(' + (1+0.3*(1-unfold)) + ')';
+        } else this.seal.style.transform = '';
         this.banner.style.opacity = String(pop);
         this.banner.style.transform = 'translate(-50%, -50%) scale(' +
           (still ? 1 : 0.82 + 0.18*pop + 0.047*Math.sin(t*10)*Math.exp(-t*1.5)) + ')';

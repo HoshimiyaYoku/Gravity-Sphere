@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { approachLight, lightLip } from '../art/ApproachLight';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bumpers, FORGE, forgeAward, forgeMesh, wells, type Forge } from './Forge';
 
@@ -77,6 +78,7 @@ export class ForgeView {
   private readonly seated: THREE.Mesh[] = [];
   private readonly moving: THREE.Mesh[] = [];
   private readonly shadows: THREE.Mesh[] = [];
+  private readonly core = approachLight(0xffc04d);
   private readonly flare = new THREE.Mesh(new THREE.RingGeometry(0.39, 0.425, 40),
     new THREE.MeshBasicMaterial({ color: 0xfff399, transparent: true, toneMapped: false, depthWrite: false }));
   private lastHit = -10;
@@ -136,7 +138,7 @@ export class ForgeView {
     }
     this.flare.rotation.x = -Math.PI / 2;
     this.flare.visible = false;
-    this.rotor.add(this.flare);
+    this.rotor.add(this.flare, this.core);
     const shade = new THREE.MeshBasicMaterial({ map: texture(64, c => {
       const gradient = c.createRadialGradient(0, 0, 0, 0, 0, 32);
       gradient.addColorStop(0, '#06001be6'); gradient.addColorStop(1, '#06001b00');
@@ -172,14 +174,17 @@ export class ForgeView {
       this.seated[i]!.visible = hits.includes(i);
       label.visible = !this.seated[i]!.visible;
     }
+    let nearest = Infinity;
     for (const [i, ball] of this.moving.entries()) {
       const p = board?.position(i), shadow = this.shadows[i]!;
       ball.visible = shadow.visible = !!p;
       if (!p) continue;
       ball.position.set(p.x, p.y, p.z);
+      nearest = Math.min(nearest,Math.hypot(p.x,p.z,Math.max(0,p.y-FORGE.radius)));
       shadow.position.set(p.x, 0.014, p.z);
       shadow.scale.setScalar(1 + 0.24 * p.y);
     }
+    lightLip(this.core,0,0,wells[0]!.radius,nearest,board?.seconds ?? 0,steady || hits.includes(0));
     if (this.count !== hits.length) {
       this.count = hits.length;
       this.lastHit = board?.seconds ?? -10;

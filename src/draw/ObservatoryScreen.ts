@@ -15,6 +15,7 @@ import { indexAtWheelAngle, MINI_DRAW_CHARGE, type MiniDrawOption } from './mini
 import { dialSectors, type SupplyReward } from './rewardArt';
 import { SupplyReceipt } from './SupplyReceipt';
 import { FrontDropBanner } from './FrontDropBanner';
+import { WaterShow } from '../art/WaterShow';
 import type { TideMaze, TideRound } from './TideMaze';
 import { TideMazeView, paintTide } from './TideMazeView';
 import type { Waterfall, WaterfallState } from './Waterfall';
@@ -98,6 +99,17 @@ export class ObservatoryScreen {
   private readonly wheel: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   private readonly supply = new SupplyReceipt(pixel);
   private readonly notifications = new THREE.Group();
+  private water?: WaterShow;
+  private waterShow() {
+    if (!this.water) {
+      this.water = new WaterShow();
+      const group = this.water.group;
+      group.position.set(-W/2*pixel, H/2*pixel, 0.014);
+      group.scale.setScalar(pixel);
+      this.group.add(group);
+    }
+    return this.water;
+  }
   private maze?: TideMazeView;
   private mazeRound?: TideRound;
   private mazeSlot?: number;
@@ -399,7 +411,8 @@ export class ObservatoryScreen {
       this.mazeSlot = maze.slot;
       this.dirty = true;
     }
-    this.maze.update(maze, this.reducedMotion.matches);
+    this.maze.update(maze, this.reducedMotion.matches || this.show.lighting === 'steady');
+    this.waterShow().tide(maze);
   }
 
   updateWaterfall(board: Waterfall) {
@@ -413,7 +426,8 @@ export class ObservatoryScreen {
       this.goldPhase = board.gold;
       this.dirty = true;
     }
-    this.waterfall.update(board, this.reducedMotion.matches);
+    this.waterfall.update(board, this.reducedMotion.matches || this.show.lighting === 'steady');
+    this.waterShow().falls(board);
   }
 
   showTrialResult(title: string, total: number, forge = false) {
@@ -514,6 +528,7 @@ export class ObservatoryScreen {
       if (this.creditTime === 0) this.clearCredit();
     }
     this.show.tick(dt, this.showMode(), this.reducedMotion.matches);
+    if (this.page === 'maze' || this.page === 'waterfall') this.water?.tick(dt, this.show.steady);
     this.animateGlass();
   }
 
@@ -608,6 +623,7 @@ export class ObservatoryScreen {
     this.dirty = false;
     const ctx = this.ctx;
     ctx.drawImage(this.back, 0, 0);
+    if (this.page !== 'maze' && this.page !== 'waterfall') this.water?.reset();
     if (this.maze) this.maze.group.visible = this.page === 'maze';
     if (this.waterfall) this.waterfall.group.visible = this.page === 'waterfall';
     this.notifications.visible = !this.showingTrial;
@@ -873,6 +889,7 @@ export class ObservatoryScreen {
     this.live.dispose();
     this.frontDrop.dispose();
     this.forgeView?.dispose();
+    this.water?.dispose();
     this.maze?.dispose();
     this.waterfall?.dispose();
     this.coronaMap.dispose();
