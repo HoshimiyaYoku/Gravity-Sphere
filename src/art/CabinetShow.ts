@@ -26,6 +26,7 @@ export class CabinetShow {
   lightPower = 0;
   chase = 0;
   private beat = 0;
+  musicPhase?: number;
 
   celebrate(grand = false) {
     this.burst = 1;
@@ -59,7 +60,9 @@ export class CabinetShow {
       this.beat = (this.beat + dt * rate * (soft ? 0.5 : 1)) % 1;
       const peak = (0.5 - 0.5 * Math.cos(this.beat * 2 * Math.PI)) ** 3;
       const hit = Math.max(this.pulse * 0.68, this.burst * 1.25);
-      const lift = peak * (grand ? 1.55 : idle ? 0.18 : 0.66 + rim * 0.55) + hit;
+      const accent = this.musicPhase === undefined || soft ? 0 :
+        (0.5 + 0.5*Math.cos(2*Math.PI*this.musicPhase))**3 * (idle ? 0.055 : 0.28);
+      const lift = accent + peak * (grand ? 1.55 : idle ? 0.18 : 0.66 + rim * 0.55) + hit;
       this.lightPower = soft ? 0.36 + lift * 0.18 : Math.min(2.8, (idle ? 0.56 : 0.76) + lift);
       this.chase = soft ? 0.18 : grand ? 1.38 : idle ? 0.58 : 1;
     }

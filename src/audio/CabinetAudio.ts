@@ -30,12 +30,14 @@ const clips = {
 type Cue = keyof typeof clips;
 const muteKey = 'gravity-sphere:muted';
 const musicKey = 'gravity-sphere:music';
+const mixKey = 'gravity-sphere:music-volume';
 const volume = 0.34;
 
 export class CabinetAudio {
   readonly supported = typeof window.AudioContext === 'function';
   muted = false;
   music = true;
+  musicVolume = 70;
   private paused = false;
   private score?: ObservatoryScore;
   private context?: AudioContext;
@@ -48,6 +50,8 @@ export class CabinetAudio {
   constructor(private readonly storage?: Pick<Storage, 'getItem' | 'setItem'>) {
     try {
       this.muted = storage?.getItem(muteKey) === 'true';
+      const savedMix = storage?.getItem(mixKey);
+      if (savedMix != null && /^([0-9]{1,2}|100)$/.test(savedMix)) this.musicVolume = Number(savedMix);
       const saved = storage?.getItem(musicKey);
       this.music = saved == null ? !this.muted : saved === 'true';
     } catch { /* Session setting still works. */ }
@@ -62,6 +66,7 @@ export class CabinetAudio {
         this.output = this.context.createGain();
         this.output.connect(this.context.destination);
         this.score = new ObservatoryScore(this.context);
+        this.score.setVolume(this.musicVolume / 100);
         this.updateMix();
       }
       if (this.context.state !== 'running' && !this.resuming) {
@@ -78,6 +83,13 @@ export class CabinetAudio {
     } catch { /* Storage is optional. */ }
     if (!this.muted) this.unlock();
     this.updateMix();
+  }
+
+  setMusicVolume(percent: number) {
+    if (!Number.isFinite(percent)) return;
+    this.musicVolume = Math.max(0,Math.min(100,Math.round(percent)));
+    this.score?.setVolume(this.musicVolume / 100);
+    try { this.storage?.setItem(mixKey, String(this.musicVolume)); } catch { /* Session only. */ }
   }
 
   toggleMusic(): void {
@@ -99,8 +111,8 @@ export class CabinetAudio {
     this.score?.setPlaying(this.music && !this.paused);
   }
 
-  tick(mode: ShowMode, braking = false): void {
-    this.score?.tick(mode, braking);
+  tick(mode: ShowMode, braking = false) {
+    return this.score?.tick(mode, braking);
   }
 
   async play(cue: Cue): Promise<void> {

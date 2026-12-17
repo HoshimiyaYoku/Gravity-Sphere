@@ -102,3 +102,7 @@ V 形前窗、透明接球护罩、侧翼、黄铜包边与夹件由本项目在
 - [机内摄像](../src/art/DrawCamera.ts)、[修复与启程](../src/art/RelicShow.ts)、[玩家视野演出](../src/art/PlayerShow.ts)的绘制和投影代码随程序采用 AGPL-3.0-only。机内实况取自当前三维场景，无外部摄像设备、录制或媒体流。
 
 本轮新增 `docs/screens/live.png`、`rail.png`、`repair.png` 和 `jp-award.png`。来自隔离存档的 Chrome 实机画面，使用 1180×758、1120×730 和 390×844 视口。© 2026 Gravity Sphere 贡献者，CC BY-SA 4.0，仅收录在说明文档。
+
+### 第五轮 · 观测站配乐与升塔 · 2026-12-17
+
+原创配乐沿用并扩写待机与单孔旋律。余烬行进曲、星轨六八拍、星炉切分乐句、升塔上行与揭晓乐段见 [Arrangements.ts](../src/audio/Arrangements.ts)。[ObservatoryScore.ts](../src/audio/ObservatoryScore.ts) 通过 Web Audio 合成铜管、弓弦、敲击音与鼓组，未使用外部音源。升塔铭牌沿用原创球塔图标。© 2026 Gravity Sphere 贡献者。旋律、录音与美术 CC BY-SA 4.0，合成与编排程序 AGPL-3.0-only。

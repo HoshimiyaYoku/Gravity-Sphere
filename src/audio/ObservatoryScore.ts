@@ -1,31 +1,9 @@
 import type { ShowMode } from '../art/CabinetShow';
 import { SeededRandom } from '../core/SeededRandom';
 
-// Eight bars in D, with space for the mechanical sounds between phrases.
-const chords = [
-  [38, 57, 62, 66], [33, 57, 61, 64], [35, 54, 62, 66], [31, 55, 59, 62],
-  [38, 54, 57, 64], [40, 55, 59, 64], [31, 55, 62, 66], [33, 52, 57, 61],
-] as const;
-const melody = [
-  [74, 0, 0, 69, 76, 0, 78, 0], [76, 0, 73, 0, 0, 0, 69, 0],
-  [71, 0, 74, 0, 78, 0, 81, 0], [79, 0, 0, 78, 74, 0, 0, 0],
-  [69, 0, 74, 0, 76, 0, 0, 78], [79, 0, 76, 0, 71, 0, 0, 0],
-  [74, 0, 71, 0, 69, 0, 67, 0], [69, 0, 0, 73, 76, 0, 0, 0],
-];
+import { PhraseClock, pulseDuration } from './Arrangements';
 
-// Eight-bar call and response over Bm – G – D – A, then the turnaround.
-const pursuit = [
-  [35, 54, 59, 62], [31, 55, 59, 62], [38, 54, 57, 62], [33, 52, 57, 61],
-  [35, 54, 59, 62], [31, 55, 59, 62], [40, 55, 59, 64], [33, 57, 61, 64],
-] as const;
-const fanfare = [
-  [71, 71, 78, 0, 76, 74, 71, 0], [67, 71, 74, 0, 79, 0, 78, 76],
-  [74, 0, 69, 74, 78, 0, 81, 0], [76, 0, 0, 73, 69, 0, 73, 76],
-  [78, 0, 78, 81, 83, 0, 81, 78], [79, 0, 78, 74, 71, 0, 74, 0],
-  [76, 0, 71, 76, 79, 0, 83, 0], [81, 0, 76, 0, 73, 76, 78, 69],
-];
-const tempo = { draw: 132, rim: 148, ember: 160, star: 154, forge: 166 };
-type DrawMode = keyof typeof tempo;
+type Voice = 'sine' | 'triangle' | 'horn' | 'bow' | 'mallet';
 type Drum = 'kick' | 'snare' | 'hat' | 'crash';
 
 // Render short drum samples only once. The noise source is independent of the draws.
@@ -59,41 +37,74 @@ function drumKit(ctx: AudioContext) {
 
 export class ObservatoryScore {
   private next = 0;
-  private step = 0;
+  private readonly phrase = new PhraseClock();
   private readonly bus: GainNode;
+  private readonly dry: GainNode;
   private playing = false;
+  private volume = 0.7;
   private readonly drums: Record<Drum, AudioBuffer>;
-  private readonly brass: PeriodicWave;
-  private lastMode: ShowMode = 'idle';
+  private readonly waves: Record<'horn' | 'bow' | 'mallet', PeriodicWave>;
+  private beatTime = 0;
+  private period = 0.5;
 
   constructor(private readonly ctx: AudioContext) {
+    this.dry = ctx.createGain();
     this.bus = ctx.createGain();
+    this.dry.connect(this.bus);
     this.bus.gain.value = 0;
     this.bus.connect(ctx.destination);
     this.drums = drumKit(ctx);
-    this.brass = ctx.createPeriodicWave(new Float32Array(8),
-      new Float32Array([0, 1, 0.53, 0.33, 0.23, 0.11, 0.07, 0.03]));
+    const wave = (...partials: number[]) =>
+      ctx.createPeriodicWave(new Float32Array(partials.length + 1), new Float32Array([0,...partials]));
+    this.waves = {
+      horn: wave(1,0.66,0.42,0.25,0.17,0.1,0.07,0.04,0.01),
+      bow: wave(1,0.31,0.18,0.17,0.05,0.09,0.03,0.04),
+      mallet: wave(1,0.045,0.02,0.33,0,0,0.014,0,0,0.06),
+    };
+    // Two short, quiet reflections. No feedback or per-note delay chains.
+    for (const [seconds, level, pan] of [[0.113,0.104,-0.58],[0.192,0.072,0.58]] as const) {
+      const delay = ctx.createDelay(0.25);
+      const reflection = ctx.createGain();
+      const side = ctx.createStereoPanner();
+      delay.delayTime.value = seconds;
+      reflection.gain.value = level;
+      side.pan.value = pan;
+      this.dry.connect(delay);
+      delay.connect(reflection);
+      reflection.connect(side);
+      side.connect(this.bus);
+    }
+  }
+
+  setVolume(value: number) {
+    this.volume = value;
+    this.fade();
+  }
+
+  private fade() {
+    this.bus.gain.setTargetAtTime(this.playing ? this.volume * 0.215 : 0,
+      this.ctx.currentTime, this.playing ? 0.065 : 0.016);
   }
 
   setPlaying(value: boolean) {
     if (value === this.playing) return;
     this.playing = value;
-    this.bus.gain.setTargetAtTime(value ? 0.12 : 0, this.ctx.currentTime, value ? 0.15 : 0.018);
+    this.fade();
   }
 
-  private note(midi: number, level: number, decay: number, type: 'sine' | 'triangle' | 'brass', attack = 0.008, offset = 0) {
+  private note(midi: number, level: number, decay: number, type: Voice, attack = 0.008, offset = 0) {
     const time = this.next + offset;
     const source = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
-    if (type === 'brass') source.setPeriodicWave(this.brass);
-    else source.type = type;
+    if (type === 'sine' || type === 'triangle') source.type = type;
+    else source.setPeriodicWave(this.waves[type]);
     source.frequency.value = 440 * 2 ** ((midi - 69) / 12);
     gain.gain.setValueAtTime(0, time);
     gain.gain.linearRampToValueAtTime(level, time + attack);
-    if (type === 'brass') gain.gain.linearRampToValueAtTime(level * 0.69, time + decay * 0.55);
+    if (type === 'horn' || type === 'bow') gain.gain.linearRampToValueAtTime(level * 0.69, time + decay * 0.56);
     gain.gain.exponentialRampToValueAtTime(0.0001, time + decay);
     source.connect(gain);
-    gain.connect(this.bus);
+    gain.connect(this.dry);
     source.start(time);
     source.stop(time + decay);
   }
@@ -104,71 +115,111 @@ export class ObservatoryScore {
     gain.gain.value = level;
     hit.buffer = this.drums[name];
     hit.connect(gain);
-    gain.connect(this.bus);
+    gain.connect(this.dry);
     hit.start(this.next + offset);
   }
 
-  private drawBeat(mode: DrawMode, bar: number, beat: number, braking: boolean) {
-    const jp = mode === 'ember' || mode === 'star' || mode === 'forge';
-    const chord = pursuit[bar]!;
-    const eighth = 30 / (tempo[mode] + (braking ? 8 : 0));
-    const offbeat = beat % 2 === 1;
-    if (!offbeat || (jp && beat === 5)) this.drum('kick', jp ? 0.85 : 0.68);
-    if (beat === 2 || beat === 6) this.drum('snare', 0.65);
-    if (offbeat) this.drum('hat', 0.28);
-    if (bar % 4 === 0 && beat === 0) this.drum('crash', 0.32);
-    if ((braking || bar % 4 === 3) && beat >= 6) {
-      this.drum('snare', 0.36, eighth / 2);
-      if (beat === 7) this.drum('snare', 0.48);
+  private playStep(mode: ShowMode, braking: boolean) {
+    const { bar, step, chord, line } = this.phrase.next(mode);
+    const t = pulseDuration(mode, braking);
+    const width = mode === 'star' ? 3 : 2;
+    const down = step % width === 0;
+    const pitch = line[step]!;
+    const duration = t * (line[step+1] === 0 ? 2.85 : 1.44);
+    const bass = chord[0];
+    const arp = (index: number) => chord[1 + index % 3]!;
+    if (down) {
+      this.beatTime = this.next;
+      this.period = t * width;
     }
-    this.note(chord[0] + (offbeat ? 12 : 0), 0.34, 0.29, 'brass');
-    const pitch = fanfare[bar]![beat]!;
-    if (pitch) {
-      const duration = fanfare[bar]![beat + 1] === 0 ? 2.7 : 1.34;
-      this.note(pitch, jp ? 0.26 : 0.2, duration * eighth, 'brass', 0.021);
-      if (jp) this.note(pitch - 12, 0.16, duration * eighth, 'triangle', 0.012);
+    if (mode === 'idle' || mode === 'reward') {
+      if (!step) {
+        this.note(bass, 0.33, 2.5, 'triangle', 0.035);
+        for (const n of chord.slice(1)) this.note(n, 0.087, 2.7, 'bow', 0.28);
+      }
+      if (step === 3 || step === 6) this.note(arp(step+bar),0.135,0.7,'mallet');
+      if (pitch) {
+        this.note(pitch, 0.22, 1.28, 'mallet', 0.006);
+        this.note(pitch + 12, 0.042, 0.32, 'sine');
+        if (mode === 'reward' || bar >= 8) this.note(pitch-12,0.12,0.68,'bow',0.055);
+      }
+    } else if (mode === 'locked') {
+      // Pull the drums out for the clack of the captured sector.
+      if (pitch) {
+        this.note(pitch,0.17,0.66,'mallet');
+        this.note(bass,0.22,0.7,'triangle');
+      }
+    } else if (mode === 'lift' || mode === 'grand') {
+      if (!step) {
+        this.drum('crash',0.46);
+        this.drum('kick',0.88);
+        this.note(bass,0.36,1.72,'triangle');
+        for (const n of chord.slice(1)) this.note(n,0.144,1.34,'horn',0.043);
+      }
+      if (pitch) {
+        this.note(pitch,0.31,duration*1.23,'horn',0.025);
+        this.note(pitch+12,0.1,0.52,'mallet');
+      }
+      if (down || mode === 'lift') this.note(arp(step+bar)+12,0.13,0.44,'triangle',0.004,t*0.5);
+      if (step === 4 || step >= 6) this.drum('snare',0.47);
+      if (step >= 6) this.drum('snare',0.3,t*0.5);
+    } else if (mode === 'star') {
+      if (down) {
+        this.drum(step ? 'snare' : 'kick',step ? 0.42 : 0.85);
+        this.note(bass + (step ? 7 : 0),0.45,0.76,'triangle');
+      } else this.drum('hat',0.19);
+      if (pitch) {
+        this.note(pitch,0.27,duration*1.48,'bow',0.041);
+        this.note(pitch-12,0.13,duration,'triangle');
+      }
+      this.note(arp(step)+12,0.18,0.68,'mallet');
+      this.note(arp(step+1)+12,0.1,0.38,'triangle',0.006,t*0.5);
+      if (!step && !(bar%4)) this.drum('crash',0.32);
+    } else if (mode === 'forge') {
+      // Offbeat answers follow the hammers, leaving space for real contact cues.
+      const swing = down ? 0 : t*0.14;
+      if (step === 0 || step === 3 || step === 5) this.drum('kick',0.78);
+      if (step === 2 || step === 6) this.drum('snare',0.58);
+      if (!down) this.drum('hat',0.33,swing);
+      if (down || step === 7) this.note(bass+(step === 4 ? 7 : 0),0.38,0.43,'horn',0.012);
+      if (pitch) {
+        this.note(pitch,0.3,0.55,'mallet',0.004,swing);
+        this.note(pitch-12,0.17,0.21,'triangle',0.008,swing);
+      } else {
+        this.note(arp(step),0.16,0.26,'horn',0.022,swing);
+        this.note(arp(step+1),0.16,0.26,'horn',0.022,swing);
+      }
+    } else {
+      const fire = mode === 'ember';
+      if (down || (fire && step === 5)) this.drum('kick',fire ? 0.86 : 0.63);
+      if (step === 2 || step === 6) this.drum('snare',0.63);
+      if (!down) this.drum('hat',0.23);
+      if (!(bar % 4) && !step) this.drum('crash',0.29);
+      this.note(bass+(down ? 0 : 12),0.32,0.28,'horn');
+      if (pitch) this.note(pitch,fire ? 0.29 : 0.21,duration,'horn',0.019);
+      if (fire && down) {
+        this.note(chord[1],0.18,0.29,'bow',0.014);
+        this.note(chord[3],0.17,0.29,'horn');
+      }
+      if (mode === 'rim' || fire) {
+        if (!fire) this.note(arp(step)+12,0.14,0.29,'triangle');
+        this.note(arp(step+1)+(fire ? 0 : 12),0.14,0.25,'bow',0.01,t*0.5);
+      }
     }
-    if (mode === 'forge') {
-      this.note(chord[1 + beat % 3]! + 12, offbeat ? 0.17 : 0.12, eighth * 0.74, 'triangle', 0.007, eighth / 2);
+    if ((braking || mode === 'rim') && step >= line.length-2) {
+      this.drum('snare',0.31,t*0.5);
+      if (braking) this.drum('snare',0.2,t*0.75);
     }
-    if (mode === 'ember' && !offbeat) {
-      this.note(chord[1], 0.19, 0.23, 'brass');
-      this.note(chord[3], 0.16, 0.23, 'brass');
-    }
-    if (mode === 'star' || mode === 'rim' || braking) {
-      const octave = mode === 'star' ? 12 : 0;
-      this.note(chord[1 + beat % 3]! + octave, 0.16, 0.36, 'triangle');
-      this.note(chord[1 + (beat + 1) % 3]! + octave, 0.13, 0.33, 'triangle', 0.008, eighth / 2);
-    }
-    return eighth;
+    return t;
   }
 
   tick(mode: ShowMode, braking = false) {
     if (!this.playing || this.ctx.state !== 'running') return;
     const now = this.ctx.currentTime;
-    if (this.next < now) this.next = now + 0.015;
-    if (mode !== this.lastMode && (mode === 'draw' || mode === 'ember' || mode === 'star' || mode === 'forge')) this.step = 0;
-    this.lastMode = mode;
-    // Schedule on the audio clock, skipping missed time after backgrounding.
-    while (this.next < now + 0.22) {
-      const bar = Math.floor(this.step / 8);
-      const beat = this.step % 8;
-      this.step = (this.step + 1) % (8 * chords.length);
-      if (mode === 'draw' || mode === 'rim' || mode === 'ember' || mode === 'star' || mode === 'forge') {
-        this.next += this.drawBeat(mode, bar, beat, braking);
-        continue;
-      }
-      const chord = chords[bar]!;
-      const lead = melody[bar]![beat]!;
-      if (beat === 0) {
-        this.note(chord[0], 0.39, 2.3, 'triangle', 0.04);
-        for (const pitch of chord.slice(1)) this.note(pitch, 0.085, 2.6, 'sine', 0.35);
-      }
-      if (lead && mode !== 'locked' && mode !== 'grand') {
-        this.note(lead, 0.18, 1.15, 'sine');
-        this.note(lead + 12, 0.044, 0.32, 'sine');
-      }
-      this.next += 30 / 92;
-    }
+    if (this.next < now) this.next = now + 0.012;
+    while (this.next < now + 0.094) this.next += this.playStep(mode, braking);
+    // Keep the light envelope on the audible downbeat, not the look-ahead clock.
+    const phase = (now - this.beatTime) / this.period;
+    return this.volume ? phase - Math.floor(phase) : undefined;
   }
 }

@@ -126,6 +126,16 @@ async function boot(): Promise<void> {
     soundButton.title = soundButton.textContent;
     soundButton.setAttribute('aria-pressed', String(audio.supported && !audio.muted));
   };
+  const musicLevel = element<HTMLInputElement>('music-level');
+  musicLevel.value = String(audio.musicVolume);
+  musicLevel.disabled = !audio.supported;
+  const reflectMix = () => setReadout('music-percent', audio.musicVolume + '%');
+  reflectMix();
+  musicLevel.addEventListener('input', () => {
+    audio.unlock();
+    audio.setMusicVolume(Number(musicLevel.value));
+    reflectMix();
+  });
   const unlockAudio = (event: MouseEvent) => {
     if (event.target === soundButton || event.target === musicButton) return;
     audio.unlock();
@@ -443,7 +453,8 @@ async function boot(): Promise<void> {
       updateAccount();
     },
     onFrame: (seconds) => {
-      audio.tick(experiment.cabinet.screen.show.mode, jpc.braking);
+      const show = experiment.cabinet.screen.show;
+      show.musicPhase = audio.tick(show.mode, jpc.braking);
       if (collectedGoldThisFrame > 0) {
         account.record('towerAwards', collectedGoldThisFrame);
         updateAccount();

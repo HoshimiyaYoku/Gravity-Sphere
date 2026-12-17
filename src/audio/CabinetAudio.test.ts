@@ -13,6 +13,8 @@ function fixture() {
     state = 'running';
     currentTime = 1;
     decodeAudioData = decode;
+    createDelay() { return { delayTime: { value: 0 }, connect() {} }; }
+    createStereoPanner() { return { pan: { value: 0 }, connect() {} }; }
     createGain() {
       return { gain: { setTargetAtTime() {}, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {} };
     }
@@ -84,4 +86,18 @@ it('keeps a muted cabinet silent across reloads and can resume on demand', async
   cabinet.toggleMute();
   await cabinet.play('rail');
   expect(start).toHaveBeenCalledOnce();
+});
+
+it('retains music level independently of the mute switches and omits the light pulse at zero', () => {
+  fixture();
+  const saved = new Map<string,string>();
+  const storage = { getItem: (key:string) => saved.get(key) ?? null, setItem: (key:string,value:string) => saved.set(key,value) };
+  const audio = new CabinetAudio(storage);
+  audio.unlock();
+  audio.setMusicVolume(17);
+  expect(new CabinetAudio(storage).musicVolume).toBe(17);
+  expect(audio.tick('lift')).toBeGreaterThanOrEqual(0);
+  audio.setMusicVolume(0);
+  expect(audio.tick('star')).toBeUndefined();
+  expect(new CabinetAudio(storage)).toMatchObject({ muted:false, music:true, musicVolume:0 });
 });
