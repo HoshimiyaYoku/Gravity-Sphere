@@ -1,9 +1,9 @@
 import { MathUtils, PerspectiveCamera, Vector3 } from 'three';
 import { MECHANISM_MOUNTS, SCREEN_MOUNT } from './ObservatoryCabinet';
 
-export type Shot = 'cabinet' | 'play' | 'screen' | 'ring' | 'ember' | 'star' | 'forge' | 'tower';
-export type CameraMode = 'auto' | 'play' | 'screen' | 'cabinet';
-export const cameraModes: CameraMode[] = ['auto', 'play', 'screen', 'cabinet'];
+export type Shot = 'cabinet' | 'play' | 'screen' | 'gallery' | 'sky' | 'ring' | 'ember' | 'star' | 'forge' | 'tower';
+export type CameraMode = 'auto' | 'play' | 'screen' | 'gallery' | 'sky' | 'cabinet';
+export const cameraModes: CameraMode[] = ['auto', 'play', 'screen', 'gallery', 'sky', 'cabinet'];
 type Pose = { eye: Vector3; aim: Vector3; fov: number };
 const makePose = (eye: Vector3, aim: Vector3, fov: number): Pose => ({ eye, aim, fov });
 
@@ -18,6 +18,12 @@ export function shotPose(shot: Shot, aspect: number, height = 7.34): Pose {
   if (shot === 'play') {
     // Give the catch lip room below the ball bed. Only the side bays may crop on phones.
     return makePose(new Vector3(0, 9.72, 15.1), new Vector3(0, 3.26, 1.7), fit(54, 0.305));
+  }
+  if (shot === 'gallery') {
+    return makePose(new Vector3(0.48, 5.2, -2.22), new Vector3(1.96, 2.28, -5.72), fit(23, 0.436));
+  }
+  if (shot === 'sky') {
+    return makePose(new Vector3(0, 5.67, 0.5), new Vector3(0, 10.46, -4.76), fit(43, 0.79));
   }
   if (shot === 'screen') {
     const { y, z, rake } = SCREEN_MOUNT;

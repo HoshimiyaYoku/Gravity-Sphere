@@ -115,6 +115,8 @@ async function boot(): Promise<void> {
   const repairStatus = element('repair-status');
   const repairProgress = element<HTMLProgressElement>('repair-progress');
   const repairGuide = element('repair-guide');
+  const restorePreview = element<HTMLButtonElement>('test-restore');
+  let tour: { age: number; part: number; previous?: CameraMode } | undefined;
   const routePart = element('route-part');
   const routeCount = element('route-count');
   const routeStory = element('route-story');
@@ -325,7 +327,9 @@ async function boot(): Promise<void> {
   };
 
   function updateAccount(): void {
+    experiment.gallery.setProgress(account.restored, account.repair);
     const partIndex = Math.floor(account.repair / PART_COST);
+    setReadout('gallery-status', `已复原 ${account.restored} 座星仪 · 本座 ${partIndex}/4。镜头菜单可查看机芯与穹顶。`);
     routePart.textContent = `修复${account.part}`;
     routeCount.textContent = `${account.repair % PART_COST}/${PART_COST}`;
     routeStory.textContent = story[partIndex]!;
@@ -404,6 +408,7 @@ async function boot(): Promise<void> {
     const waiting = queued ? `普通待投 ${queued}` : '';
     feed.textContent = [stress, waiting, snapshot.rewardQueued ? `上层奖励待放 ${snapshot.rewardQueued}` : ''].filter(Boolean).join(' · ');
     feed.hidden = !feed.textContent;
+    restorePreview.disabled = trialBlocked() || !!tour;
     for (const { id, button, action } of trials) {
       button.disabled = trialBlocked();
       const hint = stressMode ? '压测中' : snapshot.paused ? '已暂停' : jpc.trial === id ? (id === 'forge' ? '旋盘运行中' : '水道运行中')
@@ -473,7 +478,7 @@ async function boot(): Promise<void> {
 
   const experiment = new PushTableExperiment(element<HTMLCanvasElement>('scene'), {
     onSnapshot: updatePanel,
-    onOrbit: () => reflectCamera('free'),
+    onOrbit: () => { stopTour(false); reflectCamera('free'); },
     onEvent: appendEvent,
     onPlayerLaunch: () => {
       void audio.play('rail');
@@ -504,6 +509,7 @@ async function boot(): Promise<void> {
       if (!stressMode && !document.hidden) session.advance(Math.min(seconds, 0.5), account.net);
       showSession();
       // Only the draw clock stops. Table, sensors and accounting continue normally.
+      if (tour && (experiment.risingTower || !jpc.idle)) stopTour();
       const held = experiment.coverLift(jpc.shot);
       const tower = held && experiment.risingTower;
       const plate = element('lift-plate');
@@ -560,6 +566,7 @@ async function boot(): Promise<void> {
           }
         }
       }
+      if (tour) tourTick(seconds);
       panel.tick(seconds, quality.current, quality.lighting, jpc.shot !== 'play' && !jpc.idle);
       showCharge(Math.min(miniCharge, MINI_DRAW_CHARGE), Math.ceil(miniCooldown));
     },
@@ -569,7 +576,38 @@ async function boot(): Promise<void> {
   function reflectCamera(mode: CameraMode | 'free') {
     cameraChoice.value = mode;
   }
+  function stopTour(returnCamera = true) {
+    if (!tour) return;
+    const previous = tour.previous;
+    tour = undefined;
+    experiment.gallery.preview();
+    if (returnCamera && previous) {
+      experiment.selectCamera(previous);
+      reflectCamera(previous);
+    }
+  }
+  function tourTick(seconds: number) {
+    if (!tour) return;
+    tour.age += Math.min(seconds, 0.1);
+    const part = Math.floor(tour.age / 3.2);
+    if (part >= REPAIR_PARTS.length || !jpc.idle || experiment.risingTower) return stopTour();
+    if (tour.part === part) return;
+    tour.part = part;
+    experiment.gallery.preview(part);
+    if (tour.previous && (part === 0 || part === 2)) {
+      const mode = part === 0 ? 'gallery' : 'sky';
+      experiment.selectCamera(mode);
+      reflectCamera(mode);
+    }
+    panel.report('修复预览 · ' + (part + 1) + '/4', REPAIR_PARTS[part]!, part < 2 ? 'token' : 'star');
+  }
+  restorePreview.addEventListener('click', () => {
+    if (trialBlocked() || tour) return;
+    tour = { age: 0, part: -1, previous: cameraModes.find(m => m === cameraChoice.value) };
+    tourTick(0);
+  });
   function selectCamera(mode: CameraMode) {
+    stopTour(false);
     reflectCamera(mode);
     experiment.selectCamera(mode);
   }
@@ -720,6 +758,7 @@ async function boot(): Promise<void> {
   }
 
   function clearPending(): void {
+    stopTour();
     panel.clear();
     element('lift-plate').hidden = true;
     experiment.cabinet.screen.drawHeld = false;

@@ -27,7 +27,7 @@
       <nav class="station-tools" aria-label="镜头与机台设置">
         <label class="lens"><select class="view-switch" id="camera-mode" aria-label="机台镜头" aria-controls="scene">
             <option value="auto">自动运镜</option><option value="play">正面推台</option>
-            <option value="screen">主屏近景</option><option value="cabinet">整柜全景</option>
+            <option value="screen">主屏近景</option><option value="gallery">机芯特写</option><option value="sky">星仪穹顶</option><option value="cabinet">整柜全景</option>
             <option value="free" disabled>自由视角</option>
         </select></label>
         <button class="tool" type="button" id="cabinet-sound" aria-pressed="true" aria-label="机台音效" title="音效">音效 开</button>
@@ -236,6 +236,7 @@
               <label for="repair-progress" id="repair-status">古代核心修复</label>
               <progress id="repair-progress"></progress>
               <p id="repair-guide"></p>
+              <p id="gallery-status"></p>
               <p id="purple-record"></p>
             </div>
             <div class="log" aria-label="星仪日志">
@@ -252,6 +253,7 @@
               <button id="test-ember" class="button" type="button">余烬三段 JP</button>
               <button id="test-star" class="button" type="button">星轨叠塔 JP</button>
               <button id="test-ring" class="button" type="button">单孔星图轮盘</button>
+              <button id="test-restore" class="button" type="button">修复预览</button>
               <button id="test-balance" class="button" type="button">配重机关盘</button>
               <button id="test-triple" class="button" type="button">三盘共振</button>
               <button id="test-bridge" class="button" type="button">星桥寻宝</button>

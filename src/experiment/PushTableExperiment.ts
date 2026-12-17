@@ -1,5 +1,6 @@
 import { Railworks } from '../art/Railworks';
 import { towerAura } from '../art/TowerAura';
+import { RestorationGallery } from '../art/RestorationGallery';
 import { cabinetReflections, pusherInlay } from '../art/StarAtlas';
 import { MAX_TOWER_LEVELS, towerLevels, type BallTowerReward } from '../config/ballTower';
 import * as THREE from 'three';
@@ -83,6 +84,7 @@ function pieceGeometry(shape: PieceShape, quality: Quality): THREE.BufferGeometr
 
 export class PushTableExperiment {
   private readonly housing = createObservatoryCabinet();
+  readonly gallery = new RestorationGallery(this.housing.lensMap);
   readonly cabinet = new SingleHoleView(this.housing.lensMap);
   readonly jackpotBoards = {
     ember: new JackpotWheelView('ember', this.housing.lensMap),
@@ -193,7 +195,7 @@ export class PushTableExperiment {
     this.cabinet.displayGroup.position.set(0, SCREEN_MOUNT.y, SCREEN_MOUNT.z);
     this.cabinet.displayGroup.rotation.x = SCREEN_MOUNT.rake;
     this.scene.add(this.cabinet.group, this.cabinet.displayGroup, ember.group, star.group, forge);
-    this.scene.add(this.housing.group);
+    this.scene.add(this.housing.group, this.gallery.group);
     const material = this.fieldLights.illuminate(new THREE.MeshStandardMaterial({ metalness: 0.48, roughness: 0.21 }));
     for (const shape of [...PIECE_SHAPES, 'reward', 'qualification'] as const) {
       const instances = new THREE.InstancedMesh(pieceGeometry(shape, quality.current), material, shape === 'qualification' ? 1 : ball.hardLimit);
@@ -542,8 +544,9 @@ export class PushTableExperiment {
       show.lighting = this.quality.lighting;
       this.cabinet.tickPresentation(frameSeconds);
       this.housing.updateLights(show);
+      this.gallery.update(show);
       this.rails.update(show, Math.min(frameSeconds,0.1));
-      this.accent.color.setHex(0x80c4ff).lerp(show.tint, show.mode === 'idle' ? 0.12 : 0.52);
+      this.accent.color.setHex(this.gallery.dawn ? 0xffc48a : 0x80c4ff).lerp(show.tint, show.mode === 'idle' ? 0.12 : 0.52);
       this.accent.intensity = 2.12 + show.lightPower * 0.52;
       this.jackpotBoards.ember.tickPresentation(frameSeconds, this.reducedMotion.matches, show);
       this.jackpotBoards.star.tickPresentation(frameSeconds, this.reducedMotion.matches, show);
