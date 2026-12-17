@@ -5,6 +5,7 @@ import { DEFAULT_TUNING, EXPERIMENT_CONFIG } from '../config/experiment';
 import type { OpeningRack } from './OpeningRack';
 import { SeededRandom } from '../core/SeededRandom';
 import { SettlementLedger } from '../core/SettlementLedger';
+import { FIRST_WAVE, JackpotPayout, PORT_Y, PORT_Z, type JackpotAward } from './JackpotPayout';
 import { JackpotRecovery } from './JackpotRecovery';
 import type { MiniGameBall } from '../draw/miniGameDraw';
 import { PIECES, PIECE_SHAPES, type PieceShape, type ShapeSelection } from './pieces';
@@ -57,7 +58,7 @@ export class TableSimulation {
   readonly world = new RAPIER.World(physics.gravity);
   readonly pieces = new Map<number, LivePiece>();
   readonly outlets = { front: 0, left: 0, right: 0 };
-  readonly recovery = { ember: new JackpotRecovery(), star: new JackpotRecovery() };
+  readonly recovery = { ember: new JackpotRecovery(), forge: new JackpotRecovery(), star: new JackpotRecovery() };
   ordinaryFront = 0;
   ordinarySide = 0;
   readonly tuning: Tuning;
@@ -133,8 +134,32 @@ export class TableSimulation {
     if (populate) this.populate(initialShape, preloadExplorer);
   }
 
-  get queued(): number { return this.feedOrders.reduce((sum, order) => sum + order.remaining, 0); }
-  get rewardQueued(): number { return this.feedOrders.reduce((sum, order) => sum + (order.route === 'reward' || order.route === 'magazine' ? order.remaining : 0), 0); }
+  private readonly payouts: JackpotPayout[] = [];
+  get payout() { return this.payouts[0]; }
+
+  launchJackpot(award: JackpotAward) {
+    this.running = true;
+    this.payouts.push(new JackpotPayout(award));
+    if (award.id === 'star') this.requestTower(award.tower);
+    else this.recovery[award.id].queue(award.amount);
+  }
+
+  private extraCapacity = false;
+  private readonly portShape = new RAPIER.Ball(ball.radius + 0.012);
+  private readonly releaseJackpotBall = (x: number, wave: number) => {
+    if (this.pieces.size >= this.feedLimit(this.extraCapacity ? DEFAULT_TUNING.activeLimit : 0)) return false;
+    const z = PORT_Z + 0.15 * Math.sin(wave * 1.7);
+    if (this.world.intersectionWithShape({x, y:PORT_Y, z}, {x:0,y:0,z:0,w:1}, this.portShape)) return false;
+    const jackpot = this.recovery[this.payout!.id];
+    this.createPiece(x, PORT_Y - ball.radius, z, 'sphere', {
+      velocity: { x: 0.22 * Math.sin(wave + x), y: -2.65, z: 0.67 + 0.4 * Math.cos(wave + x) }, jackpot,
+    });
+    jackpot.pending--;
+    return true;
+  };
+
+  get queued(): number { return (this.payout?.pending ?? 0) + this.feedOrders.reduce((sum, order) => sum + order.remaining, 0); }
+  get rewardQueued(): number { return (this.payout?.pending ?? 0) + this.feedOrders.reduce((sum, order) => sum + (order.route === 'reward' || order.route === 'magazine' ? order.remaining : 0), 0); }
 
   get towerQueued(): number { return this.towerOrders.length; }
   get jackpotTowersQueued(): number { return this.towerOrders.filter(tower => tower.kind === 'jackpot').length; }
@@ -364,13 +389,21 @@ export class TableSimulation {
       this.awaitingFirstInput = false;
     }
     this.seconds += dt;
-    if (this.reserveAutoBatch) this.scheduleAutoFeed();
-    const first = this.nextFeedRoute;
-    for (let offset = 0; offset < feedRoutes.length; offset += 1) {
-      const index = (first + offset) % feedRoutes.length;
-      if (this.feed(feedRoutes[index]!)) this.nextFeedRoute = (index + 1) % feedRoutes.length;
-    }
-    this.feed('stress');
+    const payout = this.payout;
+    if (payout) {
+      const award = payout.award;
+      const ready = award.id === 'star' && !this.towerOrders.includes(award.tower) &&
+        (this.activeTowerReward !== award.tower || this.towerPhase === 'on-table');
+      // A low debug cap can be below the resting bed. After a full blocked
+      // stroke, allow JP ports alone to use normal capacity until the curtain.
+      if (payout.pending && this.pieces.size >= this.tuning.activeLimit &&
+          payout.elapsed - Math.max(FIRST_WAVE,payout.lastRelease) > table.cycleSeconds) this.extraCapacity = true;
+      payout.tick(dt, ready, this.releaseJackpotBall);
+      if (payout.complete) {
+        this.extraCapacity = false;
+        this.payouts.shift();
+      }
+    } else this.stepFeed();
 
     if (this.running) {
       this.driveSeconds += dt;
@@ -458,10 +491,24 @@ export class TableSimulation {
     }
   }
 
-  private feed(route: FeedRoute): boolean {
+  private stepFeed() {
+    if (this.reserveAutoBatch) this.scheduleAutoFeed();
+    const first = this.nextFeedRoute;
+    for (let offset = 0; offset < feedRoutes.length; offset += 1) {
+      const index = (first + offset) % feedRoutes.length;
+      if (this.feed(feedRoutes[index]!)) this.nextFeedRoute = (index + 1) % feedRoutes.length;
+    }
+    this.feed('stress');
+  }
+
+  private feedLimit(minimum = 0) {
     const towerToAccommodate = this.activeTowerReward ?? this.towerOrders[0];
     const reserve = towerToAccommodate ? 9 * towerLevels(towerToAccommodate) : 0;
-    const limit = Math.min(this.tuning.activeLimit, ball.hardLimit - reserve);
+    return Math.min(Math.max(minimum,this.tuning.activeLimit), ball.hardLimit - reserve);
+  }
+
+  private feed(route: FeedRoute): boolean {
+    const limit = this.feedLimit();
     if (this.seconds < this.feedReadyAt[route] || this.pieces.size >= limit) return false;
     const orderIndex = this.feedOrders.findIndex((order) => order.route === route);
     const order = this.feedOrders[orderIndex];
