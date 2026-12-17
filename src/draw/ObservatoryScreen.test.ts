@@ -28,6 +28,22 @@ function instrument(reducedMotion = false) {
   return { screen, labels, mini };
 }
 
+it('shows remaining orange balls and labels all six mechanism sectors', () => {
+  const { screen, labels } = instrument(true);
+  screen.setMeters(1, 2, 0, 0, 1);
+  screen.renderIfDirty();
+  expect(labels).toContain('再推落 1 颗橙球，开启六格机关盘');
+  screen.setDial('balance');
+  const names = ['星泉瀑布', '潮汐迷宫', '60 球', '星泉瀑布', '潮汐迷宫', '塔 +100'];
+  names.forEach((name, i) => {
+    labels.length = 0;
+    screen.setWheelAngle(i * Math.PI / 3, true);
+    screen.renderIfDirty();
+    expect(labels).toContain(name);
+  });
+  screen.dispose();
+});
+
 it('switches the same seven cells from base awards to multipliers and shows the complete payout', () => {
   const { screen, labels } = instrument(true);
   const board = {

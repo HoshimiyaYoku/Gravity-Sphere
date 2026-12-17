@@ -14,7 +14,7 @@ import './style.css';
 import { DEFAULT_TUNING, EXPERIMENT_CONFIG } from './config/experiment';
 import { SeededRandom } from './core/SeededRandom';
 import { batchInterval, DrawSchedule } from './draw/DrawSchedule';
-import { EMBER_JACKPOT, JP_TYPES, THREE_JP } from './draw/JpTypeDraw';
+import { EMBER_JACKPOT, THREE_JP } from './draw/JpTypeDraw';
 import { explorationAt, EXPEDITIONS, RelicVault } from './draw/Expedition';
 import { earnsCharge, energyDraw, FRONT_CHARGE_CHANCE, MINI_DRAW_CHARGE, MINI_DRAW_INTERVAL, MINI_GAME_BALLS } from './draw/miniGameDraw';
 import { PushTableExperiment, type ExperimentEvent, type ExperimentSnapshot } from './experiment/PushTableExperiment';
@@ -43,11 +43,7 @@ async function boot(): Promise<void> {
   const recoveryLabels = { ember: element('recovery-ember'), star: element('recovery-star') };
   const testPayout = element<HTMLButtonElement>('test-payout');
   const testTower = element<HTMLButtonElement>('tower-star');
-  element('forge-mode').textContent = JP_TYPES.length === 3
-    ? '三种 JP 试验中 · 金球推出后，星炉、余烬和星轨各占航向盘的三分之一。'
-    : '独立试作 · 不消耗资格，常规航向仍为余烬和星轨。';
-  element('navigation-guide').textContent = element('forge-mode').textContent;
-  if (JP_TYPES.length === 2) element('forge-label').textContent = '星炉试玩';
+  element('forge-mode').textContent = '金球抽三种 JP · 三颗配重开启机关盘。以上按钮可直接试玩。';
   const trials = (['forge', 'waterfall', 'maze'] as const).map(id => ({
     id, button: element<HTMLButtonElement>('test-' + id), action: element(id + '-action'),
   }));
@@ -213,6 +209,7 @@ async function boot(): Promise<void> {
   const vault = new RelicVault();
   let schedule = new DrawSchedule();
   let wheelBallsOutstanding = 0;
+  let balanceBallsOutstanding = 0;
   let pendingWheels = 0;
   let miniCooldown = 0;
   let shownCooldown = 0;
@@ -304,9 +301,10 @@ async function boot(): Promise<void> {
         reportEnergyDraw('紫球已回收 · 星图轮盘 +1');
       }
       if (event.miniGame === 'balance' && event.outlet === 'front') {
+        balanceBallsOutstanding--;
         balanceStock += 1;
         const progress = balanceStock % 3;
-        experiment.cabinet.screen.frontDrop.show('balance', progress ? `配重 ${progress}/3` : '配重星盘 +1');
+        experiment.cabinet.screen.frontDrop.show('balance', progress ? `配重 ${progress}/3` : '配重机关盘 +1');
       }
     } else {
       appendLog(`${time}  ${event.qualified ? 'JPC 资格球' : event.id} 越界回收`, true);
@@ -407,7 +405,7 @@ async function boot(): Promise<void> {
         : button.disabled ? '抽选中' : '启动试玩';
       if (action.textContent !== hint) action.textContent = hint;
     }
-    for (const id of ['test-ember', 'test-star', 'test-ring', 'test-triple', 'test-bridge', 'test-resonance', 'test-double']) {
+    for (const id of ['test-ember', 'test-star', 'test-ring', 'test-balance', 'test-triple', 'test-bridge', 'test-resonance', 'test-double']) {
       element<HTMLButtonElement>(id).disabled = stressMode || snapshot.paused || !jpc.idle || experiment.cabinet.screen.drawHeld;
     }
     element<HTMLButtonElement>('test-chest').disabled = stressMode || vault.opening;
@@ -425,8 +423,9 @@ async function boot(): Promise<void> {
     experiment.cabinet.screen.setRepairCaption(`核心 ${account.restored + 1} · ${account.part}  ${account.repair}/${CORE_COST}`);
     add('点火资格球待发', account.ignitionDue - Number(qualificationSource === 'ignition'));
     add('转盘球待推出', wheelBallsOutstanding);
+    add('配重球待推出', balanceBallsOutstanding);
     add('紫球待抽', pendingWheels);
-    add('配重星盘待抽', Math.floor(balanceStock / 3));
+    add('配重机关盘待抽', Math.floor(balanceStock / 3));
     add('遗迹远征待抽', expeditions);
     add('JP 塔待升', snapshot.jackpotTowersQueued);
     add('普通塔待升', snapshot.towerQueued - snapshot.jackpotTowersQueued);
@@ -441,11 +440,12 @@ async function boot(): Promise<void> {
     if (towerStates[snapshot.towerPhase]) pending.push(towerStates[snapshot.towerPhase]);
     add('奖励待投', snapshot.rewardQueued);
     add('玩家投球待发', queued);
-    experiment.cabinet.screen.setMeters(jpc.ignitionProgress, balanceStock, ordinaryTowerValue, wheelBallsOutstanding);
+    const balanceProgress = balanceStock % 3 || (balanceStock ? 3 : 0);
+    experiment.cabinet.screen.setMeters(jpc.ignitionProgress, balanceProgress, ordinaryTowerValue, wheelBallsOutstanding, balanceBallsOutstanding);
     const queue = pending.join(' · ');
     experiment.cabinet.screen.setPending(queue);
     setReadout('ignition', jpc.ignitionProgress + '/3');
-    setReadout('weight', balanceStock + '/3');
+    setReadout('weight', balanceProgress + '/3');
     setReadout('stack', ordinaryTowerValue + '/150');
     setReadout('queue', queue ? '待处理' : '记录');
     const tip = !snapshot.drive ? '选择左右轨道投球，启动推块推进球群' : '把彩色球推出正面，开启抽选';
@@ -457,7 +457,7 @@ async function boot(): Promise<void> {
     setReadout('live-caption', liftLabel || current
       || stress || warning || queue || towerText || tip);
     if (jpc.ignitionProgress) pending.push(`点火 ${jpc.ignitionProgress}/3`);
-    if (balanceStock) pending.push(`配重 ${balanceStock}/3`);
+    if (balanceStock % 3) pending.push(`配重 ${balanceProgress}/3`);
     if (ordinaryTowerValue) pending.push(`普通塔 ${ordinaryTowerValue}/150`);
     const summary = pending.join(' · ');
     const pendingText = '待处理　' + (summary || '暂无');
@@ -614,7 +614,7 @@ async function boot(): Promise<void> {
       experiment.cabinet.screen.showMiniResult(result);
       miniCooldown = MINI_DRAW_INTERVAL;
       switch (result.kind) {
-        case 'mini': experiment.awardMiniGameBall(result.ball); break;
+        case 'mini': issueSpecial(result.ball); break;
         case 'balls': experiment.awardBalls(result.amount); break;
         case 'tower':
           ordinaryTowerValue += result.amount;
@@ -625,6 +625,11 @@ async function boot(): Promise<void> {
           break;
       }
       appendLog(`星仪奖格 · ${result.label}`);
+    },
+    onMechanism: ({ game, label }) => {
+      void audio.play('reveal');
+      panel.report('配重就位', label + ' · 开启', game === 'maze' ? 'ring' : 'starTrack');
+      appendLog('配重机关盘 · ' + label + ' 开启');
     },
     onExpedition: (game, amount, multiplier) => {
       miniCooldown = MINI_DRAW_INTERVAL;
@@ -665,13 +670,18 @@ async function boot(): Promise<void> {
     experiment.cabinet.screen.showSupply(result);
   }
 
+  function issueSpecial(kind: Extract<SupplyReward, string>) {
+    if (kind === 'wheel') wheelBallsOutstanding++;
+    if (kind === 'balance') balanceBallsOutstanding++;
+    experiment.awardMiniGameBall(kind);
+  }
+
   function deliverSupply(result: SupplyReward) {
     void audio.play('reveal');
     panel.report('炉芯补给', typeof result === 'string' ? MINI_GAME_BALLS[result].label : result, supplyIcon(result));
     experiment.cabinet.screen.show.celebrate();
     if (typeof result === 'string') {
-      if (result === 'wheel') wheelBallsOutstanding++;
-      experiment.awardMiniGameBall(result);
+      issueSpecial(result);
       reportEnergyDraw(`炉芯送出${MINI_GAME_BALLS[result].label} · 推到正面激活`, result);
     } else {
       experiment.awardBalls(result);
@@ -710,6 +720,7 @@ async function boot(): Promise<void> {
     experiment.cabinet.screen.frontDrop.clear();
     experiment.cabinet.screen.clearCredit();
     wheelBallsOutstanding = 0;
+    balanceBallsOutstanding = 0;
     pendingWheels = 0;
     reportEnergyDraw('');
     testPending = 0;
@@ -848,6 +859,9 @@ async function boot(): Promise<void> {
       else jpc.previewTide();
     });
   }
+  element('test-balance').addEventListener('click', () => {
+    if (!stressMode && jpc.idle) jpc.open('balance');
+  });
   element('test-triple').addEventListener('click', () => {
     if (!stressMode && jpc.idle) jpc.open('mini', 3, rhythm.band);
   });

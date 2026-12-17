@@ -41,9 +41,13 @@ async function run(browser) {
       const count = id => Number(txt('account-' + id));
       const balance = Number(txt('tower-account').replace(/[^0-9]/g, ''));
       const auto = el('auto-feed');
+      const account = JSON.parse(localStorage.getItem('gravity-sphere:ball-account-v2') || '{}');
+      const { purpleLimit, purpleMisses, purpleDraws, purpleHits, pityEarned, pityDue, sparks, pendingJpc } = account;
       const snapshot = { fps: +txt('fps'), active: +txt('active-balls'), side: txt('side-rate'),
         spent: count('spent'), returned: count('returned'), awards: count('awards'), balance,
         topUps: count('top-ups'), net: count('net'), pending: txt('pending-status'),
+        purpleLimit, purpleMisses, purpleDraws, purpleHits, pityEarned, pityDue, sparks, pendingJpc,
+        orange: txt('weight'), ignition: txt('ignition'),
         ember: txt('recovery-ember'), star: txt('recovery-star'),
         stats: txt('debug-stats'), repair: txt('repair-status'), draw: txt('jpc-status'), interval: txt('auto-interval'),
         heapMB: Math.round(performance.memory.usedJSHeapSize / 1048576),
@@ -57,6 +61,9 @@ async function run(browser) {
     console.log(JSON.stringify({s:(now-start)/1000, opening, batch, ...sample, errors}));
     assert.deepEqual(errors, []);
     assert(!sample.lost);
+    assert(sample.purpleMisses < sample.purpleLimit);
+    assert(sample.pityDue <= sample.pityEarned);
+    assert(sample.purpleHits + sample.pityEarned * sample.purpleLimit + sample.purpleMisses <= sample.purpleDraws);
     assert.equal(sample.net, sample.returned + sample.awards - sample.spent);
     assert.equal(sample.balance, 300 + sample.topUps + sample.net);
     if (sample.spent > lastSpent) lastLaunch = now;

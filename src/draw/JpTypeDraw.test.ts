@@ -2,9 +2,13 @@ import { expect, it } from 'vitest';
 
 import { STAR_POCKET_AWARDS, StarTowerDraw, redAdvances, jpTypeAtWheelAngle } from './JpTypeDraw';
 
-it('maps the two screen wheel halves to the cabinets and their trial payouts', () => {
+it('maps default navigation to three equal physical challenges without a query flag', () => {
   expect(jpTypeAtWheelAngle(0.2)).toMatchObject({ id: 'ember' });
-  expect(jpTypeAtWheelAngle(Math.PI)).toMatchObject({ id: 'star' });
+  expect(jpTypeAtWheelAngle(2 * Math.PI / 3)).toMatchObject({ id: 'star' });
+  expect(jpTypeAtWheelAngle(-2 * Math.PI / 3)).toMatchObject({ id: 'forge' });
+  const counts = { ember: 0, star: 0, forge: 0 };
+  for (let i = 0; i < 360; i++) counts[jpTypeAtWheelAngle((i + 0.5) * Math.PI / 180).id]++;
+  expect(counts).toEqual({ ember: 120, star: 120, forge: 120 });
 });
 
 it('gives 6, 6 and 4 qualifying pockets in the three ember stages', () => {

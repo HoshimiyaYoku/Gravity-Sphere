@@ -7,7 +7,7 @@ import tokenUrl from '../art/icons/token.svg';
 import towerUrl from '../art/icons/tower.svg';
 import starUrl from '../art/icons/jackpot-star.svg';
 import { JP_TYPES } from './JpTypeDraw';
-import { BALANCE_DRAW_OPTIONS, MINI_BOARDS, type energyDraw, type MiniDrawOption } from './miniGameDraw';
+import { BALANCE_DRAW_OPTIONS, MINI_BOARDS, type energyDraw, type Mechanism, type MiniDrawOption } from './miniGameDraw';
 
 export const rewardIcons = { ember, starTrack, forge, sphere: sphereUrl, ring: ringUrl, token: tokenUrl, tower: towerUrl, star: starUrl };
 export type RewardIcon = keyof typeof rewardIcons;
@@ -19,7 +19,8 @@ export function supplyIcon(reward: SupplyReward): RewardIcon {
   return reward === 'explore' ? 'star' : reward === 'balance' ? 'token' : reward === 'wheel' ? 'ring' : reward === 50 ? 'star' : 'sphere';
 }
 
-function rewardSector(option: MiniDrawOption): DialSector {
+function rewardSector(option: MiniDrawOption | Mechanism): DialSector {
+  if (option.kind === 'mechanism') return { ...option, icon: option.game === 'maze' ? 'ring' : 'starTrack' };
   if (option.kind === 'ignite') return { ...option, icon: 'star' };
   if (option.kind === 'tower') return { ...option, icon: 'tower' };
   if (option.kind === 'balls') return { ...option, icon: 'sphere' };

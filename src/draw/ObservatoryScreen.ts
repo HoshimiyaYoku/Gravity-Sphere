@@ -35,7 +35,7 @@ type Qualification = TableSimulation['qualification'];
 const phaseNames: Record<TowerPhase, string> = {
   idle: '', retracting: '推块回缩', lifting: '球塔升起', returning: '推块复位', 'on-table': '推出或挤倒球塔',
 };
-const dialNames: Record<Dial, string> = { mini: '星图轮盘', balance: '配重星盘', jp: '遗迹航向' };
+const dialNames: Record<Dial, string> = { mini: '星图轮盘', balance: '配重机关盘', jp: '遗迹航向' };
 const sans = 'system-ui, sans-serif';
 const serif = '"Songti SC", "Noto Serif CJK SC", serif';
 
@@ -153,6 +153,7 @@ export class ObservatoryScreen {
   private cooldown = 0;
   private ignition = 0;
   private balance = 0;
+  private balanceBalls = 0;
   private wheelBalls = 0;
   private towerValue = 0;
   private towerPhase: TowerPhase = 'idle';
@@ -441,8 +442,9 @@ export class ObservatoryScreen {
     this.dirty = true;
   }
 
-  setMeters(ignition: number, balance: number, towerValue: number, wheelBalls: number) {
-    if (ignition === this.ignition && balance === this.balance && towerValue === this.towerValue && wheelBalls === this.wheelBalls) return;
+  setMeters(ignition: number, balance: number, towerValue: number, wheelBalls: number, balanceBalls = 0) {
+    if (ignition === this.ignition && balance === this.balance && towerValue === this.towerValue && wheelBalls === this.wheelBalls && balanceBalls === this.balanceBalls) return;
+    this.balanceBalls = balanceBalls;
     this.ignition = ignition; this.balance = balance; this.towerValue = towerValue; this.wheelBalls = wheelBalls;
     this.dirty = true;
   }
@@ -647,6 +649,8 @@ export class ObservatoryScreen {
         title = 'JPC 资格球'; status = this.qualification === 'queued' ? '星核舱待发' : '推出正面开启挑战';
       } else if (this.stress) {
         title = '同屏压测'; status = '推台运行监测';
+      } else if (this.balanceBalls > 0 && this.balance < 3) {
+        title = '配重机关盘'; status = `再推落 ${3 - this.balance} 颗橙球，开启六格机关盘`; glyph = 'balance';
       } else if (this.wheelBalls > 0) {
         title = '星图轮盘'; status = '紫球从星核舱入台，推落正面即可开盘';
       }
@@ -730,11 +734,18 @@ export class ObservatoryScreen {
     ctx.fillText(entries.slice(0, split).join(' · '), 152, 508, 513);
     if (split < entries.length) ctx.fillText(entries.slice(split).join(' · '), 152, 541, 513);
     if (!this.progressHidden) {
-      ctx.fillStyle = gold;
-      ctx.font = `bold 25px ${sans}`;
-      ctx.fillText('蓝球 · 遗迹远征', 706, 506);
-      ctx.fillStyle = '#a6e8d8';
-      ctx.fillText('紫球 · 星盘点火', 706, 539);
+      ctx.font = `bold 24px ${sans}`;
+      if (this.balanceBalls || this.balance || (this.page === 'dial' && this.dial === 'balance')) {
+        ctx.fillStyle = '#ffbb80';
+        ctx.fillText('橙球 ×3 · 机关盘', 706, 506);
+        ctx.fillStyle = '#a6e8d8';
+        ctx.fillText('星泉瀑布 · 潮汐迷宫', 706, 539);
+      } else {
+        ctx.fillStyle = '#9fd9ff';
+        ctx.fillText('蓝球 · 遗迹远征', 706, 506);
+        ctx.fillStyle = '#debbff';
+        ctx.fillText('紫球 · 星盘点火', 706, 539);
+      }
     }
     this.textMap.needsUpdate = true;
     this.animateGlass();

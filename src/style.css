@@ -239,6 +239,7 @@ h2 { font: bold 18px/1.25 var(--title); color: var(--gold); letter-spacing: .13e
 .stores b { display: block; font-size: 16px }
 .stores span { flex: 1; padding-left: 10px; border-left: 1px solid var(--rule) }
 .stores #ignition { color: #ffa678 }
+.stores #weight { color: #ffc37e }
 .stores #weight { color: #86e8e6 }
 .stores #stack { color: #fdd89c }
 .machine-trials { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 9px }

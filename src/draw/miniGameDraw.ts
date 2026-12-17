@@ -61,17 +61,18 @@ export const MINI_BOARDS = {
   high: MINI_DRAW_OPTIONS.map((option, i) => [1, 11, 17].includes(i) ? ember : option),
 } as const;
 
+const waterfall = { kind: 'mechanism', game: 'waterfall', color: 0x408db4, label: '星泉瀑布' } as const;
+const maze = { kind: 'mechanism', game: 'maze', color: 0x479f91, label: '潮汐迷宫' } as const;
+export type Mechanism = typeof waterfall | typeof maze;
 export const BALANCE_DRAW_OPTIONS = [
-  { kind: 'balls', amount: 30, color: 0x6fb6a0, label: '30 球' },
-  { kind: 'tower', amount: 75, color: 0xcc965d, label: '塔 +75' },
-  { kind: 'balls', amount: 60, color: 0x6fb6a0, label: '60 球' },
+  waterfall, maze,
+  { kind: 'balls', amount: 60, color: 0x9a76bd, label: '60 球' },
+  waterfall, maze,
   { kind: 'tower', amount: 100, color: 0xcc965d, label: '塔 +100' },
-  { kind: 'balls', amount: 45, color: 0x6fb6a0, label: '45 球' },
-  { kind: 'tower', amount: 50, color: 0xcc965d, label: '塔 +50' },
-] as const satisfies readonly MiniDrawOutcome[];
+] as const satisfies readonly (MiniDrawOutcome | Mechanism)[];
 
 export const MINI_SECTOR_ANGLE = 2 * Math.PI / MINI_DRAW_OPTIONS.length;
-export type MiniDrawOption = (typeof MINI_DRAW_OPTIONS | typeof BALANCE_DRAW_OPTIONS)[number];
+export type MiniDrawOption = Exclude<(typeof MINI_DRAW_OPTIONS | typeof BALANCE_DRAW_OPTIONS)[number], Mechanism>;
 
 /** The pointer sits above the center of sector zero at a wheel angle of zero. */
 export function indexAtWheelAngle(angle: number, sectors: number): number {

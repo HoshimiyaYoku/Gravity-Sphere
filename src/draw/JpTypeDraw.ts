@@ -12,8 +12,7 @@ export const FORGE_DESTINATION = { id: 'forge', label: '星炉 JP', machine: '�
 export const THREE_JP = [...WHEEL_TYPES, FORGE_DESTINATION] as const;
 export type Destination = (typeof THREE_JP)[number];
 // One immutable navigation table per page for the artwork and the stop sensor.
-export const JP_TYPES: readonly Destination[] = typeof location !== 'undefined' && new URLSearchParams(location.search).get('jp') === '3'
-  ? THREE_JP : WHEEL_TYPES;
+export const JP_TYPES: readonly Destination[] = THREE_JP;
 export type JpId = JpType['id'];
 
 export const STAR_POCKET_AWARDS = [20, 30, 0, 20, 50, 30, 20, 30, 0, 20, 50, 20] as const;

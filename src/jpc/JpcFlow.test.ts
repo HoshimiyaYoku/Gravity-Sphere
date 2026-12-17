@@ -64,7 +64,7 @@ function prepareDraw(seed: number, targets: readonly number[], reducedMotion: bo
   const landings = vi.fn<(pocket: number, angle: number) => void>();
   const board = { update() {}, settle: landings, setLayers() {}, setPocketAwards() {} } as unknown as JackpotWheelView;
   const account = new BallAccount();
-  const callbacks = { onChallenge: vi.fn(), onForgeCenter: vi.fn(), lockJackpot: account.lockJackpot.bind(account), onCue: vi.fn(), onIgnition: vi.fn(), onPrize: vi.fn(), onJackpotTower: vi.fn(), onReport: vi.fn(), onTypeLocked: vi.fn(), onMiniResult: vi.fn(), onExpedition: vi.fn(), onTrialPrize: vi.fn() };
+  const callbacks = { onChallenge: vi.fn(), onForgeCenter: vi.fn(), lockJackpot: account.lockJackpot.bind(account), onCue: vi.fn(), onIgnition: vi.fn(), onPrize: vi.fn(), onJackpotTower: vi.fn(), onReport: vi.fn(), onTypeLocked: vi.fn(), onMiniResult: vi.fn(), onMechanism: vi.fn(), onExpedition: vi.fn(), onTrialPrize: vi.fn() };
   const flow = createJpcFlow(panel, display, { ember: board, star: board }, callbacks);
   function finish() {
     for (let frame = 0; frame < 60 * 600 && !flow.idle; frame += 1) flow.tick(1 / 60);
@@ -217,6 +217,45 @@ it('starts the physical type draw directly', () => {
   expect(win.callbacks.onCue.mock.calls.filter(([cue]) => cue === 'pocket')).toHaveLength(win.landings.mock.calls.length);
 });
 
+it('sends a third-sector navigation stop into the physical forge, with exactly one payout', () => {
+  const { flow, finish, callbacks } = prepareDraw(1, [4 * Math.PI / 3], false, [12]);
+  flow.open('jp');
+  finish();
+  expect(callbacks.onTypeLocked.mock.calls).toEqual([['星炉 JP']]);
+  expect(callbacks.onChallenge.mock.calls).toEqual([['forge']]);
+  expect(callbacks.onTrialPrize.mock.calls).toEqual([['星炉 JP', 1380]]);
+  expect(callbacks.onPrize).not.toHaveBeenCalled();
+  expect(callbacks.onJackpotTower).not.toHaveBeenCalled();
+});
+
+it.each([0, 1, 2, 3, 4, 5])('runs the indicated counterweight sector %i through to one reward', index => {
+  const { flow, finish, callbacks, controls, random } = prepareDraw(1, [index * Math.PI / 3], false,
+    index % 3 === 0 ? [0xffffffff, 893] : [0, 3, 3, 3]);
+  flow.open('balance');
+  for (let i = 0; i < 60 * 35 && !callbacks.onMechanism.mock.calls.length && !flow.idle; i++) flow.tick(1 / 60);
+  if (index % 3 === 2) {
+    expect(callbacks.onMiniResult.mock.calls).toEqual([[expect.objectContaining(
+      index === 2 ? { kind: 'balls', amount: 60 } : { kind: 'tower', amount: 100 }), false]]);
+    expect(callbacks.onMechanism).not.toHaveBeenCalled();
+    expect(callbacks.onTrialPrize).not.toHaveBeenCalled();
+  } else {
+    const falls = index % 3 === 0;
+    expect(callbacks.onMechanism.mock.calls).toEqual([[expect.objectContaining({ game: falls ? 'waterfall' : 'maze' })]]);
+    expect(flow.idle).toBe(false);
+    expect(controls.get('#jpc-close')!.hidden).toBe(true);
+    expect(callbacks.onTrialPrize).not.toHaveBeenCalled();
+    flow.open('jp');
+    finish();
+    expect(callbacks.onTrialPrize.mock.calls).toEqual([falls ? ['星泉瀑布', 200] : ['潮汐迷宫 ×2', 600]]);
+    expect(callbacks.onMiniResult).not.toHaveBeenCalled();
+    expect(random).toHaveBeenCalledTimes(falls ? 3 : 5);
+  }
+  expect(callbacks.onCue.mock.calls.filter(([cue]) => cue === 'lock')).toHaveLength(1);
+  expect(callbacks.onIgnition).not.toHaveBeenCalled();
+  expect(callbacks.onTypeLocked).not.toHaveBeenCalled();
+  expect(flow.idle).toBe(true);
+});
+
 it('spins at a steady speed and freezes on the displayed angle independently of the ball bearing', () => {
   const target = Math.PI / 3;
   const { wheelAngles, crossingAngle } = runDraw('balance', 1, target, false);
@@ -311,9 +350,7 @@ it('counts only scheduled front purples, one per locked dial, even across mixed 
   expect([a.purpleDraws, a.purpleHits, a.pityDue, a.ignitionDue, a.ignition]).toEqual([14, 2, 1, 1, 1]);
   flow.open('mini');
   finish();
-  flow.open('balance');
-  finish();
-  expect(callbacks.onMiniResult.mock.calls.map(([, real]) => real)).toEqual([true, true, true, false, false]);
+  expect(callbacks.onMiniResult.mock.calls.map(([, real]) => real)).toEqual([true, true, true, false]);
   expect(a.purpleDraws).toBe(14);
 });
 

@@ -7,7 +7,7 @@ import { FixedStepRunner } from '../core/FixedStepRunner';
 import { beginTide, TIDE, TideMaze, tideLanding, type TideRound } from '../draw/TideMaze';
 import { beginWaterfall, FALLS, Waterfall, waterfallScore, type WaterfallState } from '../draw/Waterfall';
 import { StarTowerDraw, STAR_POCKET_INCREMENT, FORGE_DESTINATION, EMBER_STAGE_AWARDS, JP_TYPES, RED_TARGETS, redAdvances, jpTypeAtWheelAngle, type Destination, type JpType, type JpId } from '../draw/JpTypeDraw';
-import { BALANCE_DRAW_OPTIONS, MINI_BOARDS, indexAtWheelAngle, miniDrawIndexAtWheelAngle, type MiniDrawOption } from '../draw/miniGameDraw';
+import { BALANCE_DRAW_OPTIONS, MINI_BOARDS, indexAtWheelAngle, miniDrawIndexAtWheelAngle, type Mechanism, type MiniDrawOption } from '../draw/miniGameDraw';
 import { DRAW_LAYOUT, DRAW_FEED_RAIL, DRAW_RAIL, isNearDrawMouth, SingleHolePhysics } from '../draw/SingleHolePhysics';
 import type { SingleHoleView } from '../draw/SingleHoleView';
 import type { Dial } from '../draw/ObservatoryScreen';
@@ -29,6 +29,7 @@ interface Callbacks {
   onForgeCenter?: () => void;
   onChallenge?: (id: Destination['id']) => void;
   onMiniResult: (result: MiniDrawOption, fromPurple: boolean) => void;
+  onMechanism?: (entry: Mechanism) => void;
   onExpedition: (game: Expedition, amount: number, multiplier: Trip['multiplier']) => void;
   onTrialPrize: (title: string, amount: number) => void;
   onPrize: (payout: number, jackpot: boolean) => void;
@@ -82,7 +83,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
   let nearMouth = false;
   let purpleCount = 1;
   let companionStarts: number[] = [];
-  let result: { mini?: MiniDrawOption[]; jp?: Destination; trip?: ReturnType<typeof expeditionSample> } | undefined;
+  let result: { mini?: MiniDrawOption[]; mechanism?: Mechanism; jp?: Destination; trip?: ReturnType<typeof expeditionSample> } | undefined;
   let revealElapsed = 0;
   let startPhase = 0;
 
@@ -92,7 +93,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
 
   function drawTitle(): string {
     if (typeof mode === 'object') return EXPEDITIONS[mode.game] + (mode.multiplier === 2 ? ' ×2' : '');
-    return { mini: purpleCount > 1 ? `星仪共振 · ${purpleCount} 连抽` : '星图轮盘', balance: '配重星盘', jp: '遗迹航向' }[mode];
+    return { mini: purpleCount > 1 ? `星仪共振 · ${purpleCount} 连抽` : '星图轮盘', balance: '配重机关盘', jp: '遗迹航向' }[mode];
   }
 
   function announceRoll(action: string) {
@@ -174,7 +175,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
 
   function finishReveal(): void {
     if (!result) return;
-    const { mini, jp, trip } = result;
+    const { mini, jp, trip, mechanism } = result;
     disposePhysics();
     if (trip && typeof mode === 'object') {
       if (trip.next) {
@@ -187,6 +188,13 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
         holdResult();
         callbacks.onExpedition(mode.game, trip.total, mode.multiplier);
       }
+    } else if (mechanism) {
+      // Keep ownership of this draw until the physical game pays out.
+      phase = 'between';
+      nextBallIn = 1.85;
+      status.textContent = '配重就位 · ' + mechanism.label + ' 即将启动';
+      cabinet.setDisplay(drawTitle(), mechanism.label + ' · 机关开启');
+      callbacks.onMechanism?.(mechanism);
     } else if (mini) {
       const prizes = mini.map(prize => prize.label).join(' · ');
       cabinet.setDisplay(drawTitle(), prizes);
@@ -216,7 +224,8 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     } else if (mode === 'mini') {
       result = { mini: [...extra, angle].map(a => MINI_BOARDS[miniBand][miniDrawIndexAtWheelAngle(a)]!) };
     } else if (mode === 'balance') {
-      result = { mini: [BALANCE_DRAW_OPTIONS[indexAtWheelAngle(angle, BALANCE_DRAW_OPTIONS.length)]!] };
+      const sector = BALANCE_DRAW_OPTIONS[indexAtWheelAngle(angle, BALANCE_DRAW_OPTIONS.length)]!;
+      result = sector.kind === 'mechanism' ? { mechanism: sector } : { mini: [sector] };
     } else {
       const jp = jpTypeAtWheelAngle(angle);
       result = { jp };
@@ -248,6 +257,12 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
   function holdResult(): void {
     phase = 'complete';
     revealElapsed = 0;
+  }
+
+  function startMechanism(game: Mechanism['game']) {
+    const roll = crypto.getRandomValues(new Uint32Array(1))[0]! / 0x100000000;
+    if (game === 'waterfall') launchWaterfall(beginWaterfall(roll));
+    else launchTide(beginTide(roll));
   }
 
   function launchTide(state: TideRound) {
@@ -435,7 +450,10 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     if (phase === 'maze') return tickTide(seconds);
     if (phase === 'between') {
       nextBallIn = Math.max(0, nextBallIn - Math.min(seconds, 0.1));
-      if (!nextBallIn) start();
+      if (!nextBallIn) {
+        if (result?.mechanism) startMechanism(result.mechanism.game);
+        else start();
+      }
       return;
     }
     if (phase === 'complete') {
@@ -649,12 +667,12 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     previewWaterfall(): void {
       if (phase !== 'idle') return;
       reset();
-      launchWaterfall(beginWaterfall(crypto.getRandomValues(new Uint32Array(1))[0]! / 0x100000000));
+      startMechanism('waterfall');
     },
     previewTide(): void {
       if (phase !== 'idle') return;
       reset();
-      launchTide(beginTide(crypto.getRandomValues(new Uint32Array(1))[0]! / 0x100000000));
+      startMechanism('maze');
     },
     previewChallenge(id: JpId): void {
       if (phase !== 'idle') return;
