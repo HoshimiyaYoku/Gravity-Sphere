@@ -1,3 +1,5 @@
+import { Railworks } from '../art/Railworks';
+import { towerAura } from '../art/TowerAura';
 import { cabinetReflections, pusherInlay } from '../art/StarAtlas';
 import { MAX_TOWER_LEVELS, towerLevels, type BallTowerReward } from '../config/ballTower';
 import * as THREE from 'three';
@@ -14,7 +16,7 @@ import { CameraDirector, type CameraMode, type Shot } from '../art/CameraDirecto
 import { SingleHoleView } from '../draw/SingleHoleView';
 import { JackpotWheelView } from '../jpc/JackpotWheelView';
 import { PIECES, PIECE_SHAPES, type PieceShape, type ShapeSelection } from './pieces';
-import { backingRearZ, CATCH_FLOOR_Y, cylinderTowerBalls, ballTowerLayout, TRAY_FRONT_Z, PUSHER_BOX, SIDE_WINGS, STAGES, TABLE_BOXES, TRAY_GUARD, TRAY_WINGS, UPPER_FEED, UPPER_RAILS, createLowerDeckMeshData, upperRailGeometry, type FeedSide, type TableBox, type UpperFeed } from './tableLayout';
+import { backingRearZ, CATCH_FLOOR_Y, cylinderTowerBalls, ballTowerLayout, TRAY_FRONT_Z, PUSHER_BOX, SIDE_WINGS, STAGES, TABLE_BOXES, TRAY_GUARD, TRAY_WINGS, createLowerDeckMeshData, type FeedSide, type TableBox } from './tableLayout';
 import { TableSimulation, type ExperimentEvent } from './TableSimulation';
 
 export type { ExperimentEvent } from './TableSimulation';
@@ -104,6 +106,12 @@ export class PushTableExperiment {
   private towerRings!: THREE.InstancedMesh;
   private towerFoot!: THREE.Mesh;
   private readonly towerViews: THREE.Group[] = [];
+  private readonly rails = new Railworks();
+  private readonly aura = towerAura();
+  private readonly feedNotice: NonNullable<TableSimulation['onRewardLaunch']> = (total,sent,special) => {
+    this.cabinet.screen.onRewardLaunch(total,sent,special);
+    if (special) this.rails.release(special);
+  };
   private readonly fieldLights = new PlayfieldLights();
   private readonly inlay = pusherInlay();
   private readonly reflection = cabinetReflections();
@@ -162,10 +170,11 @@ export class PushTableExperiment {
     this.scene.add(this.accent);
 
     this.simulation = new TableSimulation(DEFAULT_TUNING, this.shape, true, callbacks.onEvent, true, callbacks.onPlayerLaunch);
-    this.simulation.onRewardLaunch = this.cabinet.screen.onRewardLaunch;
+    this.rails.reset();
+    this.simulation.onRewardLaunch = this.feedNotice;
     this.createTable();
     this.createBallTower();
-    this.scene.add(...UPPER_RAILS.map((rail) => this.createFeedRailView(rail)));
+    this.scene.add(this.rails.group,this.aura.veil);
     const { ember, star } = this.jackpotBoards;
     const { machine: forge, assembly } = this.cabinet.screen.installForge();
     for (const [view, mount] of [
@@ -369,7 +378,8 @@ export class PushTableExperiment {
     this.simulation.dispose();
     this.simulation = new TableSimulation(tuning, this.shape, !dense && crowdCapacity === undefined, this.callbacks.onEvent, crowdCapacity === undefined, this.callbacks.onPlayerLaunch);
     if (dense) this.simulation.startDenseTable();
-    this.simulation.onRewardLaunch = this.cabinet.screen.onRewardLaunch;
+    this.rails.reset();
+    this.simulation.onRewardLaunch = this.feedNotice;
     if (crowdCapacity === undefined) this.simulation.setBallImpactListener(this.onBallImpact);
     this.towerView.visible = false;
     for (const slots of this.renderedPieces.values()) slots.length = 0;
@@ -404,10 +414,12 @@ export class PushTableExperiment {
   }
 
   private createTable(): void {
-    const colors = { upper: 0x244562, lower: 0x172f48, rail: 0x283b4b, chute: 0x203642, rewardGuide: 0xd5a55d };
+    const colors = { upper: 0x244562, lower: 0x172f48, rail: 0x283b4b, chute: 0x203642 };
     const materials = Object.fromEntries(Object.entries(colors).map(([name, color]) => [name,
       this.fieldLights.illuminate(new THREE.MeshStandardMaterial({ color, metalness: 0.4, roughness: 0.51 }))]));
-    for (const { box, material } of TABLE_BOXES) this.scene.add(this.boxMesh(box, materials[material]!));
+    for (const { box, material } of TABLE_BOXES) {
+      if (material !== 'rewardGuide') this.scene.add(this.boxMesh(box, materials[material]!));
+    }
     const { vertices, indices } = createLowerDeckMeshData();
     const deck = new THREE.BufferGeometry();
     deck.setAttribute('position', new THREE.BufferAttribute(vertices, 3));
@@ -493,25 +505,6 @@ export class PushTableExperiment {
     });
   }
 
-  private createFeedRailView(channel: UpperFeed): THREE.Group {
-    const rail = new THREE.Group();
-    const { start, yaw, length, tilt, run, drop } = upperRailGeometry(channel);
-    rail.position.set(start[0], start[1], start[2]);
-    rail.rotation.y = yaw;
-    const rod = new THREE.CapsuleGeometry(UPPER_FEED.radius, length, 3, 8);
-    const steel = new THREE.MeshStandardMaterial({
-      color: 0xa7d4cc, metalness: 0.42, roughness: 0.31,
-      emissive: 0x205d56, emissiveIntensity: 0.48,
-    });
-    for (const x of [-UPPER_FEED.halfGauge, UPPER_FEED.halfGauge]) {
-      const mesh = new THREE.Mesh(rod, steel);
-      mesh.position.set(x, -drop / 2, run / 2);
-      mesh.rotation.x = tilt;
-      rail.add(mesh);
-    }
-    return rail;
-  }
-
   private boxMesh(box: TableBox, material: THREE.MeshStandardMaterial): THREE.Mesh {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(...box.size), material);
     mesh.position.set(...box.center);
@@ -549,6 +542,7 @@ export class PushTableExperiment {
       show.lighting = this.quality.lighting;
       this.cabinet.tickPresentation(frameSeconds);
       this.housing.updateLights(show);
+      this.rails.update(show, Math.min(frameSeconds,0.1));
       this.accent.color.setHex(0x80c4ff).lerp(show.tint, show.mode === 'idle' ? 0.12 : 0.52);
       this.accent.intensity = 2.12 + show.lightPower * 0.52;
       this.jackpotBoards.ember.tickPresentation(frameSeconds, this.reducedMotion.matches, show);
@@ -605,6 +599,7 @@ export class PushTableExperiment {
   }
 
   private syncVisuals(): void {
+    this.aura.veil.visible = false;
     let index = 0;
     for (const [tower, reward] of this.simulation.towers) {
       let view = this.towerViews[index++];
@@ -636,6 +631,9 @@ export class PushTableExperiment {
         rings.computeBoundingSphere();
       }
       view.position.copy(tower.translation());
+      if (this.simulation.tower === tower && this.simulation.presentingTower) {
+        this.aura.update(this.cabinet.screen.show,view.position.x,view.position.z,view.position.y + cage.scale.y/2);
+      }
       view.quaternion.copy(tower.rotation());
     }
     for (; index < this.towerViews.length; index++) this.towerViews[index]!.visible = false;
