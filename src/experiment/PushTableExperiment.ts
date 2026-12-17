@@ -11,6 +11,8 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
 
+import { DeckView } from '../art/DeckView';
+import { DeckPlay, type DeckConfig } from './DeckPlay';
 import { CABINET_FLOOR_Y, createObservatoryCabinet, MECHANISM_MOUNTS, SCREEN_MOUNT } from '../art/ObservatoryCabinet';
 import { PlayfieldLights } from '../art/PlayfieldLights';
 import type { Opening } from './OpeningRack';
@@ -57,6 +59,7 @@ export interface ExperimentSnapshot {
 }
 
 interface ExperimentCallbacks {
+  deck: DeckConfig;
   onSnapshot: (snapshot: ExperimentSnapshot) => void;
   onEvent: (event: ExperimentEvent) => void;
   onPlayerLaunch: () => void;
@@ -67,6 +70,7 @@ interface ExperimentCallbacks {
 const { ball, physics } = EXPERIMENT_CONFIG;
 const debugLineLimit = 240;
 const cabinetFov = 40;
+const stampColor = new THREE.Color(0x25ffac);
 const ordinaryColor = new THREE.Color(0xd4dccc);
 const qualificationColor = new THREE.Color(0xffcd45);
 const miniGameColors = { wheel: new THREE.Color(MINI_GAME_BALLS.wheel.color), explore: new THREE.Color(MINI_GAME_BALLS.explore.color), balance: new THREE.Color(MINI_GAME_BALLS.balance.color) };
@@ -88,6 +92,8 @@ function pieceGeometry(shape: PieceShape, quality: Quality): THREE.BufferGeometr
 }
 
 export class PushTableExperiment {
+  private readonly deckView = new DeckView();
+  get deck() { return this.simulation.deck; }
   private readonly housing = createObservatoryCabinet();
   readonly gallery = new RestorationGallery(this.housing.lensMap);
   readonly cabinet = new SingleHoleView(this.housing.lensMap);
@@ -180,6 +186,8 @@ export class PushTableExperiment {
     this.scene.add(this.accent);
 
     this.simulation = new TableSimulation(DEFAULT_TUNING, this.shape, true, callbacks.onEvent, true, callbacks.onPlayerLaunch);
+    this.simulation.deck = new DeckPlay(this.simulation.world, callbacks.deck);
+    this.scene.add(this.deckView.group);
     this.rails.reset();
     this.simulation.onRewardLaunch = this.feedNotice;
     this.createTable();
@@ -283,6 +291,8 @@ export class PushTableExperiment {
     this.emitSnapshot();
   }
 
+  get driving() { return this.simulation.running; }
+
   toggleDrive(): void {
     this.simulation.running = !this.simulation.running;
     this.emitSnapshot();
@@ -353,7 +363,7 @@ export class PushTableExperiment {
   }
 
   startStress(): void {
-    this.rebuild();
+    this.rebuild(undefined, 'standard', true);
     this.simulation.running = true;
     this.simulation.startStressFeed(this.shape);
     this.paused = false;
@@ -395,7 +405,7 @@ export class PushTableExperiment {
     this.renderer.dispose();
   }
 
-  private rebuild(crowdCapacity?: number, opening: Opening = 'standard'): void {
+  private rebuild(crowdCapacity?: number, opening: Opening = 'standard', stress = false): void {
     const tuning = { ...this.simulation.tuning, activeLimit: this.normalCapacity ?? this.simulation.tuning.activeLimit };
     this.normalCapacity = crowdCapacity === undefined ? undefined : tuning.activeLimit;
     if (crowdCapacity !== undefined) tuning.activeLimit = crowdCapacity;
@@ -403,6 +413,7 @@ export class PushTableExperiment {
     this.simulation = new TableSimulation(tuning, this.shape, opening === 'standard' && crowdCapacity === undefined, this.callbacks.onEvent, crowdCapacity === undefined, this.callbacks.onPlayerLaunch);
     if (opening === 'dense') this.simulation.startDenseTable();
     else if (typeof opening === 'object') this.simulation.loadOpening(opening);
+    if (!stress && crowdCapacity === undefined) this.simulation.deck = new DeckPlay(this.simulation.world, this.callbacks.deck);
     this.rails.reset();
     this.simulation.onRewardLaunch = this.feedNotice;
     if (crowdCapacity === undefined) this.simulation.setBallImpactListener(this.onBallImpact);
@@ -661,6 +672,7 @@ export class PushTableExperiment {
   }
 
   private syncVisuals(): void {
+    this.deckView.update(this.deck, this.simulation.seconds, this.cabinet.screen.show.steady);
     this.aura.veil.visible = false;
     let index = 0;
     for (const [tower, reward] of this.simulation.towers) {
@@ -719,7 +731,9 @@ export class PushTableExperiment {
       const instances = this.instances.get(shape)!;
       const index = instances.count++;
       const slots = this.renderedPieces.get(instances)!;
-      const changed = slots[index] !== number;
+      const marked = this.deck?.marked?.number === number;
+      const key = marked ? -number : number;
+      const changed = slots[index] !== key;
       if (!changed && body.isSleeping()) continue;
       const position = body.translation(this.matrix.position);
       const rotation = body.rotation();
@@ -729,8 +743,8 @@ export class PushTableExperiment {
       instances.setMatrixAt(index, this.matrix.matrix);
       this.changedInstances.add(instances);
       if (changed) {
-        slots[index] = number;
-        const color = qualified || gold ? qualificationColor : miniGame ? miniGameColors[miniGame] : ordinaryColor;
+        slots[index] = key;
+        const color = marked ? stampColor : qualified || gold ? qualificationColor : miniGame ? miniGameColors[miniGame] : ordinaryColor;
         instances.setColorAt(index, color);
         instances.instanceColor!.needsUpdate = true;
       }

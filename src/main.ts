@@ -2,6 +2,7 @@ import { jackpotNames, type JackpotAward, type JackpotPayout } from './experimen
 import type { ShowMode } from './art/CabinetShow';
 import { PlaySession } from './core/PlaySession';
 import { sessionReadout } from './art/SessionReadout';
+import { DeckControls } from './art/DeckControls';
 import { playerConsole, setReadout } from './art/PlayerConsole';
 import { FORGE } from './jpc/Forge';
 import { SeatChooser, hallSeed } from './art/SeatChooser';
@@ -378,7 +379,7 @@ async function boot(): Promise<void> {
     audio.setPaused(cabinetPaused || document.hidden);
     showQuality();
     const autoActive = experiment.autoFeeding;
-    const interval = batchInterval(waitingDraws(), Number(feedCount.value), adaptive.checked);
+    const interval = batchInterval(waitingDraws(), Number(feedCount.value), adaptive.checked,Number(deckPanel.speed.value));
     experiment.autoInterval = interval;
     intervalLabel.textContent = `每 ${interval} 秒一批`;
     if ((autoButton.getAttribute('aria-pressed') === 'true') !== autoActive) {
@@ -479,6 +480,7 @@ async function boot(): Promise<void> {
     const current = jpc.idle ? '' : element('jpc-status').textContent || '';
     setReadout('current-status', current);
     const lifting = experiment.cabinet.screen.drawHeld;
+    deckPanel.update(experiment.deck, snapshot.paused || seats.browsing || !!tour || lifting || !!payout, lifting || !!payout);
     const liftLabel = lifting ? (jpc.idle ? '升塔演出' : '抽选暂停') + (experiment.risingTower ? ' · 金球推出正面后入账' : ' · 镜头返回中') : '';
     const delivery = payout && (payout.finale ? '发奖完成' : payout.id === 'star' ? '升塔中' : '已发 ' + payout.sent + ' 球');
     if (payout) {
@@ -498,7 +500,15 @@ async function boot(): Promise<void> {
     stats.textContent = `左侧 ${snapshot.left} · 右侧 ${snapshot.right} · 峰值 ${snapshot.peak} · 越界 ${snapshot.recovered} · 物理步 ${snapshot.physicsStepMilliseconds.toFixed(1)} ms · 追帧丢弃 ${snapshot.droppedSeconds.toFixed(1)} s${lineNote}`;
   };
 
+  const deckPanel = new DeckControls(account, storage, message => {
+    appendLog(message);
+    void audio.play('spark');
+  }, () => {
+    sitDown();
+    if (!experiment.driving) experiment.toggleDrive();
+  });
   const experiment = new PushTableExperiment(element<HTMLCanvasElement>('scene'), {
+    deck: deckPanel.config,
     onSnapshot: updatePanel,
     onOrbit: () => { stopTour(false); reflectCamera('free'); },
     onEvent: appendEvent,

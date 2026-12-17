@@ -609,3 +609,31 @@ dd, .metric strong { color: var(--gold); font-variant-numeric: tabular-nums }
   }
 }
 @keyframes chasing-lamps { to { background-position:0 -120px } }
+
+/* Upper apron controls share each rail's existing hit area. */
+.feed-key small:not(:empty) {
+  display:block; font-size:clamp(10px,.74em,14px); letter-spacing:.04em; line-height:1.2; color:#663a14
+}
+#spawn-left:has(small:not(:empty))::before, #spawn-right:has(small:not(:empty))::after { display:none }
+.player-deck .feed-key.full {
+  background:linear-gradient(#f7fff3,#98f3d6 50%,#54dabe 51%,#8ceccc);
+  color:#073939; border-color:#c1fff4; box-shadow:inset 0 0 0 3px #d5fff697,0 3px #2b847f,0 0 12px #68ffeca8
+}
+.player-deck .feed-key.full small { color:#07453f }
+#deck-hint {
+  position:absolute; z-index:3; bottom:1.8%; left:50%; transform:translateX(-50%); max-width:97%; width:max-content;
+  background:#081a26e8; border:1px solid #77b3ad94; color:var(--gold); box-shadow:0 2px 7px #02091077;
+  font-size:clamp(11px,2.5cqh,15px); padding:4px 10px; line-height:1.4; border-radius:6px
+}
+#stamp-current { color:#89ffcf; font-variant-numeric:tabular-nums }
+#stamp-current:not(:empty) + #trial-current:not(:empty)::before { content:' · ' }
+#deck-hint::after { content:' ›'; color:#bdd9d6 }
+.stage:has(#prize-banner:not([hidden])) #deck-hint { visibility:hidden }
+#mechanics label { color:var(--ice); margin-top:18px; border-top:1px solid #495854; padding-top:15px; font-weight:bold }
+#mechanics [id$="-tally"] { color:var(--gold) }
+#trial-list > div { display:flex; align-items:center; gap:12px; margin-top:12px; font-size:13px }
+#trial-list button { font-size:13px; min-width:90px; min-height:42px; color:var(--gold) }
+@media(max-width:480px) {
+  .drawer-nav { padding-inline:5px }
+  .drawer-nav button { font-size:12px }
+}

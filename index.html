@@ -53,6 +53,9 @@
           <img src="./src/art/icons/tower.svg" alt="" />
           <span id="lift-title"></span><strong id="lift-value"></strong><span id="lift-height"></span>
         </div>
+        <button type="button" id="deck-hint" hidden data-drawer="mechanics" aria-haspopup="dialog" title="双层玩法与试运转">
+          <span id="stamp-current"></span><span id="trial-current"></span>
+        </button>
         <div id="seat-row" role="group" aria-label="挑选一台星仪，投球或启动推块后入座" hidden>
           <button data-seat="1" type="button"><span>01</span><b></b><small></small></button>
           <button data-seat="2" type="button"><span>02</span><b></b><small></small></button>
@@ -70,7 +73,7 @@
         <p id="jpc-status" hidden></p>
       </section>
       <div class="player-deck" role="group" aria-label="投球与推块">
-        <button id="spawn-left" class="feed-key" type="button">左侧投球</button>
+        <button id="spawn-left" class="feed-key" type="button">左侧投球<small id="cup-left"></small></button>
         <label class="select-row" for="feed-count">
           <span>每次投球</span>
           <select id="feed-count" aria-label="每次投球数量">
@@ -80,7 +83,7 @@
         </label>
         <button id="toggle-drive" class="lever" type="button" aria-pressed="false">启动推块</button>
         <button id="auto-feed" class="lever" type="button" aria-pressed="false" title="启动推块，按所选数量从左右轨交替投球">自动投球</button>
-        <button id="spawn-right" class="feed-key" type="button">右侧投球</button>
+        <button id="spawn-right" class="feed-key" type="button">右侧投球<small id="cup-right"></small></button>
       </div>
       <aside class="instruments" aria-label="观测站仪表">
         <section class="wallet">
@@ -133,10 +136,27 @@
         </div>
         <div class="drawer-nav">
           <button type="button" data-page="settings">设置与规则</button>
+          <button type="button" data-page="mechanics">双层玩法</button>
           <button type="button" data-page="records">收支与记录</button>
           <button type="button" data-page="tests">试玩与调试</button>
         </div>
         <div class="drawer-body">
+          <section id="mechanics" hidden>
+            <h3>上层蓄流 · 下层回收</h3>
+            <p id="deck-crossings"></p>
+            <label><input type="checkbox" id="deck-spill" checked /> A　引水轮 · 双渠放流</label>
+            <p id="spill-tally"></p>
+            <p>左右各有一块翻板。槽内达到 6 颗后，同侧下一批首球发出就开闸。可以等下层推块靠近目标再投，也可以让自动投球交替放流。满槽等两圈会自开，中央一直畅通。</p>
+            <label><input type="checkbox" id="deck-stamp" checked /> B　定星环 · 遗迹拓印</label>
+            <p id="stamp-tally"></p>
+            <p>实投 48 颗点亮印环。下层推块伸出时，穿过印环的第一颗合格普通球会带上绿印。推下正面额外从上轨补 3 颗，侧漏就失去这次补给。印环左右轮换，等待和运送时不累积，关掉后在途球仍会结算。</p>
+            <label><input type="checkbox" id="deck-trials" checked /> C　观测站 · 修复试运转</label>
+            <p id="trial-tally"></p>
+            <p>每修复一件遗迹解锁对应任务，首次完成会保存在本机。现在就能练习任意一项，投球照常消耗，练习不记首通。切换练习会重置正在进行的任务步骤，完成后自动返回。</p>
+            <div id="trial-list"></div>
+            <button id="trial-return" type="button" class="button" hidden>退出练习</button>
+            <p>三个玩法可单独开关。换台重置放流、拓印和任务步骤。JP 发奖和升塔时两渠直通，暂停新拓印和任务判定。</p>
+          </section>
           <section id="settings">
             <h3>画面与声音</h3>
             <div class="graphics-panel">
@@ -182,6 +202,13 @@
             <p>点选号码查看真实台面，换排会重新生成三台。球数包含蓝球和橙球，已有金塔另计。金塔标的是塔值，推出后按金球正面落下的面值逐颗入账。选台不会改变账户、点火进度和 JP 奖池。</p>
             <p>首次投球、启动推块或直接试玩抽选后入座。再次选台会清空当前台面与未发奖励，入口在「试玩与调试」。</p>
             <h3>投球</h3>
+            <label for="auto-speed">自动投球间隔
+              <select id="auto-speed">
+                <option value="1.2">快速 · 1.2 秒</option>
+                <option value="2">标准 · 2 秒</option>
+                <option value="3">慢速 · 3 秒</option>
+              </select>
+            </label>
             <label class="adaptive-feed">
               <input type="checkbox" id="adaptive-feed" checked />
               抽选排队时放慢自动投球
