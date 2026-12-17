@@ -110,3 +110,7 @@ V 形前窗、透明接球护罩、侧翼、黄铜包边与夹件由本项目在
 [双轨、珐琅斜导轨与星核舱](../src/art/Railworks.ts)使用程序生成的几何体、顶点颜色和实例灯。[升塔星辉](../src/art/TowerAura.ts)由程序着色器生成，未导入第三方机柜、图标、纹理或影片。© 2026 Gravity Sphere 贡献者，原创造型与画面 CC BY-SA 4.0，程序 AGPL-3.0-only。
 
 本轮隔离存档截图 `docs/screens/magazine.png`、`lift.png` 和 `lift-small.png` 来自 390×844 Chrome 视口，© 2026 Gravity Sphere 贡献者，CC BY-SA 4.0，仅收录在文档中。
+
+### 第七轮实景与验证图
+
+机芯、日曜镜、星图、水道纹章及孔沿弧光均由项目内代码生成，未新增模型或外部资源。六格盘和提示复用自有 tide.svg 与 cascade.svg。docs/session7 的四张 PNG 为 Gravity Sphere 贡献者在本轮本地测试中直接截取的原创游戏画面，按 CC BY-SA 4.0 分享，未引入第三方图像。复用时保留作者、项目名、项目链接、许可和改动说明。截图仅存放在开发文档中。

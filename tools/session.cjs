@@ -19,6 +19,15 @@ async function run(browser) {
     // A short reveal or a whole rapid draw can fall between five-second samples.
     const start = performance.now();
     window.drawEvents = [];
+    window.qualificationEvents = [];
+    let lastQualification = '';
+    const gold = document.querySelector('#qualification-state');
+    new MutationObserver(() => {
+      const status = gold.textContent;
+      if (status === lastQualification) return;
+      lastQualification = status;
+      window.qualificationEvents.push({ ms: Math.round(performance.now() - start), status });
+    }).observe(gold, {childList:true});
     new MutationObserver(changes => {
       for (const change of changes) for (const el of change.addedNodes) {
         window.drawEvents.push({ ms: Math.round(performance.now() - start), status: el.textContent });
@@ -52,7 +61,7 @@ async function run(browser) {
         stats: txt('debug-stats'), repair: txt('repair-status'), draw: txt('jpc-status'), interval: txt('auto-interval'),
         heapMB: Math.round(performance.memory.usedJSHeapSize / 1048576),
         lost: el('scene').getContext('webgl2').isContextLost(), events: window.playEvents.splice(0),
-        drawEvents: window.drawEvents.splice(0) };
+        qualificationEvents:window.qualificationEvents.splice(0), drawEvents: window.drawEvents.splice(0) };
       if (balance < 24) el('account-top-up').click();
       if (auto.getAttribute('aria-pressed') !== 'true') auto.click();
       return snapshot;

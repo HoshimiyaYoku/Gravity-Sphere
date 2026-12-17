@@ -7,6 +7,10 @@
 > 目标设备：Apple Silicon Mac（当前已知设备：M1 / 8GB）  
 > 当前实验技术栈：Three.js + Rapier 3D + TypeScript（仍属暂定，未冻结为最终方案）
 
+## 第七轮试玩
+
+[收支与记录](https://hoshimiyayoku.github.io/gravity-sphere-playtest/#records) 可以查看本页的净收支、配重盘和 JP 等待。[修复预览](https://hoshimiyayoku.github.io/gravity-sphere-playtest/#test-restore) 进入试玩页后点击同名按钮，约 13 秒看完四处机件。手动切镜可退出。点「星泉瀑布」「潮汐迷宫」「星炉 JP」可直接试新演出，独立试盘仍共用本机账户。[两局长测及实机画面](docs/ROUND7.md)
+
 ## 项目定位
 
 GRAVITY SPHERE 是一款原创、免费、无真钱交易的网页 3D 物理街机游戏设想。核心体验融合推币、真实球体物理、机械抽选、小游戏、JPC（Jackpot Chance）和冒险式世界探索。

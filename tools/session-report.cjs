@@ -18,8 +18,14 @@ function summarize(samples) {
   const events = samples.flatMap(row => row.events.map(label => [round(row.s), label]));
   const times = pattern => events.filter(([, label]) => pattern.test(label)).map(([s]) => s);
   const fps = samples.map(row => row.fps).sort((a,b) => a-b);
-  const gold = times(/JPC 资格球 · 正面出球/);
-  const orange = times(/配重球 · 正面出球/);
+  // A catch includes its table clock in the label. The 5 s bucket may
+  // close after a subsequent draw already started.
+  const catches = pattern => events.filter(([,label])=>pattern.test(label)).map(([s,label])=>{
+    const stamped = /^(\d+(?:\.\d+)?)s\s/.exec(label);
+    return stamped ? round(Number(stamped[1])) : s;
+  });
+  const gold = catches(/JPC 资格球 · 正面出球/);
+  const orange = catches(/配重球 · 正面出球/);
   const jp = starts('遗迹航向');
   const balance = starts('配重机关盘');
   const navigation = events.filter(([,label]) => label.startsWith('JPC 实体球穿孔')).map(([s,label])=>[s,label.split('类型锁定 ')[1]]);
@@ -48,22 +54,59 @@ function summarize(samples) {
     }
   }
   const openingNet = opening.net;
+  let streak = 0, losingMinutes = 0;
+  for (const [, , , , delta] of minute.slice(0, Math.floor(last.s/60))) {
+    streak = delta < 0 ? streak+1 : 0;
+    losingMinutes = Math.max(streak,losingMinutes);
+  }
+  const firstTopUp = samples.findIndex(row=>row.topUps > 0);
+  const firstRequest = samples[firstTopUp-1];
+  const water = draws.filter(e => /^(星泉瀑布|潮汐迷宫)( ×2)? · (蓝球 0\/5|第 1 轮)/.test(e.status))
+    .map(e => [round(e.ms/1000), e.status.split(' · ')[0]]);
   return {
     opening:last.opening, batch:last.batch, seconds:round(last.s), samples:samples.length,
     spent:last.spent, returned:last.returned, tower:last.awards, net:last.net, balance:last.balance, topUps:last.topUps,
-    firstTopUp:samples.find(row=>row.topUps > 0)?.s ?? null, openingNet, laterNet:last.net-openingNet,
-    loss:{maxDrawdown:drawdown, peakAt:round(peak), troughAt:round(bottom), longestBelowPeak:round(underwater), worstMinute},
+    firstTopUp:firstRequest ? round(firstRequest.s) : null, openingNet, laterNet:last.net-openingNet,
+    loss:{losingMinutes,maxDrawdown:drawdown, peakAt:round(peak), troughAt:round(bottom), longestBelowPeak:round(underwater), worstMinute},
     purple:{draws:last.purpleDraws, hits:last.purpleHits, pity:last.pityEarned, unfinished:last.purpleMisses},
+    ignition:times(/^星仪奖格 · 点火/),
+    goldQueue:times(/金色资格球已在星核舱排队/),
+    goldTable:samples.flatMap(row=>row.qualificationEvents ?? []).filter(e=>e.status.includes('已从上层入台')).map(e=>round(e.ms/1000)),
     gold:intervals(gold,last.s), jp:intervals(jp,last.s), navigation,
-    orange:intervals(orange,last.s), balanceDraw:intervals(balance,last.s), mechanisms,
+    orange:intervals(orange,last.s), balanceDraw:intervals(balance,last.s), mechanisms, water,
     awards:events.filter(([,label])=>/点火 .*金色资格球|保底金球|星仪奖格 · (塔|配重球)|星炉.*上轨待发|瀑布.*上轨待发|迷宫.*上轨待发/.test(label)),
     end:{draw:last.draw,pending:last.pending,side:last.side,stats:last.stats,ember:last.ember,star:last.star},
     performance:{fpsMin:fps[0],fpsMedian:fps[Math.floor(fps.length/2)],peakHeapMiB:Math.max(...samples.map(s=>s.heapMB))},
     columns:['second','spent','returned','tower','delta','net'], minute,
   };
 }
-if (require.main === module) {
-  const reports = process.argv.slice(2).map(file => summarize(fs.readFileSync(file, 'utf8').trim().split('\n').map(line=>JSON.parse(line))));
-  console.log(JSON.stringify(reports, null, 2));
+// Retain accounting samples and event streams. Repeated end-of-session labels
+// are needed only on the final row. The first line describes the table.
+function compact(samples) {
+  const fields = ('s opening batch fps spent returned awards balance topUps net purpleLimit purpleMisses ' +
+    'purpleDraws purpleHits pityEarned heapMB lost errors events drawEvents').split(' ');
+  if (samples[0].qualificationEvents) fields.push('qualificationEvents');
+  const { draw, pending, side, stats, ember, star } = samples.at(-1);
+  const lines = [JSON.stringify({ fields, end: { draw, pending, side, stats, ember, star } })];
+  for (const row of samples) lines.push(JSON.stringify(fields.map(key => row[key])));
+  return lines.join('\n')+'\n';
 }
-module.exports = { summarize, intervals };
+
+function parse(input) {
+  const rows = input.trim().split('\n').map(line=>JSON.parse(line));
+  if (!rows[0].fields) return rows;
+  const {fields,end} = rows.shift();
+  const samples = rows.map(row=>Object.fromEntries(fields.map((key,i)=>[key,row[i]])));
+  Object.assign(samples.at(-1),end);
+  return samples;
+}
+
+if (require.main === module) {
+  const files = process.argv.slice(2);
+  const pack = files[0] === '--compact';
+  if (pack) { files.shift(); assert.equal(files.length,1); }
+  const samples = files.map(file => parse(fs.readFileSync(file, 'utf8')));
+  if (pack) process.stdout.write(compact(samples[0]));
+  else console.log(JSON.stringify(samples.map(summarize), null, 2));
+}
+module.exports = { summarize, intervals, compact, parse };
