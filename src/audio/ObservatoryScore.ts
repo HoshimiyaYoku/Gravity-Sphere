@@ -1,3 +1,4 @@
+import type { JackpotId } from '../config/jackpot';
 import type { ShowMode } from '../art/CabinetShow';
 import { SeededRandom } from '../core/SeededRandom';
 
@@ -124,7 +125,7 @@ export class ObservatoryScore {
     this.audition = mode && { clock: new PhraseClock(), mode };
   }
 
-  private playStep(mode: ShowMode, braking: boolean) {
+  private playStep(mode: ShowMode, braking: boolean, jackpot?: JackpotId) {
     const { bar, step, chord, line } = (this.audition?.clock ?? this.phrase).next(mode);
     const t = pulseDuration(mode, braking);
     const width = mode === 'star' ? 3 : 2;
@@ -156,18 +157,41 @@ export class ObservatoryScore {
       }
     } else if (mode === 'lift' || mode === 'grand') {
       if (!step) {
-        this.drum('crash',0.46);
+        if (mode === 'lift' || bar % 4 === 0) this.drum('crash',0.46);
         this.drum('kick',0.88);
         this.note(bass,0.36,1.72,'triangle');
         for (const n of chord.slice(1)) this.note(n,0.144,1.34,'horn',0.043);
       }
-      if (pitch) {
-        this.note(pitch,0.31,duration*1.23,'horn',0.025);
+      const answer = mode === 'grand' && bar >= 4 && bar < 8;
+      if (mode === 'grand') {
+        if (step === 4 || (bar >= 8 && step === 7)) this.drum('kick',0.65);
+        if (step === 2 || step === 6) this.drum('snare',0.43);
+        if (step % 2) this.note(arp(step+bar),0.14,0.38,'bow');
+        if (bar >= 8 && down) this.note(bass+12,0.21,0.38,'horn');
+        if (bar >= 12 && pitch) this.note(pitch-12,0.17,0.46,'bow');
+      }
+      if (jackpot === 'star') {
+        // Rising glissandi follow the orbital lift.
+        if (pitch) this.note(pitch,0.34,duration*1.35,'bow',0.043);
+        for (let i=0; i<3; i++) this.note(arp(i)+(step%4>1 ? 24 : 12),0.115,0.41,'mallet',0.006,t*i/3);
+      } else if (jackpot === 'forge') {
+        // Alternating high and low strikes answer the central hammer.
+        if (pitch) this.note(pitch,0.36,duration*1.35,'mallet');
+        if (down) this.note(arp(step)+12,0.17,t*2,'horn',0.012);
+        if ([0,3,6].includes(step)) {
+          this.note(bass+12,0.25,t*1.2,'bow');
+          this.note(chord[2]+24,0.116,t,'triangle',0.005,t*0.5);
+        }
+      } else if (pitch) {
+        this.note(pitch,0.31,duration*1.23,answer ? 'bow' : 'horn',0.025);
         this.note(pitch+12,0.1,0.52,'mallet');
+        if (jackpot==='ember' && down) this.note(pitch-12,0.2,t*1.6,'horn');
       }
       if (down || mode === 'lift') this.note(arp(step+bar)+12,0.13,0.44,'triangle',0.004,t*0.5);
-      if (step === 4 || step >= 6) this.drum('snare',0.47);
-      if (step >= 6) this.drum('snare',0.3,t*0.5);
+      if (mode === 'lift' || bar % 4 === 3) {
+        if (step === 4 || step >= 6) this.drum('snare',0.47);
+        if (step >= 6) this.drum('snare',0.3,t*0.5);
+      }
     } else if (mode === 'star') {
       if (down) {
         this.drum(step ? 'snare' : 'kick',step ? 0.42 : 0.85);
@@ -218,11 +242,11 @@ export class ObservatoryScore {
     return t;
   }
 
-  tick(mode: ShowMode, braking = false) {
+  tick(mode: ShowMode, braking = false, jackpot?: JackpotId) {
     if (!this.playing || this.ctx.state !== 'running') return;
     const now = this.ctx.currentTime;
     if (this.next < now) this.next = now + 0.012;
-    while (this.next < now + 0.094) this.next += this.playStep(this.audition?.mode ?? mode, !this.audition && braking);
+    while (this.next < now + 0.094) this.next += this.playStep(this.audition?.mode ?? mode, !this.audition && braking, this.audition ? undefined : jackpot);
     // Keep the light envelope on the audible downbeat, not the look-ahead clock.
     const phase = (now - this.beatTime) / this.period;
     return this.volume ? phase - Math.floor(phase) : undefined;

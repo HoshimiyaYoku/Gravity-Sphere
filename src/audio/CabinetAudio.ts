@@ -11,6 +11,7 @@ import lock from './clips/lock.wav';
 import cascade from './clips/cascade.wav';
 import grand from './clips/grand.wav';
 import { ObservatoryScore } from './ObservatoryScore';
+import type { JackpotId } from '../config/jackpot';
 import type { ShowMode } from '../art/CabinetShow';
 
 const clips = {
@@ -113,8 +114,8 @@ export class CabinetAudio {
 
   preview(mode?: ShowMode) { this.score?.preview(mode); }
 
-  tick(mode: ShowMode, braking = false) {
-    return this.score?.tick(mode, braking);
+  tick(mode: ShowMode, braking = false, jackpot?: JackpotId) {
+    return this.score?.tick(mode, braking, jackpot);
   }
 
   async play(cue: Cue): Promise<void> {
