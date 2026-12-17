@@ -7,6 +7,12 @@
 > 目标设备：Apple Silicon Mac（当前已知设备：M1 / 8GB）  
 > 当前实验技术栈：Three.js + Rapier 3D + TypeScript（仍属暂定，未冻结为最终方案）
 
+## 第十轮试玩 · 双层推台
+
+[双橙台](https://hoshimiyayoku.github.io/gravity-sphere-playtest/?hall=842&seat=3) · [三个独立开关及四项练习](https://hoshimiyayoku.github.io/gravity-sphere-playtest/?hall=842&seat=3#deck-spill) · [自动投球间隔](https://hoshimiyayoku.github.io/gravity-sphere-playtest/#auto-speed) · [规则与对照记录](docs/DOUBLE_DECK.md)
+
+先选「正面推台」和 1 颗，启动推块。左右槽满时投球键变绿，按同侧键放流。实投满 48 颗后，尝试让上层球带上绿印，推下正面可从上轨再补 3 颗。修复四件遗迹后逐一试运转，也可提前练习，练习照常消耗投球。自动投球默认每批 1.2 秒，设置中可调回 2 秒或 3 秒。
+
 ## 第九轮试玩 · 三种 JP 发奖
 
 点「更多试玩与调试」里的[余烬 · 三印复燃](https://hoshimiyayoku.github.io/gravity-sphere-playtest/?opening=240#test-payout)、[星炉 · 炉心铸星](https://hoshimiyayoku.github.io/gravity-sphere-playtest/?opening=240#test-forge-payout)或[星轨 · 星环归位](https://hoshimiyayoku.github.io/gravity-sphere-playtest/?opening=240#tower-star)。点对应按钮后分别发 1200 球、1200 球、3000 球值金塔。固定试玩跳过挑战，不消耗累积池，实际回收会计入本机账户。
