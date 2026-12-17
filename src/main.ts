@@ -364,7 +364,7 @@ async function boot(): Promise<void> {
       if (action.textContent !== hint) action.textContent = hint;
     }
     for (const id of ['test-ember', 'test-star', 'test-ring', 'test-triple', 'test-bridge', 'test-resonance', 'test-double']) {
-      element<HTMLButtonElement>(id).disabled = stressMode || snapshot.paused || !jpc.idle;
+      element<HTMLButtonElement>(id).disabled = stressMode || snapshot.paused || !jpc.idle || experiment.cabinet.screen.drawHeld;
     }
     element<HTMLButtonElement>('test-chest').disabled = stressMode || vault.opening;
     qualify.disabled = snapshot.qualification !== 'idle' || snapshot.stressTotal > 0 || waitingDraws().jp > 0 || retryTestBall || !jpc.idle || account.ignitionDue > 0 || account.coresDue > 0;
@@ -407,7 +407,9 @@ async function boot(): Promise<void> {
     const warning = account.available < Number(feedCount.value) ? '余额不足，请补球或减少投球数' : '';
     const current = jpc.idle ? '' : element('jpc-status').textContent || '';
     setReadout('current-status', current);
-    setReadout('live-caption', current
+    const lifting = experiment.cabinet.screen.drawHeld;
+    const liftLabel = lifting ? (jpc.idle ? '升塔演出' : '抽选暂停') + (experiment.risingTower ? ' · 金球推出正面后入账' : ' · 镜头返回中') : '';
+    setReadout('live-caption', liftLabel || current
       || stress || warning || queue || towerText || tip);
     if (jpc.ignitionProgress) pending.push(`点火 ${jpc.ignitionProgress}/3`);
     if (balanceStock) pending.push(`配重 ${balanceStock}/3`);
@@ -447,6 +449,20 @@ async function boot(): Promise<void> {
         updateAccount();
         experiment.cabinet.screen.setTowerCredit(collectedGoldThisFrame, account.balance);
         collectedGoldThisFrame = 0;
+      }
+      // Only the draw clock stops. Table, sensors and accounting continue normally.
+      const held = experiment.coverLift(jpc.shot);
+      const tower = held && experiment.risingTower;
+      const plate = element('lift-plate');
+      if (tower && plate.hidden) {
+        setReadout('lift-title', tower.kind === 'jackpot' ? '星轨 JP' : '黄金球塔');
+        setReadout('lift-value', '塔值 ' + tower.payout.toLocaleString('zh-CN') + ' 球');
+        setReadout('lift-height', towerLevels(tower) + ' 层');
+      }
+      if (plate.hidden === !!tower) plate.hidden = !tower;
+      if (held) {
+        panel.tick(seconds, quality.current, quality.lighting, true);
+        return;
       }
       miniCooldown = Math.max(0, miniCooldown - Math.min(seconds, 0.1));
       jpc.tick(seconds);
@@ -633,6 +649,9 @@ async function boot(): Promise<void> {
 
   function clearPending(): void {
     panel.clear();
+    element('lift-plate').hidden = true;
+    experiment.cabinet.screen.drawHeld = false;
+    experiment.cabinet.screen.show.lifting = false;
     experiment.cabinet.screen.story.clear();
     experiment.follow('play');
     schedule = new DrawSchedule();
@@ -769,7 +788,7 @@ async function boot(): Promise<void> {
     });
   }
   function trialBlocked() {
-    return stressMode || cabinetPaused || !jpc.idle || vault.opening || experiment.cabinet.screen.revealingPrize;
+    return stressMode || cabinetPaused || experiment.cabinet.screen.drawHeld || !jpc.idle || vault.opening || experiment.cabinet.screen.revealingPrize;
   }
   for (const { id, button } of trials) {
     button.addEventListener('click', () => {

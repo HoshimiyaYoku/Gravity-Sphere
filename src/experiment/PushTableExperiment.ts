@@ -231,6 +231,17 @@ export class PushTableExperiment {
     this.director.select(mode, this.controls.target);
   }
 
+  get risingTower() { return this.simulation.presentingTower; }
+
+  coverLift(resume: Shot) {
+    const reward = this.risingTower;
+    const hold = this.director.coverLift(reward ? ballTowerLayout(reward).size[1] : 0, resume);
+    const screen = this.cabinet.screen;
+    screen.drawHeld = hold;
+    screen.show.lifting = hold && !!reward;
+    return hold;
+  }
+
   follow(shot: Shot): void {
     this.director.follow(shot);
   }
@@ -568,9 +579,11 @@ export class PushTableExperiment {
     const screen = this.cabinet.screen;
     screen.renderIfDirty();
     const feed = screen.feed;
+    const held = screen.drawHeld ? 'true' : 'false';
+    if (canvas.dataset.drawHeld !== held) canvas.dataset.drawHeld = held;
     if (canvas.dataset.feed !== (feed ?? '')) canvas.dataset.feed = feed ?? '';
-    screen.live.render(this.renderer, this.scene, time, feed, this.renderedQuality, this.paused,
-      this.director.moving || shot === 'screen' || shot === 'play' || shot === 'cabinet' || shot === 'free',
+    screen.live.render(this.renderer, this.scene, time, feed, this.renderedQuality, this.paused || screen.drawHeld,
+      this.director.moving || shot === 'screen' || shot === 'play' || shot === 'tower' || shot === 'cabinet' || shot === 'free',
       this.cabinet.drawBallPosition);
     this.renderer.render(this.scene, this.camera);
     if (time - this.lastSnapshot >= 250) {

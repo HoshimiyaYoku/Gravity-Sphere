@@ -76,6 +76,7 @@ function fitLines(ctx: CanvasRenderingContext2D, value: string, x: number, y: nu
 export class ObservatoryScreen {
   readonly group = new THREE.Group();
   readonly show = new CabinetShow();
+  drawHeld = false;
   readonly live = new DrawCamera();
   readonly story = new RelicShow(pixel);
 
@@ -487,6 +488,10 @@ export class ObservatoryScreen {
 
   tick(seconds: number) {
     const dt = Math.min(seconds, 0.1);
+    if (this.drawHeld) {
+      this.show.tick(dt, this.showMode(), this.reducedMotion.matches);
+      return;
+    }
     if (!this.showingTrial) this.frontDrop.tick(dt, this.reducedMotion.matches);
     const showingSupply = this.supply.visible;
     this.supply.tick(dt, this.reducedMotion.matches, this.idleChest, this.charge,

@@ -1,14 +1,14 @@
 import { MathUtils, PerspectiveCamera, Vector3 } from 'three';
 import { MECHANISM_MOUNTS, SCREEN_MOUNT } from './ObservatoryCabinet';
 
-export type Shot = 'cabinet' | 'play' | 'screen' | 'ring' | 'ember' | 'star' | 'forge';
+export type Shot = 'cabinet' | 'play' | 'screen' | 'ring' | 'ember' | 'star' | 'forge' | 'tower';
 export type CameraMode = 'auto' | 'play' | 'screen' | 'cabinet';
 export const cameraModes: CameraMode[] = ['auto', 'play', 'screen', 'cabinet'];
 type Pose = { eye: Vector3; aim: Vector3; fov: number };
 const makePose = (eye: Vector3, aim: Vector3, fov: number): Pose => ({ eye, aim, fov });
 
 /** Physical coordinates. The camera never moves or scales a mechanism. */
-export function shotPose(shot: Shot, aspect: number): Pose {
+export function shotPose(shot: Shot, aspect: number, height = 7.34): Pose {
   const a = Math.max(0.36, aspect);
   const fit = (vertical: number, horizontal: number) =>
     2 * MathUtils.radToDeg(Math.atan(Math.max(Math.tan(MathUtils.degToRad(vertical / 2)), horizontal / a)));
@@ -24,6 +24,12 @@ export function shotPose(shot: Shot, aspect: number): Pose {
     const aim = new Vector3(0, y, z);
     const eye = new Vector3(0, -Math.sin(rake), Math.cos(rake)).multiplyScalar(10).add(aim);
     return makePose(eye, aim, fit(42, 0.656));
+  }
+  if (shot === 'tower') {
+    const rise = MathUtils.clamp(height / 7.34, 0, 1);
+    const aim = new Vector3(0, 0.41 + height * 0.45, 1.85);
+    const eye = new Vector3(1.92 + rise * 1.8, 3.28 + rise * 2.4, 6.7 + rise * 4.7);
+    return makePose(eye, aim, fit(36 + 17 * rise, 0.26 - rise * 0.105));
   }
   const { x, y, z } = MECHANISM_MOUNTS[shot];
   const aim = new Vector3(x, y, z);
@@ -49,6 +55,8 @@ export class CameraDirector {
   private mode: CameraMode = 'auto';
   private live: Shot = 'play';
   private free = false;
+  private towerHeight = 0;
+  private returning = false;
   private readonly aim = new Vector3();
 
   constructor(private readonly camera: PerspectiveCamera) {
@@ -64,9 +72,30 @@ export class CameraDirector {
   resize(aspect: number) {
     this.camera.aspect = aspect;
     if (!this.free) {
-      this.to = shotPose(this.shot, aspect);
+      this.to = shotPose(this.shot, aspect, this.towerHeight);
       this.tick(0, true);
     } else this.camera.updateProjectionMatrix();
+  }
+
+  // Hold the draw through the return flight. Manual cameras always own the shot.
+  coverLift(height: number, resume: Shot) {
+    if (this.mode !== 'auto' || this.free) {
+      this.returning = false;
+      this.follow(resume);
+      return false;
+    }
+    if (height) {
+      this.returning = false;
+      this.towerHeight = height;
+      this.follow('tower');
+      return true;
+    }
+    if (this.live === 'tower') {
+      this.returning = true;
+      this.follow(resume);
+    }
+    if (!this.moving) this.returning = false;
+    return this.returning;
   }
 
   follow(shot: Shot) {
@@ -87,8 +116,8 @@ export class CameraDirector {
 
   private move(shot: Shot) {
     this.from = makePose(this.camera.position.clone(), this.aim.clone(), this.camera.fov);
-    this.to = shotPose(shot, this.camera.aspect);
-    this.duration = shot === 'play' || shot === 'cabinet' ? 0.83 : shot === 'screen' ? 0.49 : 0.72;
+    this.to = shotPose(shot, this.camera.aspect, this.towerHeight);
+    this.duration = shot === 'tower' ? 0.51 : shot === 'play' || shot === 'cabinet' ? 0.83 : shot === 'screen' ? 0.49 : 0.72;
     this.elapsed = 0;
     this.shot = shot;
   }

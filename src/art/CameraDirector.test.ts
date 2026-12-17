@@ -59,3 +59,38 @@ it('respects manual shots, interrupts transitions continuously and supports redu
   director.resize(0.7);
   expect(director.current).toBe('ember');
 });
+
+it('holds the draw for the lift and the return, releasing it on manual takeover', () => {
+  const camera = new PerspectiveCamera();
+  const director = new CameraDirector(camera);
+  director.follow('forge');
+  expect(director.coverLift(7.34, 'forge')).toBe(true);
+  director.tick(1, true);
+  expect(director.current).toBe('tower');
+  expect(director.coverLift(0, 'forge')).toBe(true);
+  director.tick(0.1, false);
+  expect(director.coverLift(0, 'forge')).toBe(true);
+  director.tick(1, true);
+  expect(director.coverLift(0, 'forge')).toBe(false);
+  expect(director.current).toBe('forge');
+  director.coverLift(1, 'screen');
+  director.orbit();
+  expect(director.coverLift(1, 'screen')).toBe(false);
+  director.select('play', director.target);
+  expect(director.coverLift(1, 'screen')).toBe(false);
+  expect(director.current).toBe('play');
+});
+
+it.each([0.52, 0.74, 1.7])('keeps both ends of a rising tower in the frame at aspect %f', aspect => {
+  for (const height of [0.952, 3.08, 7.336]) {
+    const pose = shotPose('tower', aspect, height);
+    const camera = new PerspectiveCamera(pose.fov,aspect,0.45,100);
+    camera.position.copy(pose.eye);
+    camera.lookAt(pose.aim);
+    camera.updateMatrixWorld();
+    for (const y of [0,height]) for (const x of [-0.64,0.64]) {
+      const tip = new Vector3(x,y,1.34).project(camera);
+      expect(Math.max(Math.abs(tip.x), Math.abs(tip.y))).toBeLessThan(0.94);
+    }
+  }
+});

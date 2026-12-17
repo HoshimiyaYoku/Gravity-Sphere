@@ -109,6 +109,16 @@ export class TableSimulation {
     return true;
   }
 
+  get presentingTower() {
+    if (this.towerPhase === 'retracting') {
+      const left = this.pushers[LOWER_STAGE]!.translation().z - pusherStroke(LOWER_STAGE).parkedZ;
+      // Begin travelling just before the platform emerges.
+      if (left <= 0.64) return this.activeTowerReward;
+    }
+    if (this.towerPhase === 'lifting' || this.towerPhase === 'returning') return this.activeTowerReward;
+    return undefined;
+  }
+
   private lowerDriveSeconds = 0;
 
   constructor(tuning: Tuning, initialShape: ShapeSelection, populate: boolean, private readonly onEvent?: (event: ExperimentEvent) => void, preloadExplorer = false, private readonly onPlayerLaunch?: () => void) {

@@ -2,10 +2,10 @@ import * as THREE from 'three';
 import type { Lighting } from '../config/renderQuality';
 import { STAGES, TABLE_BOXES } from '../experiment/tableLayout';
 
-export type ShowMode = 'idle' | 'draw' | 'rim' | 'locked' | 'ember' | 'star' | 'forge' | 'reward' | 'grand';
+export type ShowMode = 'idle' | 'draw' | 'rim' | 'locked' | 'ember' | 'star' | 'forge' | 'reward' | 'grand' | 'lift';
 
 const palette = {
-  idle: 0x54e6cb, draw: 0xb694ff, rim: 0xffb656, locked: 0xffefac,
+  lift: 0xffcc54, idle: 0x54e6cb, draw: 0xb694ff, rim: 0xffb656, locked: 0xffefac,
   forge: 0xffd84c, ember: 0xff6332, star: 0x43bdff, reward: 0xffbf54, grand: 0xffad33,
 };
 
@@ -17,6 +17,7 @@ export class CabinetShow {
   pulse = 0;
   burst = 0;
   nearMouth = false;
+  lifting = false;
   proximity = 0;
   private grandTime = 0;
   mode: ShowMode = 'idle';
@@ -40,7 +41,7 @@ export class CabinetShow {
 
   tick(dt: number, mode: ShowMode, still: boolean) {
     this.grandTime = Math.max(0, this.grandTime - dt);
-    this.mode = this.grandTime > 0 ? 'grand' : mode;
+    this.mode = this.lifting ? 'lift' : this.grandTime > 0 ? 'grand' : mode;
     this.tint.setHex(palette[this.mode]);
     this.burst = Math.max(0, this.burst - dt / 1.15);
     this.pulse = Math.max(0, this.pulse - dt / 0.42);
@@ -50,7 +51,7 @@ export class CabinetShow {
       this.chase = 0;
     } else {
       const idle = this.mode === 'idle';
-      const grand = this.mode === 'grand';
+      const grand = this.mode === 'grand' || this.lifting;
       const rim = this.mode === 'rim' ? this.proximity : 0;
       const soft = this.lighting === 'soft';
       // Continuous phase across mode changes. A local pulse never blacks out the cabinet.
