@@ -1,3 +1,4 @@
+import { MetalFoley } from './MetalFoley';
 import award from './clips/award.wav';
 import collect from './clips/catch.wav';
 import charge from './clips/charge.wav';
@@ -40,6 +41,7 @@ export class CabinetAudio {
   music = true;
   musicVolume = 70;
   private paused = false;
+  private metal?:MetalFoley;
   private score?: ObservatoryScore;
   private context?: AudioContext;
   private output?: GainNode;
@@ -67,6 +69,7 @@ export class CabinetAudio {
         this.output = this.context.createGain();
         this.output.connect(this.context.destination);
         this.score = new ObservatoryScore(this.context);
+        this.metal = new MetalFoley(this.context,this.output);
         this.score.setVolume(this.musicVolume / 100);
         this.updateMix();
       }
@@ -116,6 +119,10 @@ export class CabinetAudio {
 
   tick(mode: ShowMode, braking = false, jackpot?: JackpotId) {
     return this.score?.tick(mode, braking, jackpot);
+  }
+
+  impact(kind:Parameters<MetalFoley['play']>[0]) {
+    if (this.context?.state==='running' && !this.muted && !this.paused && !document.hidden) this.metal?.play(kind);
   }
 
   async play(cue: Cue): Promise<void> {

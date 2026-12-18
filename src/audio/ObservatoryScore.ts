@@ -4,7 +4,7 @@ import { SeededRandom } from '../core/SeededRandom';
 
 import { PhraseClock, pulseDuration } from './Arrangements';
 
-type Voice = 'sine' | 'triangle' | 'horn' | 'bow' | 'mallet';
+type Voice = 'sine' | 'triangle' | 'horn' | 'bow' | 'mallet' | 'quill';
 type Drum = 'kick' | 'snare' | 'hat' | 'crash';
 
 // Render short drum samples only once. The noise source is independent of the draws.
@@ -45,7 +45,7 @@ export class ObservatoryScore {
   private playing = false;
   private volume = 0.7;
   private readonly drums: Record<Drum, AudioBuffer>;
-  private readonly waves: Record<'horn' | 'bow' | 'mallet', PeriodicWave>;
+  private readonly waves: Record<'horn' | 'bow' | 'mallet' | 'quill', PeriodicWave>;
   private beatTime = 0;
   private period = 0.5;
 
@@ -61,6 +61,7 @@ export class ObservatoryScore {
     this.waves = {
       horn: wave(1,0.66,0.42,0.25,0.17,0.1,0.07,0.04,0.01),
       bow: wave(1,0.31,0.18,0.17,0.05,0.09,0.03,0.04),
+      quill: wave(1,0.49,0.32,0.18,0.19,0.06,0.03,0.017),
       mallet: wave(1,0.045,0.02,0.33,0,0,0.014,0,0,0.06),
     };
     // Two short, quiet reflections. No feedback or per-note delay chains.
@@ -138,7 +139,26 @@ export class ObservatoryScore {
       this.beatTime = this.next;
       this.period = t * width;
     }
-    if (mode === 'idle' || mode === 'reward') {
+    if (mode === 'idle') {
+      // Quiet continuo, a plucked attack and a slow, slightly detuned upper air.
+      if (step===0) {
+        this.note(bass,0.30,t*5.8,'triangle',0.024);
+        this.note(bass+12,0.14,t*4.8,'bow',0.11);
+        for (const n of chord.slice(1)) this.note(n+0.035,0.098,t*8.2,'bow',0.36);
+      }
+      if (step===2 || step===4) {
+        this.note(arp(step===2?1:0),0.125,t*2.5,'quill',0.007);
+        this.note(arp(2),0.075,t*2.9,'sine',0.04,0.02);
+      }
+      if (step===5 && bar%2===1) this.note(arp(1),0.082,t*1.6,'quill');
+      if (pitch) {
+        const sustained=line[step+1]===0;
+        const length=sustained ? t*(line[step+2]===0?5.6:2.75) : t*1.68;
+        this.note(pitch,down?0.255:0.19,length,'quill',0.004);
+        this.note(pitch-0.028,0.128,length*1.42,'sine',0.037);
+        if (bar>=16 && sustained) this.note(pitch-12,0.098,length*1.2,'bow',0.07);
+      }
+    } else if (mode === 'reward') {
       if (!step) {
         this.note(bass, 0.33, 2.5, 'triangle', 0.035);
         for (const n of chord.slice(1)) this.note(n, 0.087, 2.7, 'bow', 0.28);
@@ -147,7 +167,7 @@ export class ObservatoryScore {
       if (pitch) {
         this.note(pitch, 0.22, 1.28, 'mallet', 0.006);
         this.note(pitch + 12, 0.042, 0.32, 'sine');
-        if (mode === 'reward' || bar >= 8) this.note(pitch-12,0.12,0.68,'bow',0.055);
+        this.note(pitch-12,0.12,0.68,'bow',0.055);
       }
     } else if (mode === 'locked') {
       // Pull the drums out for the clack of the captured sector.

@@ -58,6 +58,7 @@ const maxImpactChecksPerStep = 12;
 
 export class TableSimulation {
   deck?:DeckPlay;
+  onLip?: () => void;
   onRewardLaunch?: (total: number, sent: number, special?: MiniGameBall | 'qualification') => void;
   readonly world = new RAPIER.World(physics.gravity);
   readonly pieces = new Map<number, LivePiece>();
@@ -692,7 +693,10 @@ export class TableSimulation {
         return;
       }
       const piece = this.pieces.get(handle);
-      if (piece && !this.pendingExits.has(handle)) this.pendingExits.set(handle, outlet);
+      if (piece && !this.pendingExits.has(handle)) {
+        this.pendingExits.set(handle, outlet);
+        if (outlet === 'front') this.onLip?.();
+      }
     });
 
     for (const [handle, outlet] of this.pendingExits) {

@@ -1,7 +1,7 @@
 import type { ShowMode } from '../art/CabinetShow';
 
 // MIDI pitches, one cell per eighth note. A zero lets the previous note ring.
-// The observatory's rising D–A–E–F# motif returns in augmentation at payout.
+const Dm: Harmony = [38,53,57,62], Bdim: Harmony = [35,53,59,62];
 type Harmony = readonly [number, number, number, number];
 const D: Harmony = [38,54,57,62], A: Harmony = [33,52,57,61], Bm: Harmony = [35,54,59,62], G: Harmony = [31,55,59,62];
 const Em: Harmony = [40,55,59,64], Fs: Harmony = [30,54,58,61], D9: Harmony = [38,54,57,64], G7: Harmony = [31,55,62,66];
@@ -17,15 +17,29 @@ const orbit = [
   [76,0,71,76,79,0,83,0],[81,0,76,0,73,76,78,69],
 ];
 export const arrangements = {
-  idle: theme(92, [D9,A,Bm,G7,D9,Em,G,A,Bm,G,D,A,Em,D,G,A], [
-    [74,0,0,69,76,0,78,0],[76,0,73,0,0,0,69,0],
-    [71,0,74,0,78,0,81,0],[79,0,0,78,74,0,0,0],
-    [69,0,74,0,76,0,0,78],[79,0,76,0,71,0,0,0],
-    [74,0,71,0,69,0,67,0],[69,0,0,73,76,0,0,0],
-    [78,0,81,0,83,0,0,81],[79,0,78,74,0,0,71,0],
-    [69,0,0,74,78,0,0,0],[76,0,73,0,69,0,0,0],
-    [71,0,76,78,79,0,0,0],[78,0,74,0,69,0,0,0],
-    [67,0,71,0,74,0,76,0],[73,0,0,69,0,0,0,0],
+  // 星穹小步舞曲. Two 8-bar answers over a descending minor bass, then a varied reprise.
+  idle: theme(94, [
+    Am,Em,F,C,Dm,Am,Bdim,E,
+    Am,G,F,E,Dm,Am,E,Am,
+    C,G,Am,Em,F,C,Dm,E,
+    Am,Em,F,C,Dm,Am,E,Am,
+  ], [
+    [76,0,74,72,71,72],[71,0,67,0,71,74],
+    [72,0,69,67,65,69],[67,0,64,0,67,72],
+    [74,0,72,71,69,71],[72,0,69,0,72,76],
+    [77,76,74,72,71,69],[68,0,71,0,76,0],
+    [81,0,79,77,76,77],[79,0,74,0,71,74],
+    [77,0,76,74,72,74],[76,0,71,0,68,71],
+    [74,0,72,71,69,71],[72,0,76,0,74,72],
+    [71,69,68,71,76,68],[69,0,0,0,0,0],
+    [72,0,76,0,79,76],[74,0,71,0,74,71],
+    [69,72,76,0,81,76],[79,0,76,0,71,0],
+    [69,72,77,0,81,77],[79,0,76,0,72,76],
+    [77,76,74,72,71,69],[68,0,71,0,76,0],
+    [81,0,76,72,71,72],[79,0,76,0,71,74],
+    [77,0,72,69,67,69],[76,0,72,0,67,72],
+    [74,0,77,76,74,71],[72,0,69,0,76,72],
+    [71,69,68,71,76,68],[69,0,0,0,0,0],
   ]),
   draw: theme(126,[Bm,G,D,A,Bm,G,Em,A],orbit),
   rim: theme(144,[Bm,G,D,A,Bm,G,Em,A],orbit),
@@ -76,13 +90,16 @@ export function pulseDuration(mode: ShowMode, braking: boolean) {
 export class PhraseClock {
   private mode: ShowMode = 'idle';
   private cursor = 0;
+  private idleCursor = 0;
   private saved?: { mode: ShowMode; cursor: number };
 
   next(mode: ShowMode) {
     if (mode !== this.mode) {
+      if (this.mode==='idle') this.idleCursor=this.cursor;
       if (mode === 'lift') this.saved = { mode:this.mode, cursor:this.cursor };
       if (this.mode === 'lift' && this.saved?.mode === mode) this.cursor = this.saved.cursor;
       else if (mode !== 'rim' || this.mode !== 'draw') this.cursor = 0;
+      if (mode==='idle') this.cursor=this.idleCursor;
       this.mode = mode;
     }
     const { chords, melody } = arrangements[mode];

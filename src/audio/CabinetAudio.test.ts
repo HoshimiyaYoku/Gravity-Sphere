@@ -22,7 +22,7 @@ function fixture() {
     createPeriodicWave() { return {}; }
     createBuffer(_: number, length: number) { return { getChannelData: () => new Float32Array(length) }; }
     createBufferSource() {
-      return { buffer: null, connect() {}, start(at?: number) { if (at === undefined) start(); else drum(at); } };
+      return { buffer: null, playbackRate:{value:1}, connect() {}, start(at?: number) { if (at === undefined) start(); else drum(at); } };
     }
   }
   vi.stubGlobal('AudioContext', Device);
@@ -100,4 +100,19 @@ it('retains music level independently of the mute switches and omits the light p
   audio.setMusicVolume(0);
   expect(audio.tick('star')).toBeUndefined();
   expect(new CabinetAudio(storage)).toMatchObject({ muted:false, music:true, musicVolume:0 });
+});
+
+it('layers metal lip, tray and a limited shower while respecting the effects switch',()=>{
+  const { drum }=fixture();
+  const audio=new CabinetAudio();
+  audio.unlock();
+  audio.impact('lip');
+  for(let n=0;n<400;n++) audio.impact('tray');
+  expect(drum).toHaveBeenCalledTimes(3);
+  audio.setPaused(true);
+  audio.impact('tap');
+  audio.setPaused(false);
+  audio.toggleMute();
+  audio.impact('strike');
+  expect(drum).toHaveBeenCalledTimes(3);
 });
