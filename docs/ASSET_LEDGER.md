@@ -118,3 +118,7 @@ V 形前窗、透明接球护罩、侧翼、黄铜包边与夹件由本项目在
 ### 第七轮实景与验证图
 
 机芯、日曜镜、星图、水道纹章及孔沿弧光均由项目内代码生成，未新增模型或外部资源。六格盘和提示复用自有 tide.svg 与 cascade.svg。docs/session7 的四张 PNG 为 Gravity Sphere 贡献者在本轮本地测试中直接截取的原创游戏画面，按 CC BY-SA 4.0 分享，未引入第三方图像。复用时保留作者、项目名、项目链接、许可和改动说明。截图仅存放在开发文档中。
+
+### 第十二轮 · 天秤、水道与星港配乐 · 2026-12-19
+
+[机关与演出](ROUND12.md)由 Gravity Sphere 贡献者原创。Aqueduct、RelicDelivery、JackpotStage、JackpotHall 使用程序几何与 Canvas 图形，机旁图解复用原仓库 SVG，并在 HTML 内新增原创宝箱图形。Arrangements、ObservatoryScore、MetalFoley 使用项目自编旋律和合成模型，无外部录音、音色库或新依赖。程序代码采用 AGPL-3.0-only。独立原创美术、曲谱、音效与本轮 Chrome 截图 `docs/screens/jp12-*.png` 采用 CC BY-SA 4.0，署名 © 2026 Gravity Sphere 贡献者，保留许可链接、标注修改，改编后按相同方式共享。既有第三方依赖保留原许可。

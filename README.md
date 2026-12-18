@@ -7,9 +7,15 @@
 > 目标设备：Apple Silicon Mac（当前已知设备：M1 / 8GB）  
 > 当前实验技术栈：Three.js + Rapier 3D + TypeScript（仍属暂定，未冻结为最终方案）
 
-## 第十一轮试玩 · 巨型 JP
+## 第十二轮试玩 · 配重天秤与星海天梯
 
-[熔芯追击](https://hoshimiyayoku.github.io/gravity-sphere-playtest/?camera=auto#test-ember) · [旧三段对照](https://hoshimiyayoku.github.io/gravity-sphere-playtest/?camera=auto#test-classic) · [星炉流星](https://hoshimiyayoku.github.io/gravity-sphere-playtest/?camera=auto#test-forge) · [星轨起塔](https://hoshimiyayoku.github.io/gravity-sphere-playtest/?camera=auto#test-star) · [画面、规则和样本](docs/ROUND11.md)
+[机旁玩法图解](https://hoshimiyayoku.github.io/gravity-sphere-playtest/?camera=auto#guide) · [配重天秤](https://hoshimiyayoku.github.io/gravity-sphere-playtest/?camera=auto#test-balance) · [穹顶落金球](https://hoshimiyayoku.github.io/gravity-sphere-playtest/?camera=auto#qualify) · [本轮样本和截图](docs/ROUND12.md)
+
+紫球每颗一盘，排队时最多三盘同时停。橙球三颗启动天秤。主机右侧换上星泉瀑布与潮汐迷宫玻璃舱。余烬改为 3、5、7 个印格，星海天梯同孔增值改为 +25，星炉改用留驻炉芯喷球。旧名称及数值见历史轮次。
+
+### 巨型 JP
+
+[熔芯追击](https://hoshimiyayoku.github.io/gravity-sphere-playtest/?camera=auto#test-ember) · [旧三段对照](https://hoshimiyayoku.github.io/gravity-sphere-playtest/?camera=auto#test-classic) · [星炉流星](https://hoshimiyayoku.github.io/gravity-sphere-playtest/?camera=auto#test-forge) · [星海天梯](https://hoshimiyayoku.github.io/gravity-sphere-playtest/?camera=auto#test-star) · [画面、规则和样本](docs/ROUND11.md)
 
 打开链接后点对应按钮开始。自动运镜会带你绕到后场大盘。直接试玩也会使用本机奖池、助力和账户。实体奖励仍须推出正面才入账。
 
@@ -21,7 +27,7 @@
 
 ## 第九轮试玩 · 三种 JP 发奖
 
-点「更多试玩与调试」里的[余烬 · 三印复燃](https://hoshimiyayoku.github.io/gravity-sphere-playtest/?opening=240#test-payout)、[星炉 · 炉心铸星](https://hoshimiyayoku.github.io/gravity-sphere-playtest/?opening=240#test-forge-payout)或[星轨 · 星环归位](https://hoshimiyayoku.github.io/gravity-sphere-playtest/?opening=240#tower-star)。点对应按钮后分别发 1200 球、1200 球、3000 球值金塔。固定试玩跳过挑战，不消耗累积池，实际回收会计入本机账户。
+点「更多试玩与调试」里的[余烬 · 三印复燃](https://hoshimiyayoku.github.io/gravity-sphere-playtest/?opening=240#test-payout)、[星炉 · 炉心铸星](https://hoshimiyayoku.github.io/gravity-sphere-playtest/?opening=240#test-forge-payout)或[星海天梯 · 星环归位](https://hoshimiyayoku.github.io/gravity-sphere-playtest/?opening=240#tower-star)。点对应按钮后分别发 1200 球、1200 球、3000 球值金塔。固定试玩跳过挑战，不消耗累积池，实际回收会计入本机账户。
 
 大屏 WIN 显示本次发奖球值。派奖期间暂停抽选与投球，推块运行，正面回收照常入账。发完后自动恢复排队中的内容。关音乐、降低灯光或暂停机台都可用。刷新、换台、重置会丢弃在途奖励。[演出与复测记录](docs/ROUND9.md)
 
@@ -63,25 +69,25 @@ GRAVITY SPHERE 是一款原创、免费、无真钱交易的网页 3D 物理街�
 
 **第五轮**　[试听八段配乐](https://hoshimiyayoku.github.io/gravity-sphere-playtest/?jp=3#music-preview) · [星核舱出球](docs/screens/magazine.png) · [高塔特写](docs/screens/lift.png) · [升塔复测](docs/TEST_PLAN.md#第五轮复测)
 
-自动运镜下，点「星炉 JP」，球开始运动后在「更多试玩」里点「测试 3000 球星轨高塔」。镜头会暂时离开旋盘，展示实际升塔及塔值，切回后继续同一局。测试奖励也会回到台面。配乐试听可直接从设置进入，不启动抽选。
+自动运镜下，点「星炉 JP」，球开始运动后在「更多试玩」里点「测试 3000 球星海天梯高塔」。镜头会暂时离开旋盘，展示实际升塔及塔值，切回后继续同一局。测试奖励也会回到台面。配乐试听可直接从设置进入，不启动抽选。
 
 第四轮已加入[主屏实况](docs/screens/live.png)、[穿孔后跟拍](docs/screens/rail.png)、[遗迹修复](docs/screens/repair.png)和[玩家视野奖牌](docs/screens/jp-award.png)。打开[三盘共振](https://hoshimiyayoku.github.io/gravity-sphere-playtest/?jp=3#test-triple)，点同名按钮就能看三盘一起停。选择「主屏近景」再点「星炉 JP」，可同时看旋盘与每球落槽记录。
 
 点「启动推块」，选择每次投球数，从左右两轨投球。也可以直接点「自动投球」。顶部切换自动运镜、正面推台、主屏近景和整柜全景。拖动机台进入自由视角，选择自动运镜可恢复跟随。
 
-- 桌面右侧、手机下部可以补球、查看炉芯和启动机械试玩。星炉、星泉瀑布、潮汐迷宫都实际发奖。星轨显示待升塔值，余烬与星炉大奖从上层台面上方发放，普通补给走上轨，均以正面落球结算。
+- 桌面右侧、手机下部可以补球、查看炉芯和启动机械试玩。星炉、星泉瀑布、潮汐迷宫都实际发奖。星海天梯显示待升塔值，余烬与星炉大奖从上层台面上方发放，普通补给走上轨，均以正面落球结算。
 - 点「记录」或「待处理」查看明细和日志。齿轮打开画质、灯效、音乐和规则。控制室顶栏可获取本版源码。打开控制室期间机台照常运行，需要暂停可用顶部暂停键。
-- 「更多试玩」提供余烬、星轨、配重机关盘、星盘、远征、开箱和 JPC 测试资格球。下方「物理调试」保留调参、重置、实发奖励、同屏压力测试及回收读数。调试与独立试玩会影响当前浏览器的本机记录，建议用独立浏览器配置文件做对照。
+- 「更多试玩」提供余烬、星海天梯、配重天秤、星盘、远征、开箱和 JPC 测试资格球。下方「物理调试」保留调参、重置、实发奖励、同屏压力测试及回收读数。调试与独立试玩会影响当前浏览器的本机记录，建议用独立浏览器配置文件做对照。
 
 ## 当前可运行内容
 
 - [试投星炉 JP](https://hoshimiyayoku.github.io/gravity-sphere-playtest/#test-forge)进入十三孔流星盘。首颗抽 3～6 球，绿色槽追加一球，中央 +1200 球。点「星炉 JP」，自动运镜会绕到机台后场，可手动切换到主屏。测试奖励也进入真实推台。
-- [三色航向](https://hoshimiyayoku.github.io/gravity-sphere-playtest/)已默认开启。金球推出后，余烬、星轨、星炉三种 JP 各占航向盘的三分之一。[本轮规则与测试](docs/FORGE.md)
+- [三色航向](https://hoshimiyayoku.github.io/gravity-sphere-playtest/)已默认开启。金球推出后，余烬、星海天梯、星炉三种 JP 各占航向盘的三分之一。[本轮规则与测试](docs/FORGE.md)
 
-- 每从正面推出三颗橙色配重球，单孔抽选一次[配重机关盘](https://hoshimiyayoku.github.io/gravity-sphere-playtest/#test-balance)。六格中瀑布和迷宫各两格，另两格暂为 60 球与塔值 +100。中机关后原地接续整局挑战。「更多试玩」可直接试盘，试玩也会实际发奖。
+- 每从正面推出三颗橙色配重球，启动一次[配重天秤](https://hoshimiyayoku.github.io/gravity-sphere-playtest/#test-balance)。六格中瀑布和迷宫各两格，另两格暂为 60 球与塔值 +100。碗球穿孔瞬间锁定指针，抽到水道后转向右侧机关。「更多试玩」可直接试盘，试玩也会实际发奖。
 - 「星泉瀑布」可体验[倍率瀑布](docs/WATERFALL.md)。五颗蓝球落槽累计球数，最后一颗金球决定倍率。普通奖球从上轨发放，正面落下后计入本机账户。
 - 「潮汐迷宫」可独立试玩[摇摆迷宫](docs/TIDE_MAZE.md)。橙球在五根摆杆间运动，前两轮进中央金槽可续轮。整局奖球从上轨入台，正面落下照常计入账户。千球开局满台时先启动推块腾出空间。蓝球原有两种远征不变。
-- 「物理调试 → 本局大奖回收」分开显示余烬、星炉散球和星轨塔奖。可在「直接体验 JP 发奖」测试并观察正面入账、侧漏和留台。测试也会影响本机球账户。[侧口对照及复现](docs/JP_RECOVERY.md)
+- 「物理调试 → 本局大奖回收」分开显示余烬、星炉散球和星海天梯塔奖。可在「直接体验 JP 发奖」测试并观察正面入账、侧漏和留台。测试也会影响本机球账户。[侧口对照及复现](docs/JP_RECOVERY.md)
 - [本页节奏试作](docs/JPC_DESIGN.md#资格节奏与奖盘配置)让补给、紫球点火格和远征首轮续抽格分段变化。抽选开始后锁定全局奖表，物理和 JP 不受影响。刷新恢复常态，保留账户、修复、点火和未开始的 JPC 资格，清空台面、当前挑战和未完成的派彩。
 - [紫球连空保底](docs/JPC_DESIGN.md#保底系统)暂试连续 12 颗正面紫球未点火发实体金球，齿轮中可调 1～60 颗。点火 +1 或 +2 都清零连空。保底与三格点火独立，金球均须推出正面。手投和自动投球每实发 4 颗修复 1 点，修复只推进剧情。
 
@@ -92,7 +98,7 @@ GRAVITY SPHERE 是一款原创、免费、无真钱交易的网页 3D 物理街�
 - 普通球正面落下有 20% 概率点亮一格，八格满开箱。常态下紫球占 25%，蓝球 5%，橙球 8%，其余为普通补给。紫球推出正面才依次开启点火、筑塔、探险八格盘，最多三盘独立旋转，一颗实体球穿孔同时锁定。点火累计满三格发资格球，余量保留。详见[奖表与物理参数](docs/GAME_DESIGN.md)。
 - 顶部显示三项[JP](docs/JPC_DESIGN.md#累积-jp)。手动或自动每实投 1 球，余烬、星炉各增加 0.01 球。开抽锁定整球，中奖只扣对应奖池的整球增量，余数和挑战中投入继续累积。星炉中央基础奖为 1200 球。独立试玩共用奖池。
 - 点「投放 JPC 测试资格球」，再启动推块。金球从正面被挤落后进入单孔抽选。独立抽选球以随机角度和初速度进入无障碍环形轨道，球穿孔时锁定主屏指针下的 JP 类型，对应实体轮盘当场发球。余烬 JP 以 5 颗球追击三印，24 个槽位包含火印、续球和 100、200 球。集齐三印加发锁定的 JP。
-- 蓝色探索球从正面推出后，随机进入星桥寻宝或双星共鸣。普通塔值每满 150 发圆柱塔。星轨 JP 固定从 200 球起塔。十个加球孔初值为 20、30 或 50 球，每次命中只把该孔下次奖励提高 50 球。3、9 号孔收塔。储球越多，圆柱塔越高，每满 3000 球送出一座 24 层塔并继续抽。圆柱塔被挤倒或推出正面后散开，每颗金球在正面落下才入账。
+- 蓝色探索球从正面推出后，随机进入星桥寻宝或双星共鸣。普通塔值每满 150 发圆柱塔。星海天梯 JP 固定从 200 球起塔。十个加球孔初值为 20、30 或 50 球，每次命中只把该孔下次奖励提高 25 球。3、9 号孔收塔。储球越多，圆柱塔越高，每满 3000 球送出一座 24 层塔并继续抽。圆柱塔被挤倒或推出正面后散开，每颗金球在正面落下才入账。
 - 落球唯一 ID 结算、越界回收分流和最大活跃球数。
 - 暂停、加球、同种子重置、物理碰撞体调试线和事件流。
 - 窗口自适应的桌面/移动端实验 UI。
