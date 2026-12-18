@@ -4,7 +4,7 @@ import { SeededRandom } from '../core/SeededRandom';
 
 import { PhraseClock, pulseDuration } from './Arrangements';
 
-type Voice = 'sine' | 'triangle' | 'horn' | 'bow' | 'mallet' | 'quill';
+type Voice = 'sine' | 'triangle' | 'horn' | 'bow' | 'mallet' | 'neon' | 'quill';
 type Drum = 'kick' | 'snare' | 'hat' | 'crash';
 
 // Render short drum samples only once. The noise source is independent of the draws.
@@ -45,7 +45,7 @@ export class ObservatoryScore {
   private playing = false;
   private volume = 0.7;
   private readonly drums: Record<Drum, AudioBuffer>;
-  private readonly waves: Record<'horn' | 'bow' | 'mallet' | 'quill', PeriodicWave>;
+  private readonly waves: Record<'horn' | 'bow' | 'mallet' | 'neon' | 'quill', PeriodicWave>;
   private beatTime = 0;
   private period = 0.5;
 
@@ -61,6 +61,7 @@ export class ObservatoryScore {
     this.waves = {
       horn: wave(1,0.66,0.42,0.25,0.17,0.1,0.07,0.04,0.01),
       bow: wave(1,0.31,0.18,0.17,0.05,0.09,0.03,0.04),
+      neon: wave(1,0.43,0.29,0.21,0.12,0.075,0.062,0.043,0.022,0.011),
       quill: wave(1,0.49,0.32,0.18,0.19,0.06,0.03,0.017),
       mallet: wave(1,0.045,0.02,0.33,0,0,0.014,0,0,0.06),
     };
@@ -129,7 +130,7 @@ export class ObservatoryScore {
   private playStep(mode: ShowMode, braking: boolean, jackpot?: JackpotId) {
     const { bar, step, chord, line } = (this.audition?.clock ?? this.phrase).next(mode);
     const t = pulseDuration(mode, braking);
-    const width = mode === 'star' ? 3 : 2;
+    const width = 2;
     const down = step % width === 0;
     const pitch = line[step]!;
     const duration = t * (line[step+1] === 0 ? 2.85 : 1.44);
@@ -140,23 +141,21 @@ export class ObservatoryScore {
       this.period = t * width;
     }
     if (mode === 'idle') {
-      // Quiet continuo, a plucked attack and a slow, slightly detuned upper air.
-      if (step===0) {
-        this.note(bass,0.30,t*5.8,'triangle',0.024);
-        this.note(bass+12,0.14,t*4.8,'bow',0.11);
-        for (const n of chord.slice(1)) this.note(n+0.035,0.098,t*8.2,'bow',0.36);
+      if (!step) {
+        this.note(bass,0.32,t*7.4,'triangle',0.037);
+        for(const n of chord.slice(1)) this.note(n+0.04,0.12,t*9,'bow',0.27);
       }
-      if (step===2 || step===4) {
-        this.note(arp(step===2?1:0),0.125,t*2.5,'quill',0.007);
-        this.note(arp(2),0.075,t*2.9,'sine',0.04,0.02);
+      if (step===3 || step===7) this.note(arp(step+bar),0.094,t*2.4,'quill');
+      if (bar%16>=4) {
+        if(step===0||step===5)this.drum('kick',0.32);
+        if(step===4)this.drum('snare',0.14);
+        if(step%2)this.drum('hat',0.095);
       }
-      if (step===5 && bar%2===1) this.note(arp(1),0.082,t*1.6,'quill');
       if (pitch) {
-        const sustained=line[step+1]===0;
-        const length=sustained ? t*(line[step+2]===0?5.6:2.75) : t*1.68;
-        this.note(pitch,down?0.255:0.19,length,'quill',0.004);
-        this.note(pitch-0.028,0.128,length*1.42,'sine',0.037);
-        if (bar>=16 && sustained) this.note(pitch-12,0.098,length*1.2,'bow',0.07);
+        const length=line[step+2]===0 && line[step+1]===0?t*4.8:duration;
+        this.note(pitch,0.18,length,'mallet',0.009);
+        this.note(pitch-0.034,0.15,length*1.32,'sine',0.047);
+        if (bar>=24) this.note(pitch-12,0.115,length,'bow',0.082);
       }
     } else if (mode === 'reward') {
       if (!step) {
@@ -213,17 +212,21 @@ export class ObservatoryScore {
         if (step >= 6) this.drum('snare',0.3,t*0.5);
       }
     } else if (mode === 'star') {
-      if (down) {
-        this.drum(step ? 'snare' : 'kick',step ? 0.42 : 0.85);
-        this.note(bass + (step ? 7 : 0),0.45,0.76,'triangle');
-      } else this.drum('hat',0.19);
-      if (pitch) {
-        this.note(pitch,0.27,duration*1.48,'bow',0.041);
-        this.note(pitch-12,0.13,duration,'triangle');
+      if (down) this.drum('kick',0.72);
+      else this.drum('hat',0.22);
+      if (step===2||step===6) this.drum('snare',0.42);
+      if (!step) {
+        for(const n of chord.slice(1)) this.note(n-0.043,0.122,t*8.9,'bow',t*0.85);
+        if (!(bar%8)) this.drum('crash',0.29);
       }
-      this.note(arp(step)+12,0.18,0.68,'mallet');
-      this.note(arp(step+1)+12,0.1,0.38,'triangle',0.006,t*0.5);
-      if (!step && !(bar%4)) this.drum('crash',0.32);
+      if(!down) this.note(bass,0.41,t*1.6,'neon',0.008);
+      if (pitch) {
+        this.note(pitch,0.19,duration*1.32,'neon',0.025);
+        this.note(pitch+0.066,0.125,duration*1.52,'triangle',0.039);
+        if(bar>=8)this.note(pitch-12,0.132,duration,'bow',0.026);
+      }
+      if(bar%4>=2||!pitch) this.note(arp(step+bar)+12,0.11,t*1.15,'quill',0.005,t*0.5);
+      if(bar%8===7 && step>=6)this.drum('snare',0.26,t*0.5);
     } else if (mode === 'forge') {
       // Offbeat answers follow the hammers, leaving space for real contact cues.
       const swing = down ? 0 : t*0.14;

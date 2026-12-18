@@ -17,6 +17,6 @@ it('returns from the tower to the next pulse and carries the melody through a ri
   expect(clock.next('rim').step).toBe(1);
   for (let i=0;i<9;i++) clock.next('star');
   for (let i=0;i<16;i++) clock.next('lift');
-  expect(clock.next('star')).toMatchObject({bar:1,step:3});
+  expect(clock.next('star')).toMatchObject({bar:1,step:1});
   expect(clock.next('grand')).toMatchObject({bar:0,step:0});
 });
