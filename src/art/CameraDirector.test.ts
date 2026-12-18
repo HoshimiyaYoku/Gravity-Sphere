@@ -28,10 +28,10 @@ it.each([0.52, 0.72, 1, 1.5, 2.3])('frames active mechanisms and landmarks at as
     }
   }
   for (const shot of ['forge','ember','star','ring'] as const) {
-    const {x,y,z,scale} = MECHANISM_MOUNTS[shot];
+    const {x,y,z,scale} = shot==='ring'?MECHANISM_MOUNTS.ring:{x:0,y:3.3,z:-21,scale:shot==='forge'?3.5:2.45};
     const radius = scale * ({ ring:1, forge:1.78, ember:2.66, star:2.66 })[shot];
     frame(shot);
-    for (let i=0; i<32; i++) check(shot,x+radius*Math.sin(i),y+(shot === 'ring'?0.98:0),z+radius*Math.cos(i));
+    for (let i=0; i<32; i++) check(shot,x+radius*Math.sin(i),y+(shot === 'ring'?0.98:shot==='ember'?radius*Math.cos(i):0),z+(shot==='ember'?0:radius*Math.cos(i)));
   }
 });
 
@@ -93,4 +93,23 @@ it.each([0.52, 0.74, 1.7])('keeps both ends of a rising tower in the frame at as
       expect(Math.max(Math.abs(tip.x), Math.abs(tip.y))).toBeLessThan(0.94);
     }
   }
+});
+
+it('holds the first launch until the rear casting is visible and clears the bridge on return',()=>{
+  const camera=new PerspectiveCamera();
+  const director=new CameraDirector(camera);
+  director.follow('screen');
+  director.tick(0,true);
+  director.follow('ember');
+  expect(director.enteringHall).toBe(true);
+  for(let i=0;i<110;i++){
+    director.tick(1/60,false);
+    if(camera.position.z<0 && camera.position.z> -22) expect(camera.position.x).toBeGreaterThan(10);
+  }
+  expect(director.enteringHall).toBe(false);
+  expect(director.inHall).toBe(true);
+  director.follow('play');
+  expect(director.inHall).toBe(true);
+  director.tick(0,true);
+  expect(director.inHall).toBe(false);
 });

@@ -4,6 +4,7 @@ import { MECHANISM_MOUNTS, SCREEN_MOUNT } from './ObservatoryCabinet';
 export type Shot = 'cabinet' | 'play' | 'screen' | 'gallery' | 'sky' | 'ring' | 'ember' | 'star' | 'forge' | 'tower';
 export type CameraMode = 'auto' | 'play' | 'screen' | 'gallery' | 'sky' | 'cabinet';
 export const cameraModes: CameraMode[] = ['auto', 'play', 'screen', 'gallery', 'sky', 'cabinet'];
+export function hallShot(shot:Shot) { return shot==='star' || shot==='ember' || shot==='forge'; }
 type Pose = { eye: Vector3; aim: Vector3; fov: number };
 const makePose = (eye: Vector3, aim: Vector3, fov: number): Pose => ({ eye, aim, fov });
 
@@ -37,19 +38,14 @@ export function shotPose(shot: Shot, aspect: number, height = 7.34): Pose {
     const eye = new Vector3(1.92 + rise * 1.8, 3.28 + rise * 2.4, 6.7 + rise * 4.7);
     return makePose(eye, aim, fit(36 + 17 * rise, 0.26 - rise * 0.105));
   }
+  if (shot==='ember') return makePose(new Vector3(0,5.3,-44.6),new Vector3(0,4.56,-21),fit(39.8,0.332));
+  if (shot==='star'||shot==='forge') {
+    return makePose(new Vector3(0,26.4,-29.1),new Vector3(0,3.7,-20.12),fit(39.9,0.333));
+  }
   const { x, y, z } = MECHANISM_MOUNTS[shot];
   const aim = new Vector3(x, y, z);
-  if (shot === 'ring') {
-    aim.y += 0.62;
-    return makePose(new Vector3(x, y + 3.87, z + 2.52), aim, fit(38, 0.33));
-  }
-  if (shot === 'forge') {
-    aim.y += 0.19;
-    return makePose(new Vector3(x, y + 5.28, z + 1.55), aim, fit(40, 0.332));
-  }
-  // Offset the rear close-up to clear the end of the right feed rail.
-  const eye = shot === 'star' ? new Vector3(x + 1.12, y + 5.7, z + 1.2) : new Vector3(x, y + 5.62, z + 0.96);
-  return makePose(eye, aim, fit(39, 0.35));
+  aim.y += 0.62;
+  return makePose(new Vector3(x, y + 3.87, z + 2.52), aim, fit(38, 0.33));
 }
 
 export class CameraDirector {
@@ -63,6 +59,9 @@ export class CameraDirector {
   private free = false;
   private towerHeight = 0;
   private returning = false;
+  private flight=0;
+  get inHall() { return hallShot(this.shot) || this.moving && this.flight<0; }
+  get enteringHall() { return this.moving && this.flight>0 && !this.free; }
   private readonly aim = new Vector3();
 
   constructor(private readonly camera: PerspectiveCamera) {
@@ -124,6 +123,9 @@ export class CameraDirector {
     this.from = makePose(this.camera.position.clone(), this.aim.clone(), this.camera.fov);
     this.to = shotPose(shot, this.camera.aspect, this.towerHeight);
     this.duration = shot === 'tower' ? 0.51 : shot === 'play' || shot === 'cabinet' ? 0.83 : shot === 'screen' ? 0.49 : 0.72;
+    const behind=this.from.eye.z< -11;
+    this.flight=hallShot(shot) && !behind?1:!hallShot(shot) && behind?-1:0;
+    if (this.flight) this.duration=this.flight>0?1.72:1.28;
     this.elapsed = 0;
     this.shot = shot;
   }
@@ -134,6 +136,19 @@ export class CameraDirector {
     const t = this.duration ? MathUtils.smootherstep(this.elapsed, 0, this.duration) : 1;
     this.camera.position.lerpVectors(this.from.eye, this.to.eye, t);
     this.aim.lerpVectors(this.from.aim, this.to.aim, t);
+    // Dolly out of the cabinet before sweeping past the right pillar. Use the same arc in reverse.
+    if (this.flight && t>0 && t<1) {
+      const u=this.flight>0?t:1-t;
+      const main=this.flight>0?this.from:this.to;
+      const retreat=Math.min(1,u/0.15)*(1-u);
+      this.camera.position.z+=Math.max(0,14-main.eye.z)*retreat;
+      this.camera.position.y+=Math.max(0,8-main.eye.y)*retreat;
+      const arc=Math.sin(Math.PI*u);
+      this.camera.position.x+=29*arc;
+      this.camera.position.z+=arc*(9-11*u);
+      this.camera.position.y+=8*arc;
+      this.aim.y+=arc*1.8;
+    }
     this.camera.lookAt(this.aim);
     this.camera.fov = MathUtils.lerp(this.from.fov, this.to.fov, t);
     this.camera.updateProjectionMatrix();

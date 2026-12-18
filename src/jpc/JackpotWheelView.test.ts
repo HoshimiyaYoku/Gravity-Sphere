@@ -11,7 +11,7 @@ it('paints upgraded ball counts on the existing dial and fills fractional previe
   const context = new Proxy(brush, { get: (target, key) => Reflect.get(target, key) ?? (() => {}) });
   vi.stubGlobal('document', { createElement: () => ({ getContext: () => context }) });
   const view = new JackpotWheelView('star', new THREE.Texture());
-  expect(labels).toEqual(STAR_POCKET_AWARDS.map(award => award ? '+' + award : '收'));
+  expect(labels).toEqual(STAR_POCKET_AWARDS.map(award => award ? '+' + award : '收塔'));
   const awards: number[] = [...STAR_POCKET_AWARDS];
   labels.length = 0;
   view.setPocketAwards(awards);
@@ -20,7 +20,7 @@ it('paints upgraded ball counts on the existing dial and fills fractional previe
   view.setPocketAwards(awards);
   expect(labels).toHaveLength(12);
   expect(labels[0]).toBe('+170');
-  expect(labels[2]).toBe('收');
+  expect(labels[2]).toBe('收塔');
   labels.length = 0;
   view.setLayers(3.25);
   const preview = view.group.children.find(child => child instanceof THREE.InstancedMesh) as THREE.InstancedMesh;

@@ -18,14 +18,14 @@ const wingX = 4.64;
 export const MECHANISM_MOUNTS = {
   forge: { x: -wingX, y: 0.53, z: 4.88, scale: 0.82 },
   ring: { x: -wingX, y: 2.68, z: -1.07, scale: 1.04 },
-  ember: { x: wingX, y: 1.14, z: 1.62, scale: 0.68 },
+  ember: { x: wingX, y: 2.02, z: 1.29, scale: 0.63 },
   star: { x: wingX, y: 1.99, z: -2.52, scale: 0.68 },
 } as const;
 const { ring, ember, star, forge } = MECHANISM_MOUNTS;
 export const STATION_SHELVES = [
   { id: 'forge', x: forge.x, back: ring.z + 3.95, end: forge.z + 1.79, top: forge.y - 0.83 * forge.scale },
   { id: 'ring', x: ring.x, back: rearZ + 0.18, end: ring.z + 3.95, top: ring.y - 2.32 * ring.scale },
-  { id: 'ember', x: ember.x, back: star.z + 1.76, end: ember.z + 1.78, top: ember.y - 1.10 * ember.scale },
+  { id: 'ember', x: ember.x, back: star.z + 1.76, end: ember.z + 1.78, top: ember.y - 2.60 * ember.scale },
   { id: 'star', x: star.x, back: rearZ + 0.18, end: star.z + 1.76, top: star.y - 1.10 * star.scale },
 ] as const;
 
@@ -222,7 +222,11 @@ export function createObservatoryCabinet() {
     for (let i = 0; i < 6; i++) box(copper, side * (1.15 + i * 0.22), fasciaY, trayFront + 0.12, 0.085, 0.31, 0.05, side * -0.35);
     box(brass, side * 2.55, fasciaY, trayFront + 0.13, 0.11, 0.53, 0.09);
   }
-  for (const mount of [star, ember]) {
+  for (const s of [-1,1]) {
+    box(enamel,ember.x+s*0.81,ember.y-1.18,ember.z-0.52,0.22,0.94,0.46);
+    box(brass,ember.x+s*0.81,ember.y-1.56,ember.z-0.06,0.40,0.15,0.65);
+  }
+  for (const mount of [star]) {
     const {x,y,z} = mount;
     // Stationary bearing collar ends below the tilted table and the physical sockets.
     for (const [r,dy,h,material] of [[1.46, -0.44, 0.59, enamel], [1.49,-0.54,0.065,brass], [1.50,-0.68,0.077,copper]] as const) {
@@ -243,7 +247,7 @@ export function createObservatoryCabinet() {
     for (const x of [-3.85, 3.85]) box(glass, x, crownY - 0.44, zz, 1.24, 0.04, 0.053);
   }
   const horizon = new THREE.MeshBasicMaterial({ map: atlas, color: 0x69778c, toneMapped: false });
-  part(new THREE.PlaneGeometry(78,40), horizon, 0, 7.4, rearZ - 1.6);
+  part(new THREE.PlaneGeometry(14.6,20), horizon, 0, 7.4, rearZ - 1.6);
   // A miniature armillary sphere in the unused forward bay, outside the ball paths.
   const pedestalZ = 5.39;
   const baseY = sill + 0.50;

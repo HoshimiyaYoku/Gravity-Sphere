@@ -75,6 +75,9 @@ export class DrawCamera {
       this.aim.y += 0.58 * scale;
       lens.position.z = z + 1.85;
       radius = 1.11;
+    } else if (feed === 'ember') {
+      lens.position.set(x,y,z+6);
+      radius=2.56;
     } else if (feed === 'forge') {
       lens.position.z = z + 2.2;
       radius = 1.88;

@@ -6,6 +6,15 @@ import { redAdvances, STAR_POCKET_AWARDS, type JpId } from '../draw/JpTypeDraw';
 import { OrbitLights, type CabinetShow } from '../art/CabinetShow';
 import { JACKPOT_WHEEL, STAR_TILT, pocketPitch, wheelPlateMesh, wheelWallsMesh, type JackpotWheelPhysics } from './JackpotWheelPhysics';
 
+/** Brightness and ring width track the number of previous full upgrades on this pocket. */
+export function starInk(amount:number) {
+  if (amount===0) return {ring:0xff714d,base:'#8d321c',rank:0};
+  if (amount<70) return {ring:0x56ccff,base:'#115178',rank:0};
+  if (amount<120) return {ring:0x49ffaf,base:'#057a62',rank:1};
+  if (amount<170) return {ring:0xf083ff,base:'#8020a7',rank:2};
+  return {ring:0xffdf47,base:'#ad5204',rank:3};
+}
+
 function geometry(data: ReturnType<typeof wheelPlateMesh>): THREE.BufferGeometry {
   const shape = new THREE.BufferGeometry();
   shape.setAttribute('position', new THREE.BufferAttribute(data.vertices, 3));
@@ -16,6 +25,7 @@ function geometry(data: ReturnType<typeof wheelPlateMesh>): THREE.BufferGeometry
 
 export class JackpotWheelView {
   readonly group = new THREE.Group();
+  private readonly counters:THREE.Mesh<THREE.PlaneGeometry,THREE.MeshBasicMaterial>[]=[];
   private readonly rotor = new THREE.Group();
   private readonly ball: THREE.Mesh;
   private readonly labels: THREE.CanvasTexture;
@@ -25,6 +35,16 @@ export class JackpotWheelView {
   private readonly rimLights: OrbitLights;
   private readonly sockets: THREE.InstancedMesh;
   private stage = 0;
+  private readonly crowns=new THREE.InstancedMesh(new THREE.TorusGeometry(0.253,0.013,4,28),
+    new THREE.MeshBasicMaterial({toneMapped:false}),12);
+  private closest=-1;
+  private result=-1;
+  get readout() {
+    const i=this.result>=0?this.result:this.closest;
+    if (i<0) return '';
+    const amount=this.pocketAwards[i];
+    return (this.result>=0?'命中 ':'靠近 ')+(i+1)+' 号 · '+(amount?(this.result>=0?'下次 +':'+')+amount+' 球':'收塔');
+  }
   private towerPreview?: THREE.InstancedMesh;
   private pocketAwards: readonly number[] = [];
   private previewLevels = -1;
@@ -62,6 +82,7 @@ export class JackpotWheelView {
     this.rotor.add(new THREE.Mesh(track, frame));
     this.rimLights = new OrbitLights(lensMap, outerRadius + 0.02, wallTop * 0.8 + 0.06,
       variant === 'ember' ? 0xff542c : 0x33baff);
+    if(variant==='star') (this.rimLights.lamps.material as THREE.MeshBasicMaterial).opacity=0.58;
     this.group.add(this.rimLights.lamps);
     this.sockets = new THREE.InstancedMesh(new THREE.TorusGeometry(pocketRadius + 0.009, 0.014, 5, 24),
       new THREE.MeshBasicMaterial({ toneMapped: false }), slots);
@@ -70,7 +91,9 @@ export class JackpotWheelView {
       const angle = i * pocketPitch;
       this.sockets.setMatrixAt(i, socket.setPosition(pocketOrbit * Math.cos(angle), 0.012, pocketOrbit * Math.sin(angle)));
     }
-    this.rotor.add(this.sockets);
+    this.rotor.add(this.sockets,this.crowns);
+    this.crowns.count=0;
+    this.crowns.frustumCulled=false;
     this.lightPockets(1);
     const guides = new THREE.Mesh(geometry(wheelWallsMesh()), new THREE.MeshStandardMaterial({
       color: 0x619a87, transparent: true, opacity: 0.20, depthWrite: false, side: THREE.DoubleSide,
@@ -148,7 +171,21 @@ export class JackpotWheelView {
     }
     this.labels = new THREE.CanvasTexture(dial);
     this.labels.colorSpace = THREE.SRGBColorSpace;
-    if (variant === 'star') this.setPocketAwards(STAR_POCKET_AWARDS);
+    if (variant === 'star') {
+      // Counter-rotate only the number plates. Their centres stay above the actual sockets.
+      const surface=new THREE.PlaneGeometry(0.91,0.44).rotateX(-Math.PI/2);
+      for(let i=0;i<slots;i++){
+        const cv=document.createElement('canvas');
+        cv.width=192; cv.height=92;
+        const map=new THREE.CanvasTexture(cv);
+        map.colorSpace=THREE.SRGBColorSpace;
+        const counter=new THREE.Mesh(surface,new THREE.MeshBasicMaterial({map,toneMapped:false,alphaTest:0.32}));
+        counter.position.set(2.34*Math.cos(i*pocketPitch),0.59,2.34*Math.sin(i*pocketPitch));
+        this.rotor.add(counter);
+        this.counters.push(counter);
+      }
+      this.setPocketAwards(STAR_POCKET_AWARDS);
+    }
     else this.paintPockets();
     const labelPlate = new THREE.Mesh(new THREE.PlaneGeometry(5.5125, 5.5125),
       new THREE.MeshBasicMaterial({ map: this.labels, transparent: true, depthWrite: false }));
@@ -189,13 +226,15 @@ export class JackpotWheelView {
       const label = amount === undefined ? String(i + 1) : amount > 0 ? '+' + amount : '收';
       ink.save();
       ink.rotate(pocketPitch * i + Math.PI / 2);
-      ink.fillStyle = amount === undefined ? '#92472e' : amount > 0 ? '#296879' : '#77513d';
+      ink.fillStyle = amount === undefined ? '#92472e' : starInk(amount).base;
+      ink.font=amount===undefined?'bold 29px system-ui':'900 38px system-ui';
+      ink.lineWidth=amount===undefined?1.5:2+starInk(amount).rank;
       ink.beginPath();
-      ink.ellipse(0, -242, awards ? 48 : 28, 22, 0, 0, Math.PI * 2);
+      ink.ellipse(0, -242, awards ? 54 : 28, awards ? 24 : 22, 0, 0, Math.PI * 2);
       ink.fill();
       ink.stroke();
       ink.fillStyle = '#fff3d8';
-      ink.fillText(label, 0, -242, awards ? 81 : 44);
+      ink.fillText(label, 0, -242, awards ? 96 : 44);
       ink.restore();
     }
     this.labels.needsUpdate = true;
@@ -205,7 +244,37 @@ export class JackpotWheelView {
     if (!this.towerPreview || amounts.length !== JACKPOT_WHEEL.slots) return;
     if (amounts.every((amount, i) => amount === this.pocketAwards[i])) return;
     this.pocketAwards = [...amounts];
-    this.paintPockets(amounts);
+    this.counters.forEach((counter,i)=>{
+      const map=counter.material.map!;
+      const c=(map.image as HTMLCanvasElement).getContext('2d')!;
+      const amount=amounts[i]!,tone=starInk(amount);
+      c.clearRect(0,0,192,92);
+      c.fillStyle=tone.base;
+      c.strokeStyle='#'+tone.ring.toString(16).padStart(6,'0');
+      c.lineWidth=4+tone.rank;
+      c.beginPath(); c.roundRect(5,5,182,82,28); c.fill(); c.stroke();
+      c.textAlign='center'; c.textBaseline='middle'; c.fillStyle='#fff9dd';
+      c.font='900 68px system-ui';
+      c.fillText(amount?'+'+amount:'收塔',96,44,164);
+      map.needsUpdate=true;
+    });
+    this.crowns.count=0;
+    amounts.forEach((amount,i)=>{
+      const {ring,rank}=starInk(amount);
+      const a=pocketPitch*i;
+      const x=Math.cos(a)*JACKPOT_WHEEL.pocketOrbit, z=Math.sin(a)*JACKPOT_WHEEL.pocketOrbit;
+      const m=new THREE.Matrix4().makeRotationX(-Math.PI/2);
+      const color=new THREE.Color(ring);
+      this.sockets.setColorAt(i,color);
+      if (rank) {
+        m.scale(new THREE.Vector3(1,1,1+rank)).setPosition(x,0.042,z);
+        this.crowns.setMatrixAt(this.crowns.count,m);
+        this.crowns.setColorAt(this.crowns.count++,color);
+      }
+    });
+    this.sockets.instanceColor!.needsUpdate=true;
+    this.crowns.instanceMatrix.needsUpdate=true;
+    if (this.crowns.instanceColor) this.crowns.instanceColor.needsUpdate=true;
   }
 
   setLayers(layers: number): void {
@@ -229,15 +298,20 @@ export class JackpotWheelView {
     this.highlight.visible = false;
     this.approach.visible = false;
     this.revealSeconds = 0;
-    if (!physics) { this.setLayers(0); return; }
+    this.result=-1;
+    if (!physics) { this.closest=-1; this.setLayers(0); return; }
     this.rotor.rotation.y = -physics.angle;
+    for(const tag of this.counters) tag.rotation.y=physics.angle;
     const { x, y, z } = physics.ballPosition;
     this.ball.position.set(x, y, z);
+    const n=Math.round((Math.atan2(z,x)-physics.angle)/pocketPitch);
+    this.closest=((n%12)+12)%12;
   }
 
   landingPoint() { return this.highlight.getWorldPosition(new THREE.Vector3()); }
 
   settle(slot: number, wheelAngle: number): void {
+    this.result=slot;
     const angle = wheelAngle + slot * pocketPitch;
     const radius = JACKPOT_WHEEL.pocketOrbit;
     this.highlight.position.set(radius * Math.cos(angle), 0.052, radius * Math.sin(angle));
@@ -265,5 +339,5 @@ export class JackpotWheelView {
     this.highlight.scale.setScalar(1 + 0.6 * remaining ** 2);
   }
 
-  dispose(): void { this.labels.dispose(); }
+  dispose(): void { this.labels.dispose();for(const tag of this.counters) tag.material.map?.dispose(); }
 }
