@@ -34,12 +34,12 @@ it('shows remaining orange balls and labels all six mechanism sectors', () => {
   const { screen, labels } = instrument(true);
   screen.setMeters(1, 2, 0, 0, 1);
   screen.renderIfDirty();
-  expect(labels).toContain('再推落 1 颗橙球，开启六格机关盘');
+  expect(labels).toContain('再推落 1 颗橙球，启动配重天秤');
   screen.setDial('balance');
   const names = ['星泉瀑布', '潮汐迷宫', '60 球', '星泉瀑布', '潮汐迷宫', '塔 +100'];
   names.forEach((name, i) => {
     labels.length = 0;
-    screen.setWheelAngle(i * Math.PI / 3, true);
+    screen.setWheelAngle((i-2.5)*Math.PI/6, true);
     screen.renderIfDirty();
     expect(labels).toContain(name);
   });
@@ -133,7 +133,7 @@ it('follows physical draw cues and lets a grand award decay back to the current 
 
 it('shows the captured sector in reduced motion and animates without uploading the readout every frame', () => {
   const { screen } = instrument(true);
-  screen.setDial('balance');
+  screen.setDial('jp');
   screen.renderIfDirty();
   const pointer = screen.group.getObjectByName('停盘指针')!;
   const wheel = screen.group.getObjectByName('单孔轮盘')!;
@@ -154,7 +154,7 @@ it('shows the captured sector in reduced motion and animates without uploading t
 
 it('keeps the actual JP pocket visible when a tower settles and clears the temporary receipt', () => {
   const { screen, labels } = instrument();
-  screen.setDisplay('星轨 JP', '收塔 · 价值 500 球');
+  screen.setDisplay('星海天梯 JP', '收塔 · 价值 500 球');
   screen.setChallengeProgress('star', 500, 2, 0);
   screen.showJpResult();
   expect(screen.feed).toBe('star');
@@ -187,7 +187,7 @@ it('shows the paid amount separately from the upgraded pocket on the star readou
   screen.setChallengeProgress('star', draw.balls, 0, gained);
   screen.renderIfDirty();
   expect(labels).toContain('塔内 220/3000 球　落入 1 号孔 · +20 球');
-  expect(labels).toContain('+70');
+  expect(labels).toContain('+45');
   expect(labels.filter(label => label === '收塔')).toHaveLength(2);
 });
 
@@ -358,5 +358,18 @@ it('uses the live gate distance, freezes the crest under lift and hides it after
   screen.showTrialResult('潮汐迷宫',25);
   screen.renderIfDirty();
   expect(group.visible).toBe(false);
+  screen.dispose();
+});
+
+it('preserves the aspect of the front drop notice during animation with a camera inset',()=>{
+  const {screen}=instrument();
+  const banner=screen.frontDrop;
+  banner.show('wheel','星图轮盘 +1');
+  for(const inset of [true,false,true]){
+    banner.layout(inset);
+    banner.tick(0.064,false);
+    expect(banner.panel.visible).toBe(true);
+    expect(banner.panel.scale.x).toBe(banner.panel.scale.y);
+  }
   screen.dispose();
 });

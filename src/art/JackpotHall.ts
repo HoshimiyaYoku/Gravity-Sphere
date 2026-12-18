@@ -8,7 +8,7 @@ export type HallScore={id:JackpotId; value:string; detail:string; seals?:number;
 export const hallCentre = new THREE.Vector3(0,3.3,-21);
 export const giantScale = {ember:2.54,star:2.50,forge:3.12};
 const colours = {ember:0xff6126,star:0x3fc6ff,forge:0xffbd4c};
-const title = {ember:'熔芯追击',star:'星轨起塔',forge:'流星坠落'};
+const title = {ember:'熔芯追击',star:'星海天梯',forge:'流星坠落'};
 const chapter = {ember:'I    •    EMBER CHASE',star:'II    •    ORBITAL SPIRE',forge:'III    •    METEOR FALL'};
 const tau=2*Math.PI;
 
@@ -183,10 +183,11 @@ export class JackpotHall {
     this.machine[id].sync();
     const pursuit=score?.seals===2;
     this.rail.color.setHex(pursuit?0xffb833:colours[id]);
+    if(id==='star'&&!show.steady) this.rail.color.multiplyScalar(0.6+0.38*Math.sin(show.time*6));
     this.keyLight.color.setHex(colours[id]);
     this.keyLight.intensity=show.steady?35:42+show.lightPower*11;
     for (let i=0;i<144;i++) {
-      const wave=show.steady?0.35:Math.pow(0.5+0.5*Math.cos(i*tau/24-(pursuit?10:5)*show.time),3);
+      const wave=show.steady?0.35:Math.pow(0.5+0.5*Math.cos(i*tau/(id==='star'?36:24)-(pursuit?10:id==='star'?8:5)*show.time),3);
       this.glow.setHex(pursuit?0xff5107:colours[id]).lerp(white,0.7*wave).multiplyScalar(0.45+wave);
       this.bulbs.setColorAt(i,this.glow);
     }

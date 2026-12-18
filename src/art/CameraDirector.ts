@@ -1,7 +1,7 @@
 import { MathUtils, PerspectiveCamera, Vector3 } from 'three';
 import { MECHANISM_MOUNTS, SCREEN_MOUNT } from './ObservatoryCabinet';
 
-export type Shot = 'cabinet' | 'play' | 'screen' | 'gallery' | 'sky' | 'ring' | 'ember' | 'star' | 'forge' | 'tower';
+export type Shot = 'cabinet' | 'play' | 'screen' | 'gallery' | 'sky' | 'ring' | 'descent' | 'aqueduct' | 'ember' | 'star' | 'forge' | 'tower';
 export type CameraMode = 'auto' | 'play' | 'screen' | 'gallery' | 'sky' | 'cabinet';
 export const cameraModes: CameraMode[] = ['auto', 'play', 'screen', 'gallery', 'sky', 'cabinet'];
 export function hallShot(shot:Shot) { return shot==='star' || shot==='ember' || shot==='forge'; }
@@ -38,6 +38,8 @@ export function shotPose(shot: Shot, aspect: number, height = 7.34): Pose {
     const eye = new Vector3(1.92 + rise * 1.8, 3.28 + rise * 2.4, 6.7 + rise * 4.7);
     return makePose(eye, aim, fit(36 + 17 * rise, 0.26 - rise * 0.105));
   }
+  if(shot==='descent') return makePose(new Vector3(1.7,6.9,8.1),new Vector3(0,6,-4.05),fit(47,0.34));
+  if(shot==='aqueduct') return makePose(new Vector3(4.25,3.05,7.6),new Vector3(4.54,2.04,1.35),fit(35,0.326));
   if (shot==='ember') return makePose(new Vector3(0,5.3,-44.6),new Vector3(0,4.56,-21),fit(39.8,0.332));
   if (shot==='star'||shot==='forge') {
     return makePose(new Vector3(0,26.4,-29.1),new Vector3(0,3.7,-20.12),fit(39.9,0.333));
@@ -61,7 +63,7 @@ export class CameraDirector {
   private returning = false;
   private flight=0;
   get inHall() { return hallShot(this.shot) || this.moving && this.flight<0; }
-  get enteringHall() { return this.moving && this.flight>0 && !this.free; }
+  get enteringHall() { return this.moving && (this.flight>0 || this.shot==='aqueduct') && !this.free; }
   private readonly aim = new Vector3();
 
   constructor(private readonly camera: PerspectiveCamera) {

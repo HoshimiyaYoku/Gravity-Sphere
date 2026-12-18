@@ -39,10 +39,10 @@ export class PlayerShow {
   jackpot(id: 'ember' | 'star' | 'forge', amount: number, point: Origin) {
     this.impact(point);
     this.present({
-      title: { ember: '余烬 JP', star: '星轨 JP', forge: '星炉 JP' }[id],
+      title: { ember: '余烬 JP', star: '星海天梯 JP', forge: '星炉 JP' }[id],
       icon: id === 'star' ? 'starTrack' : id,
       value: amount.toLocaleString('zh-CN'),
-      note: id === 'star' ? '星轨聚合 · 球塔待升' : id === 'forge' ? '中央炉心 · 铸造舰抵达' : '三印复燃 · 熔核降临',
+      note: id === 'star' ? '天梯聚合 · 球塔待升' : id === 'forge' ? '中央炉心 · 铸造舰抵达' : '三印复燃 · 熔核降临',
       grand: true,
     });
   }

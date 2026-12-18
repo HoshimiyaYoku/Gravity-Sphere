@@ -1,3 +1,5 @@
+import {RelicDelivery} from '../art/RelicDelivery';
+import {Aqueduct} from '../art/Aqueduct';
 import { JackpotHall, type HallScore } from '../art/JackpotHall';
 import { JackpotStage } from '../art/JackpotStage';
 import { JackpotGlass } from '../art/JackpotGlass';
@@ -95,6 +97,9 @@ function pieceGeometry(shape: PieceShape, quality: Quality): THREE.BufferGeometr
 }
 
 export class PushTableExperiment {
+  readonly aqueduct=new Aqueduct();
+  private readonly delivery=new RelicDelivery();
+  get descending(){return this.simulation.qualification==='queued';}
   private readonly hall:JackpotHall;
   private readonly furnace:THREE.Group;
   hallScore?:HallScore;
@@ -214,7 +219,9 @@ export class PushTableExperiment {
     }
     this.furnace=forge;
     this.hall=new JackpotHall({ember:ember.group,star:star.group,forge:assembly});
-    this.scene.add(this.hall.group,this.hall.bridge);
+    this.scene.add(this.hall.group,this.hall.bridge,this.aqueduct.group,this.delivery.group);
+    // Keep the monitor lens feeds, free the main cabinet for the actual counterweight bay.
+    for(const root of [ember.group,star.group,forge])root.traverse(part=>part.layers.disable(0));
     this.cabinet.screen.live.connect({
       ring: this.cabinet.group, star: star.group, ember: ember.group, forge: assembly,
     }, [key, sky, this.accent]);
@@ -296,7 +303,7 @@ export class PushTableExperiment {
   }
 
   follow(shot: Shot): void {
-    this.director.follow(shot);
+    this.director.follow(shot==='play' && this.simulation.descent>=0 && !this.payout ? 'descent' : shot);
   }
 
   togglePause(): void {
@@ -416,6 +423,7 @@ export class PushTableExperiment {
     this.reflection.dispose();
     this.floorMap.dispose();
     this.hall.dispose();
+    this.aqueduct.dispose();
     this.housing.disposeTextures();
     this.renderer.dispose();
   }
@@ -689,6 +697,7 @@ export class PushTableExperiment {
   }
 
   private syncVisuals(): void {
+    this.delivery.update(this.payout,this.simulation.descent,this.simulation.seconds,this.cabinet.screen.show.steady);
     this.deckView.update(this.deck, this.simulation.seconds, this.cabinet.screen.show.steady);
     this.aura.veil.visible = false;
     let index = 0;

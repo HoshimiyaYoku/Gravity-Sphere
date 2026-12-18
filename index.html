@@ -21,7 +21,7 @@
       </header>
       <div class="jackpots" role="group" aria-label="累积 JP 球数" aria-describedby="jp-guide">
         <div class="ember"><img src="./src/art/icons/ember.svg" alt="" /><span>余烬 JP</span><strong id="jp-ember">—</strong></div>
-        <div class="star"><img src="./src/art/icons/astral.svg" alt="" /><span>星轨起塔</span><strong id="jp-star">—</strong></div>
+        <div class="star"><img src="./src/art/icons/astral.svg" alt="" /><span>星海天梯</span><strong id="jp-star">—</strong></div>
         <div class="forge"><img src="./src/art/icons/foundry.svg" alt="" /><span id="forge-label">星炉 JP</span><strong id="jp-forge">—</strong></div>
       </div>
       <nav class="station-tools" aria-label="镜头与机台设置">
@@ -70,6 +70,7 @@
         <p id="live-caption" role="status"></p>
         <button id="jp-draw-retry" class="inline" type="button" hidden>复位抽选球</button>
         <button id="jpc-close" class="inline" type="button" hidden>收起结果</button>
+        <button type="button" data-drawer="guide" class="inline guide-key" aria-haspopup="dialog">图解</button>
         <button type="button" data-drawer="records" class="inline" id="queue" aria-haspopup="dialog">记录</button>
         <p id="jpc-status" hidden></p>
       </section>
@@ -136,12 +137,36 @@
           <button class="inline" id="close-drawer" type="button" autofocus>返回机台</button>
         </div>
         <div class="drawer-nav">
-          <button type="button" data-page="settings">设置与规则</button>
+          <button type="button" data-page="guide">玩法图解</button>
+          <button type="button" data-page="settings">设置</button>
           <button type="button" data-page="mechanics">双层玩法</button>
           <button type="button" data-page="records">收支与记录</button>
           <button type="button" data-page="tests">试玩与调试</button>
         </div>
         <div class="drawer-body">
+          <section id="guide" hidden aria-label="遗迹星仪玩法图解">
+            <header><img src="./src/art/icons/observatory.svg" alt="" /><div>OBSERVATORY　/　01<h3>遗迹星仪 · 游玩图解</h3></div></header>
+            <div class="guide-strip">
+              <div><img src="./src/art/icons/sphere.svg" alt="" />左右投球<small>每次 1～6 颗</small></div>
+              <div><img src="./src/art/icons/meridian-ring.svg" alt="" />正面回收<small>白球有机会蓄能</small></div>
+              <div><svg class="guide-chest" viewBox="0 0 48 48" aria-hidden="true" fill="#224b63" stroke="#ffc974" stroke-width="2"><path d="M4 23L9 11H39L44 23V39H4Z"/><path d="M4 23H44M12 23L15 11M36 23L33 11M12 23V39M36 23V39"/><path fill="#ffbc55" d="M24 17L29 23L24 29L19 23Z"/></svg>蓄满开箱<small>补球或送彩球</small></div>
+            </div>
+            <div class="guide-notes">
+              <div class="guide-purple"><i></i><div><b>紫球　每颗开一盘</b>
+                <div class="guide-pair" aria-label="一球一盘，三球三盘"><i></i> → <em></em> <span></span><i></i><i></i><i></i> → <em></em><em></em><em></em></div>
+                每盘 8 格。排队时最多三盘并开，碗里的球一穿孔，所有盘同时停。</div></div>
+              <div style="--t:#ffc64e"><i></i><div><b>金球　推落正面，开启 JP 航向</b>紫球点火满三格，或连续未点火达到保底，金球就从穹顶降下。</div></div>
+              <div style="--t:#61c4ff"><i></i><div><b>蓝球　探索遗迹</b>进入星桥寻宝或双星共鸣。碗球落孔时锁定奖励。</div></div>
+              <div style="--t:#ff9447"><i></i><div><b>橙球　集齐三颗启动天秤</b>碗球穿孔定格，可能开启星泉瀑布、潮汐迷宫，或获得 60 球、塔值 +100。</div></div>
+              <div style="--t:#57f0ba"><i></i><div><b>绿印　护送到正面</b>盖印后再投 300 颗以内推出，补 30 球，下一次余烬追击可多亮一格。</div></div>
+            </div>
+            <div class="guide-strip guide-jp">
+              <div><img src="./src/art/icons/ember.svg" alt="" />熔芯追击<small>集齐三枚火印</small></div>
+              <div><img src="./src/art/icons/astral.svg" alt="" />星海天梯<small>200 起塔<br/>命中孔下次 +25</small></div>
+              <div><img src="./src/art/icons/foundry.svg" alt="" />流星坠落<small>先抽 3～6 球<br/>落中央中 JP</small></div>
+            </div>
+            <footer>球奖和金塔回到台上，推出正面才入账。侧漏不计。</footer>
+          </section>
           <section id="mechanics" hidden>
             <h3>遗迹委托 · 正面亮灯接球</h3>
             <p id="deck-crossings"></p>
@@ -153,7 +178,7 @@
             <p>实投 48 颗点亮印环。下层推块伸出时，穿过印环的第一颗合格普通球会带上绿印。从盖印开始，最多再投 300 颗，把它推下正面就从上轨补 30 颗，并让下次余烬集齐两印后多亮一格。助力最多存一次，直接试玩也会使用。停手不扣次数。侧漏或超额只失去这次奖励。关掉功能后在途球仍照常判定。</p>
             <label><input type="checkbox" id="deck-trials" checked /> 观测站 · 亮灯任务</label>
             <p id="trial-tally"></p>
-            <p>下层前沿金灯是目标，青灯表示已经点亮。每修复一件遗迹解锁对应任务，首次完成会保存在本机。现在就能练习任意一项，投球照常消耗，练习不记首通。切换练习会重置正在进行的任务步骤，完成后自动返回。</p>
+            <p>下层前沿金灯是目标，青灯表示已经点亮。命中第一个目标才开始倒计时，超时可重试。每修复一件遗迹解锁对应任务，首次完成会保存在本机。现在就能练习任意一项，投球照常消耗，练习不记首通。切换练习会重置正在进行的任务步骤，完成后自动返回。</p>
             <div id="trial-list"></div>
             <button id="trial-return" type="button" class="button" hidden>退出练习</button>
             <p>三个玩法可单独开关。换台重置放流、绿印、余烬助力和任务步骤。JP 发奖和升塔时两渠直通，暂停新拓印和任务判定。</p>
@@ -181,11 +206,11 @@
               <label for="music-preview">配乐试听 · 10 秒</label>
               <select id="music-preview">
                 <option value="">跟随机台</option>
-                <option value="idle">星穹小步舞曲</option>
+                <option value="idle">星港来信</option>
                 <option value="draw">遗迹航向</option>
                 <option value="rim">贴孔回旋</option>
                 <option value="ember">余烬行进曲</option>
-                <option value="star">星轨华尔兹</option>
+                <option value="star">霓虹天梯</option>
                 <option value="forge">星炉锻造</option>
                 <option value="lift">黄金塔升起</option>
                 <option value="grand">遗迹凯旋</option>
@@ -217,11 +242,11 @@
             </label>
             <p>选择左右轨道和每次投球数。自动投球会启动推块，左右交替投放。特殊球从中央星核舱投下。自动运镜会在升塔时暂停抽选，回到原机位后继续。手动拖动机台后，从镜头菜单选择「自动运镜」恢复跟随。</p>
             <h3>探索指南</h3>
-            <p id="navigation-guide">金色资格球从正面推出后，遗迹航向盘等分为余烬、星轨和星炉三种 JP。</p>
-            <p>橙色配重球每从正面推出三颗，启动一次配重机关盘。六格中星泉瀑布、潮汐迷宫各两格，另两格为 60 球和塔值 +100。穿孔时指针选中机关，随即进入挑战。</p>
+            <p id="navigation-guide">金色资格球从正面推出后，遗迹航向盘等分为余烬、天梯和星炉三种 JP。</p>
+            <p>橙色配重球每从正面推出三颗，启动一次配重天秤。六格中星泉瀑布、潮汐迷宫各两格，另两格为 60 球和塔值 +100。碗球穿孔时，根据三枚砝码的位置锁定天秤指针。</p>
             <p id="trial-hint">星炉首颗流星落孔抽 3～6 球，5 球双发，6 球三发。换盘后按实体球落槽计奖，中央为 JP，绿色孔追加一球。瀑布收集五颗蓝球，金球定倍率。迷宫进金槽可续轮。奖球从上轨回台，正面落下才入账。独立试玩共用本机账户。</p>
             <p id="mini-charge-hint" class="debug-note"></p>
-            <p class="debug-note">蓝球推到正面可探索遗迹。紫球轮换三个八格盘，点火满三格送实体资格球。余烬从 5 球开始，集齐 3 枚火印中 JP。每印多亮两格，青色 +1 可各续球一次。球奖一直累加。旧版三段只供对照。星轨亮蓝、绿、紫、金表示孔值递增，橙色收塔。</p>
+            <p class="debug-note">蓝球推到正面可探索遗迹。每颗紫球开一个八格盘，最多三盘同时停，点火满三格送实体资格球。余烬从 5 球开始，集齐 3 枚火印中 JP。每印多亮两格，青色 +1 可各续球一次。球奖一直累加。旧版三段只供对照。天梯每命中一次，该孔下次加 25 球。蓝、绿、紫、金表示孔值递增，橙色收塔。</p>
             <details class="supply-guide">
               <summary>查看炉芯补给表</summary>
               <p class="debug-note">补给与星盘随本次游玩的投入和近期回收变化。满格时确定补给，开抽时锁定整局奖格。刷新会重开节奏，账户、修复、点火、紫球连空和未启动的资格保留。台面、进行中的挑战和未发完的奖球会重置。</p>
@@ -273,7 +298,7 @@
               <div><dt>补球</dt><dd id="account-top-ups">0</dd></div>
               <div><dt>净输赢</dt><dd id="account-net">0</dd></div>
             </dl>
-            <p id="jp-guide" class="debug-note">每实投 1 球，余烬与星炉各涨 0.01，开抽锁定整球数。星轨固定 200 起塔，靠落孔增值。中奖后保留小数和新投入，未中奖继续累积。独立试玩共用奖池。</p>
+            <p id="jp-guide" class="debug-note">每实投 1 球，余烬与星炉各涨 0.01，开抽锁定整球数。天梯固定 200 起塔，靠落孔增值。中奖后保留小数和新投入，未中奖继续累积。独立试玩共用奖池。</p>
             <div class="repair">
               <label for="repair-progress" id="repair-status">古代核心修复</label>
               <progress id="repair-progress"></progress>
@@ -296,16 +321,16 @@
             <div id="test-shows" class="test-grid">
               <button id="test-payout" class="button" type="button">余烬 · 三印复燃 1200</button>
               <button id="test-forge-payout" class="button" type="button">星炉 · 炉心铸星 1200</button>
-              <button id="tower-star" class="button" type="button">星轨 · 星环归位 3000</button>
+              <button id="tower-star" class="button" type="button">天梯 · 星环归位 3000</button>
             </div>
             <h3>挑战与机关</h3>
             <div id="test-picks" class="test-grid">
               <button id="test-ember" class="button" type="button">熔芯追击 · 余烬 JP</button>
               <button id="test-classic" class="button" type="button">旧版余烬 · 三段对照</button>
-              <button id="test-star" class="button" type="button">星轨叠塔 JP</button>
+              <button id="test-star" class="button" type="button">星海天梯 JP</button>
               <button id="test-ring" class="button" type="button">单孔星图轮盘</button>
               <button id="test-restore" class="button" type="button">修复预览</button>
-              <button id="test-balance" class="button" type="button">配重机关盘</button>
+              <button id="test-balance" class="button" type="button">配重天秤</button>
               <button id="test-triple" class="button" type="button">三盘共振</button>
               <button id="test-bridge" class="button" type="button">星桥寻宝</button>
               <button id="test-resonance" class="button" type="button">双星共鸣</button>

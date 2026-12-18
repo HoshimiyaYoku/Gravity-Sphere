@@ -27,6 +27,12 @@ it.each([0.52, 0.72, 1, 1.5, 2.3])('frames active mechanisms and landmarks at as
       if (shot === 'play') check(shot, s*2.4,0,6.24);
     }
   }
+  frame('descent');
+  check('descent',0,10.29,-4.8);
+  check('descent',0,3.16,-3.46);
+  frame('aqueduct');
+  for(const dx of [-1.74,1.74])for(const dy of [-1.25,1.25])
+    check('aqueduct',4.54+dx,2.04+dy,1.54);
   for (const shot of ['forge','ember','star','ring'] as const) {
     const {x,y,z,scale} = shot==='ring'?MECHANISM_MOUNTS.ring:{x:0,y:3.3,z:-21,scale:shot==='forge'?3.5:2.45};
     const radius = scale * ({ ring:1, forge:1.78, ember:2.66, star:2.66 })[shot];

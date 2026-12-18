@@ -238,7 +238,7 @@ export class ForgeView {
         for(let j=1;j<path.length;j++) {
           const t=1-j/16,r=FORGE.radius*t*0.85;
           this.tail.setMatrixAt(this.tail.count,this.transform.makeScale(r,r,r).setPosition(path[j]!));
-          this.tail.setColorAt(this.tail.count++,this.heat.setHex(0x9831ff).lerp(this.fire,t*t).multiplyScalar(t));
+          this.tail.setColorAt(this.tail.count++,this.heat.setHex(0xfc2108).lerp(this.fire,t*t).multiplyScalar(t));
         }
       }
       nearest = Math.min(nearest,Math.hypot(p.x,p.z,Math.max(0,p.y-FORGE.radius)));

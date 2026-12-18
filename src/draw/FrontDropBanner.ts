@@ -17,6 +17,15 @@ export class FrontDropBanner {
   private readonly texture = new THREE.CanvasTexture(this.canvas);
   private readonly queue: Array<{ ball: SpecialBall; detail: string }> = [];
   private age = 0;
+  private compact=false;
+  private reveal=1;
+  layout(compact:boolean) {
+    this.compact=compact;
+    const size=(compact?0.68:1)*this.reveal;
+    this.panel.scale.set(size,size,1);
+    this.panel.position.x=(26 + width*size/2 - PANEL_WIDTH/2)*this.pixel;
+    this.panel.position.y=(PANEL_HEIGHT/2-(compact?34:51))*this.pixel;
+  }
   readonly panel: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
 
   constructor(private readonly pixel: number) {
@@ -91,8 +100,8 @@ export class FrontDropBanner {
     }
     const enter = still ? 1 : Math.min(1, this.age / 0.24);
     const scale = 1 - 0.55 * (1 - enter) ** 3;
-    this.panel.scale.x = scale;
-    this.panel.position.x = (26 + width * scale / 2 - PANEL_WIDTH / 2) * this.pixel;
+    this.reveal=scale;
+    this.layout(this.compact);
     this.panel.material.opacity = still ? 1 : Math.min(enter, (lifetime - this.age) / 0.22);
   }
 

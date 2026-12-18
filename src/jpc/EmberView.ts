@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { CHASE, EmberChase } from './EmberChase';
 import { redAdvances } from '../draw/JpTypeDraw';
 import type { CabinetShow } from '../art/CabinetShow';
-import { EMBER as d, studs, type EmberDrop } from './EmberDrop';
+import { EMBER as d, studs, bumpers, type EmberDrop } from './EmberDrop';
 
 const brass = () => new THREE.MeshStandardMaterial({color:0xefaa52,metalness:0.47,roughness:0.28});
 function buildRoundels(parent:THREE.Group, points:readonly (readonly [number,number])[], radius:number) {
@@ -49,6 +49,7 @@ export class EmberView {
   private readonly badges=new Map(['100','200','印','+1','助'].map(label=>[label,makeBadges(label)]));
   private readonly positions:ReturnType<typeof makeBadges>[]=[];
   private readonly matrix=new THREE.Matrix4();
+  private readonly field=new THREE.Group();
   private readonly cage=new THREE.Group();
   private readonly legacy=new THREE.Group();
   private readonly standby=new EmberChase();
@@ -82,6 +83,8 @@ export class EmberView {
     }
     this.rotor.add(disc,this.cage,this.legacy);
     buildRoundels(this.group,studs,d.pin);
+    buildRoundels(this.field,bumpers,0.067);
+    this.group.add(this.field);
     buildRoundels(this.arm,[[-d.arm,0],[d.arm,0]],d.hub);
     const shaft=new THREE.Mesh(new THREE.BoxGeometry(2*d.arm,0.124,0.19),brass());
     this.arm.add(shaft);
@@ -102,7 +105,7 @@ export class EmberView {
     const key=chase?[chase.seals,...chase.spent].join('-'):'legacy';
     if (stage===this.stage && boost===this.boost && this.previous===key) return;
     this.previous=key;
-    this.cage.visible=!!chase;
+    this.field.visible=this.cage.visible=!!chase;
     this.legacy.visible=!chase;
     this.positions.length=0;
     for(const badge of this.badges.values()) badge.count=0;

@@ -1,3 +1,4 @@
+import {balancePose} from '../draw/Balance';
 import type { Shot } from '../art/CameraDirector';
 import type { JackpotEntry, JackpotId } from '../config/jackpot';
 import { Forge, FORGE, forgeAward } from './Forge';
@@ -7,7 +8,7 @@ import { FixedStepRunner } from '../core/FixedStepRunner';
 import { beginTide, TIDE, TideMaze, tideLanding, type TideRound } from '../draw/TideMaze';
 import { beginWaterfall, FALLS, Waterfall, waterfallScore, type WaterfallState } from '../draw/Waterfall';
 import { StarTowerDraw, STAR_POCKET_INCREMENT, FORGE_DESTINATION, EMBER_STAGE_AWARDS, JP_TYPES, RED_TARGETS, redAdvances, jpTypeAtWheelAngle, type Destination, type JpType, type JpId } from '../draw/JpTypeDraw';
-import { BALANCE_DRAW_OPTIONS, PURPLE_DIALS, PURPLE_NAMES, purpleFaces, indexAtWheelAngle, miniDrawIndexAtWheelAngle, type Mechanism, type MiniDrawOption } from '../draw/miniGameDraw';
+import { BALANCE_DRAW_OPTIONS, PURPLE_DIALS, PURPLE_NAMES, purpleFaces, miniDrawIndexAtWheelAngle, type Mechanism, type MiniDrawOption } from '../draw/miniGameDraw';
 import { DRAW_LAYOUT, DRAW_FEED_RAIL, DRAW_RAIL, isNearDrawMouth, SingleHolePhysics } from '../draw/SingleHolePhysics';
 import type { SingleHoleView } from '../draw/SingleHoleView';
 import type { Dial } from '../draw/ObservatoryScreen';
@@ -97,6 +98,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
   let result: { mini?: MiniDrawOption[]; mechanism?: Mechanism; jp?: Destination; trip?: ReturnType<typeof expeditionSample> } | undefined;
   let revealElapsed = 0;
   let startPhase = 0;
+  let beamPhase=0;
 
   function updateControls(): void {
     close.hidden = phase !== 'complete' || cabinet.screen.drawHeld;
@@ -104,7 +106,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
 
   function drawTitle(): string {
     if (typeof mode === 'object') return EXPEDITIONS[mode.game] + (mode.multiplier === 2 ? ' ×2' : '');
-    return { mini: purpleCount > 1 ? `星仪共振 · ${purpleCount} 连抽` : PURPLE_NAMES[faces[0]!]!, balance: '配重机关盘', jp: '遗迹航向' }[mode];
+    return { mini: purpleCount > 1 ? `星仪共振 · ${purpleCount} 连抽` : PURPLE_NAMES[faces[0]!]!, balance: '配重天秤', jp: '遗迹航向' }[mode];
   }
 
   function announceRoll(action: string) {
@@ -236,7 +238,8 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     } else if (mode === 'mini') {
       result = { mini: [...extra, angle].map((a,i) => PURPLE_DIALS[miniBand][faces[i]!]![miniDrawIndexAtWheelAngle(a)]!) };
     } else if (mode === 'balance') {
-      const sector = BALANCE_DRAW_OPTIONS[indexAtWheelAngle(angle, BALANCE_DRAW_OPTIONS.length)]!;
+      beamPhase=angle;
+      const sector = BALANCE_DRAW_OPTIONS[balancePose(angle).index]!;
       result = sector.kind === 'mechanism' ? { mechanism: sector } : { mini: [sector] };
     } else {
       const jp = jpTypeAtWheelAngle(angle);
@@ -252,7 +255,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
       status.textContent = `${drawTitle()} · ${outcome}`;
       cabinet.setDisplay(drawTitle(), outcome);
     } else {
-      status.textContent = '轮盘已停止 · 看球沿双钢轨落下。';
+      status.textContent = mode==='balance'?'天秤锁定 · '+BALANCE_DRAW_OPTIONS[balancePose(angle).index]!.label:'轮盘已停止 · 看球沿双钢轨落下。';
       cabinet.setDisplay(drawTitle(), '双轨接球');
     }
   }
@@ -728,6 +731,12 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
   close.addEventListener('click', () => { if (!cabinet.screen.drawHeld) reset(); });
 
   return {
+    get waterGame(){
+      if(phase==='maze'&&maze&&tideRound) return {maze,round:tideRound};
+      if(phase==='waterfall'&&falls) return {falls};
+      return undefined;
+    },
+    get beamPhase(){return mode!=='balance'||phase==='idle'?undefined:phase==='rolling'?spinningAngle():beamPhase;},
     get trial() { return phase === 'forge' || phase === 'maze' || phase === 'waterfall' ? phase : undefined; },
     previewForge(): void {
       if (phase !== 'idle') return;
@@ -758,7 +767,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
       if (phase==='forge' && forge) return { id:'forge' as const,value:'累计 '+forge.score.total+' 球',
         detail:'落槽 '+forge.landings.length+' / '+forge.score.shots+'　中央 JP '+forge.central };
       if (activeJp?.id==='star') return { id:'star' as const,value:star.balls+' 球',
-        detail:'命中后 +50　橙孔收塔' };
+        detail:'命中后 +25　橙孔收塔' };
       if (activeJp?.id==='ember' && chase) return {id:'ember' as const,seals:chase.seals,value:chase.seals===2&&!chase.finished?(chase.balls===1?'末球 · 差一印':'再中一印 JP'):'火印 '+chase.seals+' / 3',detail:'余 '+chase.balls+' 球　+'+chase.bank+'　JP '+entry.amount};
       if (activeJp?.id==='ember') return {id:'ember' as const,legacy:true,value:'JP '+entry.amount,
         detail:'第 '+round+' / 3 段　'+(assisted&&round===3?'金槽＋绿槽':'金槽过关')};
@@ -766,10 +775,12 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     },
     get shot(): Shot {
       if (phase === 'idle') return 'play';
+      if (phase==='waterfall'||phase==='maze') return 'aqueduct';
       if (phase === 'forge') return forge?.finished && revealElapsed > 0.72 ? 'play' : 'forge';
       if (phase === 'challenge' && activeJp) return activeJp.id;
       if (phase === 'rolling' && (mode === 'jp' || mode === 'balance') && simulatedSeconds < 2.6) return 'ring';
-      if (phase === 'complete' && activeJp && revealElapsed < 0.65) return activeJp.id;
+      // A terminal tower already owns the camera through its lift and payout.
+      if (phase === 'complete' && activeJp?.id==='ember' && revealElapsed < 0.65) return 'ember';
       if (phase === 'complete' && (activeJp || mode === 'jp')) return 'play';
       return 'screen';
     },

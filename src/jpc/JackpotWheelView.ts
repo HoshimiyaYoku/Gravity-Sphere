@@ -201,7 +201,7 @@ export class JackpotWheelView {
     this.group.add(this.highlight, this.approach);
 
     this.ball = new THREE.Mesh(new THREE.SphereGeometry(ballRadius, 14, 9), new THREE.MeshStandardMaterial({
-      color: 0xffddb0, emissive: 0xc25618, emissiveIntensity: 0.32, roughness: 0.27, metalness: 0.20,
+      color: 0x269dff, emissive: 0x147cff, emissiveIntensity: 0.32, roughness: 0.27, metalness: 0.20,
     }));
     this.ball.visible = false;
     this.group.add(this.ball);
@@ -324,6 +324,10 @@ export class JackpotWheelView {
   tickPresentation(seconds: number, reducedMotion: boolean, show: CabinetShow): void {
     const target = this.highlight.visible ? this.highlight : this.ball;
     this.rimLights.update(show, target.visible, target.position);
+    const flash=show.steady || reducedMotion ? 0.56 : 0.5+0.5*Math.sin(show.time*7);
+    (this.rimLights.lamps.material as THREE.MeshBasicMaterial).opacity=0.32+0.52*flash;
+    (this.ball.material as THREE.MeshStandardMaterial).emissiveIntensity=0.2+0.53*flash;
+    (this.sockets.material as THREE.MeshBasicMaterial).color.setScalar(0.42+flash*1.14);
     if (this.ball.visible && !this.highlight.visible) {
       const { x, y, z } = this.ball.position;
       const a = -this.rotor.rotation.y;
@@ -332,6 +336,11 @@ export class JackpotWheelView {
       const u = pocketOrbit*Math.cos(nearest), v = pocketOrbit*Math.sin(nearest);
       lightLip(this.approach,u,v,pocketRadius,Math.hypot(x-u,z-v,Math.max(0,y-ballRadius)),
         show.time,reducedMotion || show.steady);
+      if(this.approach.visible){
+        this.approach.scale.multiplyScalar(1.24+flash*0.14);
+        this.approach.material.opacity=Math.min(1,this.approach.material.opacity*2);
+        this.approach.position.y=0.062;
+      }
     }
     if (this.revealSeconds <= 0) return;
     this.revealSeconds = reducedMotion || show.steady ? 0 : Math.max(0, this.revealSeconds - Math.min(seconds, 0.1));

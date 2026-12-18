@@ -232,7 +232,7 @@ it('starts the physical type draw directly', () => {
 });
 
 it('sends a third-sector navigation stop into the physical forge, with exactly one payout', () => {
-  const { flow, finish, callbacks } = prepareDraw(1, [4 * Math.PI / 3], false, [8]);
+  const { flow, finish, callbacks } = prepareDraw(1, [4 * Math.PI / 3], false, [3]);
   flow.open('jp');
   finish();
   expect(callbacks.onTypeLocked.mock.calls).toEqual([['星炉 JP']]);
@@ -244,7 +244,7 @@ it('sends a third-sector navigation stop into the physical forge, with exactly o
 });
 
 it.each([0, 1, 2, 3, 4, 5])('runs the indicated counterweight sector %i through to one reward', index => {
-  const { flow, finish, callbacks, controls, random } = prepareDraw(1, [index * Math.PI / 3], false,
+  const { flow, finish, callbacks, controls, random } = prepareDraw(1, [(index-2.5) * Math.PI / 6 + Math.PI*2].map(x=>x%(Math.PI*2)), false,
     index % 3 === 0 ? [0xffffffff, 893] : [0, 3, 3, 3]);
   flow.open('balance');
   for (let i = 0; i < 60 * 35 && !callbacks.onMechanism.mock.calls.length && !flow.idle; i++) flow.tick(1 / 60);
@@ -292,7 +292,12 @@ const starTwenty = 6; // 12
 const starStop = 3; // 9
 
 it('settles a blue physical stacking challenge into one matching cylinder', () => {
-  const { callbacks } = runDraw('star', 1, 0, true, [starTwenty, starStop]);
+  const {callbacks,flow,finish}=prepareDraw(1,[0],true,[starTwenty,starStop]);
+  flow.previewChallenge('star');
+  for(let i=0;i<60*150 && !callbacks.onJackpotTower.mock.calls.length;i++)flow.tick(1/60);
+  expect(flow.idle).toBe(false);
+  expect(flow.shot).toBe('play');
+  finish();
   expect(callbacks.onJackpotTower).toHaveBeenCalledTimes(1);
   const tower = callbacks.onJackpotTower.mock.calls[0]![0];
   expect(tower.shape).toBe('cylinder');
@@ -333,7 +338,7 @@ it('keeps the third-stage consolation at 300', () => {
 
 it('releases a 3000-value tower and keeps drawing until a stop pocket', () => {
   const { callbacks } = runDraw('star', 0, 0, true, [...Array<number>(22).fill(starTwenty), starStop]);
-  expect(callbacks.onJackpotTower.mock.calls.map(([tower]) => tower.payout)).toEqual([3000, 3000, 3000, 3000, 190]);
+  expect(callbacks.onJackpotTower.mock.calls.map(([tower]) => tower.payout)).toEqual([3000, 3000, 415]);
   expect(towerLevels(callbacks.onJackpotTower.mock.calls[0]![0])).toBe(24);
 });
 
@@ -384,7 +389,7 @@ it('uses the locked purple board for all three prizes with identical physical tr
 });
 
 it('pays the forge once after the last landing and never queues a tower or ember prize', () => {
-  const draw = prepareDraw(1, [], false, [8, 0]);
+  const draw = prepareDraw(1, [], false, [3, 5]);
   const { flow, callbacks, finish } = draw;
   flow.previewForge();
   flow.previewForge();
@@ -401,7 +406,7 @@ it('pays the forge once after the last landing and never queues a tower or ember
   expect(callbacks.onTrialPrize.mock.calls).toEqual([['星炉 JP', 1380]]);
   expect(callbacks.onPrize).not.toHaveBeenCalled();
   expect(callbacks.onJackpotTower).not.toHaveBeenCalled();
-  expect(callbacks.onCue.mock.calls.filter(([name]) => name === 'launch')).toHaveLength(5);
+  expect(callbacks.onCue.mock.calls.filter(([name]) => name === 'launch')).toHaveLength(6);
   flow.previewForge();
   finish();
   expect(callbacks.onTrialPrize.mock.calls[1]).toEqual(['星炉补给', 260]);
@@ -409,7 +414,7 @@ it('pays the forge once after the last landing and never queues a tower or ember
 });
 
 it('retains occupied slots on a mechanical retry and does not pay after a table reset', () => {
-  const draw = prepareDraw(1, [], true, [5, 142]);
+  const draw = prepareDraw(1, [], true, [7, 142]);
   const { flow, controls, callbacks, account } = draw;
   account.reserve(200);
   for (let i = 0; i < 199; i++) account.launch();
@@ -417,7 +422,7 @@ it('retains occupied slots on a mechanical retry and does not pay after a table 
   account.launch();
   for (let frame = 0; frame < 1800 && draw.forge!.landings.length < 2; frame++) flow.tick(1 / 60);
   const original = [...draw.forge!.landings];
-  expect(original).toEqual([3, 10]);
+  expect(original).toEqual([12, 3]);
   const retry = controls.get('#jp-draw-retry')!;
   expect(retry.hidden).toBe(true);
   retry.hidden = false;
@@ -438,7 +443,7 @@ it('retains occupied slots on a mechanical retry and does not pay after a table 
 });
 
 it('keeps missed pools and pays the locked bonus only for a physical JP win', () => {
-  const draw = prepareDraw(1, [], true, [emberOdd, emberOdd, emberOdd, emberEvenTriple, emberEvenTriple, 0, 8, starTwenty, starStop]);
+  const draw = prepareDraw(1, [], true, [emberOdd, emberOdd, emberOdd, emberEvenTriple, emberEvenTriple, 5, 3, starTwenty, starStop]);
   const { flow, finish, account, callbacks } = draw;
   account.reserve(202);
   for (let i = 0; i < 199; i++) account.launch();
@@ -505,17 +510,17 @@ it('frames independent trials, then clears the shot on reset', () => {
   expect(flow.shot).toBe('star');
   flow.reset();
   flow.previewWaterfall();
-  expect(flow.shot).toBe('screen');
+  expect(flow.shot).toBe('aqueduct');
   flow.reset();
   flow.previewTide();
-  expect(flow.shot).toBe('screen');
+  expect(flow.shot).toBe('aqueduct');
   flow.reset();
   expect(flow.shot).toBe('play');
   expect(callbacks.onTrialPrize).not.toHaveBeenCalled();
 });
 
 it('suspends an airborne forge ball for a tower without consuming time, a seed or a second award', () => {
-  const draw = prepareDraw(1, [], false, [8]);
+  const draw = prepareDraw(1, [], false, [3]);
   draw.flow.previewForge();
   for (let i=0; i<95; i++) draw.flow.tick(1/60);
   const machine = draw.forge!;
@@ -539,7 +544,7 @@ it('waits through each full star tower ceremony before requesting the next physi
   const { screen, callbacks, flow, random } = draw;
   callbacks.onJackpotTower.mockImplementation(() => { screen.drawHeld = true; });
   flow.previewChallenge('star');
-  for (const amount of [3000,3000,3000,3000,190]) {
+  for (const amount of [3000,3000,415]) {
     for (let i=0;i<60*600 && !screen.drawHeld;i++) flow.tick(1/60);
     expect(screen.drawHeld).toBe(true);
     expect(callbacks.onJackpotTower.mock.lastCall![0].payout).toBe(amount);
@@ -552,15 +557,16 @@ it('waits through each full star tower ceremony before requesting the next physi
     screen.drawHeld=false;
   }
   draw.finish();
-  expect(callbacks.onJackpotTower).toHaveBeenCalledTimes(5);
+  expect(callbacks.onJackpotTower).toHaveBeenCalledTimes(3);
+  expect(flow.shot).toBe('play');
 });
 
-it('plays chase on a regular navigation win and adds the physical bank to the jackpot just once',()=>{
-  const draw=prepareDraw(1,[0],false,[3668339987,2027808452,387276917,3041712678,1401181143]);
+it('plays chase on a regular navigation win and pays the physical jackpot just once',()=>{
+  const draw=prepareDraw(1,[0],false,[226010632,2880446393,1239914858]);
   draw.flow.open('jp');
   draw.finish();
-  expect(draw.landings.mock.calls.map(([pocket])=>pocket)).toEqual([0,1,7,17,15]);
-  expect(draw.callbacks.onPrize.mock.calls).toEqual([[1400,true]]);
+  expect(draw.landings.mock.calls.map(([pocket])=>pocket)).toEqual([0,1,12]);
+  expect(draw.callbacks.onPrize.mock.calls).toEqual([[1200,true]]);
   expect(draw.callbacks.consumeEmberAssist).toHaveBeenCalledTimes(1);
 });
 

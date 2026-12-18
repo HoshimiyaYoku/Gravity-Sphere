@@ -649,3 +649,32 @@ dd, .metric strong { color: var(--gold); font-variant-numeric: tabular-nums }
   font-size:clamp(12px,3.1cqh,24px);
 }
 #scene[data-shot=star] ~ .ribbon:not([hidden]) ~ #star-focus {visibility:hidden}
+
+/* Printed play card, also accessible from the caption rail on narrow screens. */
+.guide-key { color:#92efee; border-color:#72d9d880; background:#15313e }
+#guide { --t:#c48bff; background:radial-gradient(ellipse at 50% -12%,#214555,transparent 68%),#081723; margin-top:12px; border:1px solid #a98c59; border-radius:8px; padding:12px; box-shadow:inset 0 0 0 4px #132533,inset 0 0 0 5px #bc924454 }
+#guide header { display:flex; align-items:center; justify-content:center; gap:10px; color:#8bdada; font:10px/1.4 Georgia,serif; letter-spacing:.16em }
+#guide header img { width:49px }
+#guide h3 { margin:0; font-size:20px; letter-spacing:.06em }
+.guide-strip { display:grid; grid-template-columns:repeat(3,1fr); line-height:1.4; color:var(--gold); padding:8px 0; text-align:center; font-size:14px; font-weight:750 }
+.guide-strip div { position:relative }
+.guide-strip:not(.guide-jp) div+div::before { content:'›'; position:absolute; left:-4px; top:20%; font-size:23px; color:#72d6d9 }
+.guide-strip img, .guide-chest { display:block; width:38px; height:38px; margin:0 auto 3px }
+.guide-strip small { display:block; color:#c7dee2; font-size:12px; font-weight:500 }
+.guide-notes { display:grid; background:#071825a8; border-block:1px solid #ae8d5d9c }
+.guide-notes>div { display:flex; gap:10px; padding:7px; font-size:13px; line-height:1.5; color:#c9dbe1 }
+.guide-notes>div+div { border-top:1px solid #77b3c82b }
+.guide-notes b { display:block; color:var(--t); font-size:14px }
+.guide-notes i { flex:none; width:18px; height:18px; border-radius:50%; background:radial-gradient(circle at 35% 25%,#fff 0%,var(--t) 37%,#0009 100%),var(--t); box-shadow:0 0 6px color-mix(in srgb,var(--t) 45%, transparent); margin-top:2px }
+.guide-pair { display:flex; align-items:center; gap:4px; padding:5px 0; color:var(--gold) }
+.guide-pair span { width:1px; height:20px; margin:0 6px; background:#6b94ad }
+.guide-pair i { width:14px; height:14px; margin:0 }
+.guide-pair em { width:24px; height:24px; border-radius:50%; background:radial-gradient(circle,#ffe6a5 14%,transparent 15%),repeating-conic-gradient(#734d9e 0 45deg,#43a19d 45deg 90deg); border:1px solid #eeb875 }
+#guide footer { font-size:12px; color:#ffe0a2; padding:7px 4px 1px; text-align:center; border-top:1px solid #c6985766 }
+@media(max-width:540px){
+  .drawer-nav button { font-size:12px; white-space:nowrap; padding-inline:0 }
+  .drawer-nav button[data-page=settings]{ flex:0.65 }
+  .tape .inline { padding-inline:6px }
+  #guide { padding:10px }
+  .guide-notes>div { padding:5px; gap:7px }
+}

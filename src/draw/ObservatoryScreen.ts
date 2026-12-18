@@ -1,3 +1,6 @@
+import { BalanceBeam } from '../art/Aqueduct';
+import {BALANCE_DRAW_OPTIONS} from './miniGameDraw';
+import {balancePose} from './Balance';
 import { RelicShow } from '../art/RelicShow';
 import { cameraBezel, cameraWindow, DrawCamera, type Feed } from '../art/DrawCamera';
 import { ForgeView, paintForge } from '../jpc/ForgeView';
@@ -36,7 +39,7 @@ type Qualification = TableSimulation['qualification'];
 const phaseNames: Record<TowerPhase, string> = {
   idle: '', retracting: '推块回缩', lifting: '球塔升起', returning: '推块复位', 'on-table': '推出或挤倒球塔',
 };
-const dialNames: Record<Dial, string> = { mini: '星图轮盘', balance: '配重机关盘', jp: '遗迹航向' };
+const dialNames: Record<Dial, string> = { mini: '星图轮盘', balance: '配重天秤', jp: '遗迹航向' };
 const sans = 'system-ui, sans-serif';
 const serif = '"Songti SC", "Noto Serif CJK SC", serif';
 
@@ -79,6 +82,7 @@ export class ObservatoryScreen {
   readonly show = new CabinetShow();
   drawHeld = false;
   readonly live = new DrawCamera();
+  private beam?:BalanceBeam;
   readonly story = new RelicShow(pixel);
 
   get feed(): Feed | undefined {
@@ -285,6 +289,16 @@ export class ObservatoryScreen {
       this.sectorIndex = index;
       return;
     }
+    if(this.dial==='balance'){
+      this.beam?.update(radians);
+      const i=balancePose(radians).index;
+      if(i!==this.sectorIndex) {
+        if(this.sectorIndex!==undefined)this.onSectorChange?.();
+        this.sectorIndex=i;
+        this.dirty=true;
+      }
+      return;
+    }
     const count = this.dial === 'mini' ? PURPLE_SLOTS : dialSectors[this.dial].length;
     const index = indexAtWheelAngle(radians, count);
     if (index === this.sectorIndex) return;
@@ -315,6 +329,12 @@ export class ObservatoryScreen {
   setDial(mode: Dial | Trip | 'idle', band: PrizeBand = 'base', faces:readonly number[]=[0]) {
     this.show.nearMouth = false;
     if (mode === 'idle') this.show.reset();
+    if(mode==='balance' && !this.beam) {
+      this.beam=new BalanceBeam();
+      this.beam.group.scale.setScalar(45*pixel);
+      this.beam.group.position.set(251*pixel,86*pixel,0.12);
+      this.group.add(this.beam.group);
+    }
     this.hold = 0;
     this.companionIndices = [];
     this.sectorIndex = undefined;
@@ -590,7 +610,7 @@ export class ObservatoryScreen {
     const settling = this.page === 'idle' && this.creditTime > 0;
     const age = settling ? 6 - this.creditTime : 5 - this.hold;
     const burst = settling || this.page === 'result' || this.page === 'jp-result';
-    this.pointer.visible = !this.trip && this.page === 'dial' && (!still || this.locked);
+    this.pointer.visible = this.dial!=='balance' && !this.trip && this.page === 'dial' && (!still || this.locked);
     this.ring.rotation.z = still ? 0 : -this.show.sweep * 0.85;
     this.seal.position.y = glyphY;
     if (!still && this.page === 'idle' && this.towerPhase === 'lifting') {
@@ -636,8 +656,9 @@ export class ObservatoryScreen {
     this.notifications.visible = !this.showingTrial;
     const story = this.story.panel.visible;
     const feed = this.feed;
-    this.frontDrop.panel.scale.y = feed ? 0.68 : 1;
-    this.frontDrop.panel.position.y = (H/2 - (feed ? 34 : 51))*pixel;
+    this.frontDrop.layout(!!feed);
+    const balancing=this.page==='dial' && this.dial==='balance';
+    if(this.beam)this.beam.group.visible=balancing;
     if (feed) {
       const {x,y,r} = cameraWindow(feed, this.companionIndices.length + 1);
       this.live.picture.position.set((x-W/2)*pixel, (H/2-y)*pixel, 0.022);
@@ -666,14 +687,14 @@ export class ObservatoryScreen {
       if (this.credit) {
         title = '球塔入账'; status = '金球从正面落下'; glyph = 'tower';
       } else if (this.tower) {
-        title = this.tower.kind === 'jackpot' ? '星轨球塔' : '普通球塔';
+        title = this.tower.kind === 'jackpot' ? '天梯球塔' : '普通球塔';
         status = phaseNames[this.towerPhase]; glyph = 'tower';
       } else if (this.qualification !== 'idle') {
         title = 'JPC 资格球'; status = this.qualification === 'queued' ? '星核舱待发' : '推出正面开启挑战';
       } else if (this.stress) {
         title = '同屏压测'; status = '推台运行监测';
       } else if (this.balanceBalls > 0 && this.balance < 3) {
-        title = '配重机关盘'; status = `再推落 ${3 - this.balance} 颗橙球，开启六格机关盘`; glyph = 'balance';
+        title = '配重天秤'; status = `再推落 ${3 - this.balance} 颗橙球，启动配重天秤`; glyph = 'balance';
       } else if (this.wheelBalls > 0) {
         title = '星图轮盘'; status = '紫球从星核舱入台，推落正面即可开盘';
       }
@@ -689,8 +710,8 @@ export class ObservatoryScreen {
     if (this.tower && !this.credit) note = `${towerLevels(this.tower)} 层圆柱塔 · 面值 ${this.tower.payout} 球`;
     const showStarPockets = challenge && this.jp === 'star';
     this.seal.visible = !story && !feed && !showStarPockets && !this.idleChest;
-    this.ring.visible = !story && (!feed || this.page === 'dial') && !this.multiDraw && !showStarPockets && !this.trip && !this.idleChest;
-    this.wheel.visible = this.page === 'dial' && !this.trip;
+    this.ring.visible = !balancing && !story && (!feed || this.page === 'dial') && !this.multiDraw && !showStarPockets && !this.trip && !this.idleChest;
+    this.wheel.visible = !balancing && this.page === 'dial' && !this.trip;
     if (this.activeSeal !== glyph) {
       this.activeSeal = glyph;
       selectSeal(this.seal.geometry, glyph);
@@ -760,7 +781,7 @@ export class ObservatoryScreen {
       ctx.font = `bold 24px ${sans}`;
       if (this.balanceBalls || this.balance || (this.page === 'dial' && this.dial === 'balance')) {
         ctx.fillStyle = '#ffbb80';
-        ctx.fillText('橙球 ×3 · 机关盘', 706, 506);
+        ctx.fillText('橙球 ×3 · 配重天秤', 706, 506);
         ctx.fillStyle = '#a6e8d8';
         ctx.fillText('星泉瀑布 · 潮汐迷宫', 706, 539);
       } else {
@@ -823,6 +844,12 @@ export class ObservatoryScreen {
           c.fillText('第 ' + (i+1) + ' 段', 412 + i*185, 287);
         }
       }
+    } else if(this.dial==='balance'){
+      c.font='bold 30px system-ui';c.fillStyle='#ffe9ae';
+      c.fillText('配重天秤',365,164,150);
+      c.font='bold 23px system-ui';
+      c.fillText(this.locked?'已经锁定':'穿孔定格',365,211,150);
+      c.fillText(BALANCE_DRAW_OPTIONS[this.sectorIndex??3]!.label,365,253,152);
     } else if (lanes === 1) {
       c.textAlign = 'center'; c.fillStyle = '#ffe1a5';
       c.font = `bold 42px ${serif}`; c.fillText(title, 466, 134, 205);
@@ -901,6 +928,7 @@ export class ObservatoryScreen {
     this.story.dispose();
     this.live.dispose();
     this.frontDrop.dispose();
+    this.beam?.dispose();
     this.forgeView?.dispose();
     this.water?.dispose();
     this.maze?.dispose();

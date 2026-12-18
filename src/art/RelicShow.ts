@@ -22,7 +22,7 @@ const stories = [
 export function opening(id: Destination['id']) {
   return {
     ember: { title: '余烬 JP', detail: '重燃三枚炉印', accent: '#ff8257' },
-    star: { title: '星轨 JP', detail: '叠起黄金高塔', accent: '#6fbaff' },
+    star: { title: '星海天梯 JP', detail: '叠起黄金高塔', accent: '#6fbaff' },
     forge: { title: '星炉 JP', detail: '瞄准中央炉心', accent: gold },
   }[id];
 }

@@ -50,7 +50,7 @@ async function boot(): Promise<void> {
   const testPayout = element<HTMLButtonElement>('test-payout');
   const testForgePayout = element<HTMLButtonElement>('test-forge-payout');
   const testTower = element<HTMLButtonElement>('tower-star');
-  element('forge-mode').textContent = '金球抽三种 JP · 三颗配重开启机关盘。以上按钮可直接试玩。';
+  element('forge-mode').textContent = '金球抽三种 JP · 三颗配重启动天秤。以上按钮可直接试玩。';
   const trials = (['forge', 'waterfall', 'maze'] as const).map(id => ({
     id, button: element<HTMLButtonElement>('test-' + id), action: element(id + '-action'),
   }));
@@ -325,7 +325,7 @@ async function boot(): Promise<void> {
         balanceBallsOutstanding--;
         balanceStock += 1;
         const progress = balanceStock % 3;
-        experiment.cabinet.screen.frontDrop.show('balance', progress ? `配重 ${progress}/3` : '配重机关盘 +1');
+        experiment.cabinet.screen.frontDrop.show('balance', progress ? `配重 ${progress}/3` : '配重天秤 +1');
       }
     } else {
       appendLog(`${time}  ${event.qualified ? 'JPC 资格球' : event.id} 越界回收`, true);
@@ -399,7 +399,7 @@ async function boot(): Promise<void> {
     for (const id of ['ember', 'star', 'forge'] as const) {
       const { rate, released, pending, onTable, front, side, escaped } = snapshot.recovery[id];
       const label = recoveryLabels[id];
-      const title = id === 'ember' ? '余烬 JP' : id === 'forge' ? '星炉 JP' : '星轨 JP 塔';
+      const title = id === 'ember' ? '余烬 JP' : id === 'forge' ? '星炉 JP' : '星海天梯 JP 塔';
       const percent = rate === undefined ? '—' : (100 * rate).toFixed(1) + '%';
       const text = `${title}　${percent}　实发 ${released} · 待发 ${pending}\n正面 ${front} · 侧漏 ${side} · 留台 ${onTable}`
         + (escaped ? ` · 越界 ${escaped}` : '');
@@ -452,7 +452,7 @@ async function boot(): Promise<void> {
     add('转盘球待推出', wheelBallsOutstanding);
     add('配重球待推出', balanceBallsOutstanding);
     add('紫球待抽', pendingWheels);
-    add('配重机关盘待抽', Math.floor(balanceStock / 3));
+    add('配重天秤待抽', Math.floor(balanceStock / 3));
     add('遗迹远征待抽', expeditions);
     add('JP 塔待升', snapshot.jackpotTowersQueued);
     add('普通塔待升', snapshot.towerQueued - snapshot.jackpotTowersQueued);
@@ -518,7 +518,6 @@ async function boot(): Promise<void> {
     onOrbit: () => { stopTour(false); reflectCamera('free'); },
     onEvent: appendEvent,
     onPlayerLaunch: () => {
-      void audio.play('rail');
       experiment.cabinet.screen.show.pulse = 1;
       const prior = account.repair;
       account.launch();
@@ -552,7 +551,7 @@ async function boot(): Promise<void> {
       const tower = held && !playing && experiment.risingTower;
       const plate = element('lift-plate');
       if (tower && plate.hidden) {
-        setReadout('lift-title', tower.kind === 'jackpot' ? '星轨 JP' : '黄金球塔');
+        setReadout('lift-title', tower.kind === 'jackpot' ? '星海天梯 JP' : '黄金球塔');
         setReadout('lift-value', '塔值 ' + tower.payout.toLocaleString('zh-CN') + ' 球');
         setReadout('lift-height', towerLevels(tower) + ' 层');
       }
@@ -561,6 +560,7 @@ async function boot(): Promise<void> {
       // A short launch hold during the guided move keeps even the fastest landing visible.
       if (!experiment.enteringHall) jpc.tick(seconds);
       experiment.hallScore=jpc.hallScore;
+      experiment.aqueduct.update(jpc.waterGame,jpc.beamPhase);
       if(jpc.shot==='star') setReadout('star-focus',experiment.jackpotBoards.star.readout);
       if (held || experiment.payout) {
         showCharge(Math.min(miniCharge, MINI_DRAW_CHARGE), Math.ceil(miniCooldown));
@@ -583,7 +583,7 @@ async function boot(): Promise<void> {
           appendLog(qualificationReport);
         }
         if (retryTestBall && experiment.requestQualification()) retryTestBall = false;
-        switch (schedule.next(waitingDraws(), miniCooldown, vault.opening, experiment.cabinet.screen.revealingPrize)) {
+        if (!experiment.descending) switch (schedule.next(waitingDraws(), miniCooldown, vault.opening, experiment.cabinet.screen.revealingPrize)) {
           case 'jp':
             if (account.startJpc()) session.mark('navigation');
             else testPending--;
@@ -728,7 +728,7 @@ async function boot(): Promise<void> {
     onMechanism: ({ game, label }) => {
       void audio.play('reveal');
       panel.report('配重就位', label + ' · 开启', game);
-      appendLog('配重机关盘 · ' + label + ' 开启');
+      appendLog('配重天秤 · ' + label + ' 开启');
     },
     onExpedition: (game, amount, multiplier) => {
       miniCooldown = MINI_DRAW_INTERVAL;
