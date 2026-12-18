@@ -4,17 +4,19 @@ import { ShapeUtils, Vector2 } from 'three';
 import { SeededRandom } from '../core/SeededRandom';
 
 export const FORGE = {
-  name: '星炉 JP', step: 1 / 120, initial: 4, interval: 4.2, retryAfter: 35,
-  radius: 0.242, tilt: 0.16, orbit: 1.12, bank: 1.497, rim: 1.78,
+  name: '星炉 JP', step: 1 / 120, capacity: 8, interval: 4.2, retryAfter: 35,
+  radius: 0.242, tilt: 0.16, orbit: 1.166, bank: 1.497, rim: 1.78,
   release: { x: -0.42, y: 2.26, z: -1.10 }, seat: -0.106,
 } as const;
 
 const tau = Math.PI * 2;
-const outer = [40, 60, 0, 80, 40, 60, 0, 80];
+const outer = [40, 60, 0, 80, 40, 60, 40, 80, 0, 60, 40, 80];
+// First physical drop selects the launch budget, never blocks an award well.
+export const meteorCounts = [6, 3, 4, 5, 3, 4, 4, 3, 5, 4, 3, 4, 5] as const;
 export const wells = [JP_BASE.forge, ...outer].map((award, i) => {
   const angle = tau * (i - 1) / outer.length;
   const r = i ? FORGE.orbit : 0;
-  return { x: r * Math.cos(angle), z: r * Math.sin(angle), radius: i ? 0.36 : 0.31,
+  return { x: r * Math.cos(angle), z: r * Math.sin(angle), radius: i ? 0.286 : 0.268,
     award, label: i ? (award ? String(award) : '+1') : 'JP' };
 });
 
@@ -27,8 +29,8 @@ export function forgeAward(slot: number, central: number): number {
   return slot === 0 ? central : wells[slot]!.award;
 }
 
-export function forgeScore(landings: readonly number[], central: number = JP_BASE.forge) {
-  let total = 0, shots: number = FORGE.initial;
+export function forgeScore(landings: readonly number[], central: number, initial:number) {
+  let total = 0, shots = initial;
   for (const slot of landings) {
     const award = forgeAward(slot, central);
     total += award;
@@ -62,8 +64,8 @@ export function forgeMesh() {
   const glassEnd = indices.length;
   let offset = edge.length;
   for (const w of wells) {
-    const neck = strip(offset, circle(w.x, w.z, 0.277, 24), -0.104);
-    strip(neck, circle(w.x, w.z, 0.277, 24), -0.40);
+    const neck = strip(offset, circle(w.x, w.z, 0.26, 24), -0.104);
+    strip(neck, circle(w.x, w.z, 0.26, 24), -0.40);
     offset += 24;
   }
   return { vertices: new Float32Array(vertices), indices: new Uint32Array(indices), glassStart, glassEnd };
@@ -87,7 +89,10 @@ export class Forge {
   bounces = 0;
   angle: number;
 
-  constructor(seed: number, occupied: readonly number[] = [], readonly central: number = JP_BASE.forge) {
+  constructor(seed: number, occupied: readonly number[] = [], readonly central: number = JP_BASE.forge, public scout?:number) {
+    if (scout!==undefined && meteorCounts[scout]===undefined || occupied.length && scout===undefined) {
+      throw new RangeError('Occupied wells require a valid scout result');
+    }
     this.random = new SeededRandom(seed);
     this.angle = this.random.range(0, tau);
     this.speed = this.random.range(0.78, 1.09) * (this.random.next() < 0.5 ? 1 : -1);
@@ -104,16 +109,20 @@ export class Forge {
       this.world.createCollider(RAPIER.ColliderDesc.ball(b.radius).setTranslation(b.x, b.y, b.z).setRestitution(0.78));
     }
     this.landings = [...occupied];
-    this.tally = forgeScore(occupied, this.central);
+    this.tally = forgeScore(occupied, this.central, this.budget);
     for (const slot of occupied) this.retain(slot);
   }
 
   get seconds() { return this.steps * FORGE.step; }
   get released() { return this.landings.length + this.live.length; }
-  get finished() { return this.landings.length === this.score.shots; }
+  get scouting(){return this.scout===undefined;}
+  get budget(){return this.scout===undefined?0:meteorCounts[this.scout]!;}
+  get burst(){return this.scout===0?3:this.budget>=5?2:1;}
+  get finished() { return !this.scouting && this.landings.length === this.score.shots; }
   get score() { return this.tally; }
   get stalled() { return !this.finished && this.seconds - this.lastProgress >= FORGE.retryAfter; }
   get airborne() { return this.live.length; }
+  handle(i:number){ return this.live[i]?.handle; }
   position(i: number) { return this.live[i]?.translation(); }
 
   private retain(slot: number) {
@@ -123,10 +132,10 @@ export class Forge {
     this.ballHandles.add(held.handle);
   }
 
-  private launch() {
+  private launch(dx=0) {
     const { x, y, z } = FORGE.release;
     const ball = this.world.createRigidBody(RAPIER.RigidBodyDesc.dynamic()
-      .setTranslation(x, y, z)
+      .setTranslation(x+dx, y, z)
       .setLinvel(this.random.range(-0.96, 1.32), -0.48, this.random.range(0.62, 1.94))
       .setLinearDamping(0.11).setAngularDamping(0.32).setCcdEnabled(true).setCanSleep(false));
     const moving = this.world.createCollider(RAPIER.ColliderDesc.ball(FORGE.radius).setRestitution(0.75)
@@ -139,7 +148,13 @@ export class Forge {
   step() {
     if (this.finished) return;
     this.steps++;
-    if (this.released < this.score.shots && this.seconds >= this.next) this.launch();
+    if (this.seconds >= this.next) {
+      if(this.scouting && !this.airborne) this.launch();
+      else if(!this.scouting && this.released<this.score.shots) {
+        const count=this.released===0?this.burst:1;
+        for(let k=0;k<count;k++) this.launch((k-(count-1)/2)*0.60);
+      }
+    }
     this.angle += this.speed * FORGE.step;
     this.rotor.setNextKinematicRotation(pose(this.angle));
     this.world.step(this.eventQueue);
@@ -159,9 +174,16 @@ export class Forge {
       this.ballHandles.delete(ball.collider(0).handle);
       this.world.removeRigidBody(ball);
       this.live.splice(i, 1);
+      if(this.scouting) {
+        this.scout=slot;
+        this.next=this.seconds+2.25;
+        this.lastProgress=this.seconds;
+        this.tally=forgeScore([],this.central,this.budget);
+        continue;
+      }
       this.retain(slot);
       this.landings.push(slot);
-      this.tally = forgeScore(this.landings, this.central);
+      this.tally = forgeScore(this.landings, this.central, this.budget);
       this.lastProgress = this.seconds;
     }
   }

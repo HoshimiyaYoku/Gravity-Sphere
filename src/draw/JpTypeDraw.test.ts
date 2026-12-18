@@ -25,9 +25,9 @@ it('banks the displayed award, then grows only the hit pocket until the next cha
   expect(draw.land(0).gained).toBe(20);
   expect(draw.land(1).gained).toBe(30);
   expect(draw.land(0).gained).toBe(70);
-  expect(draw.balls).toBe(495);
+  expect(draw.balls).toBe(320);
   expect(draw.land(2)).toEqual({ gained: 0, fullTowers: 0 });
-  expect(draw.balls).toBe(495);
+  expect(draw.balls).toBe(320);
   expect(draw.pockets.slice(0, 4)).toEqual([120, 80, 0, 20]);
   expect(new StarTowerDraw().pockets).toEqual(STAR_POCKET_AWARDS);
 });

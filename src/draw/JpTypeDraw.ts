@@ -3,12 +3,12 @@ import { indexAtWheelAngle } from './miniGameDraw';
 import { STAR_TOWER_RELEASE_BALLS } from '../config/ballTower';
 
 const WHEEL_TYPES = [
-  { id: 'ember', label: '余烬 JP', machine: '余烬轮盘' },
+  { id: 'ember', label: '余烬 JP', machine: '余烬星门' },
   { id: 'star', label: '星轨 JP', machine: '星轨轮盘' },
 ] as const;
 
 export type JpType = (typeof WHEEL_TYPES)[number];
-export const FORGE_DESTINATION = { id: 'forge', label: '星炉 JP', machine: '九槽星炉' } as const;
+export const FORGE_DESTINATION = { id: 'forge', label: '星炉 JP', machine: '流星坠落' } as const;
 export const THREE_JP = [...WHEEL_TYPES, FORGE_DESTINATION] as const;
 export type Destination = (typeof THREE_JP)[number];
 // One immutable navigation table per page for the artwork and the stop sensor.
@@ -35,11 +35,11 @@ export const RED_TARGETS = ['单数', '双数', '3 的倍数'] as const;
 export const EMBER_STAGE_AWARDS = [200, 200, 300] as const;
 export const EMBER_JACKPOT = JP_BASE.ember;
 
-export function redAdvances(round: number, slot: number): boolean {
+export function redAdvances(round: number, slot: number, assisted = false): boolean {
   const number = slot + 1;
   if (round === 1) return number % 2 === 1;
   if (round === 2) return number % 2 === 0;
-  return number % 3 === 0;
+  return number % 3 === 0 || (assisted && number === 1);
 }
 
 export function jpTypeAtWheelAngle(angle: number, destinations = JP_TYPES): Destination {

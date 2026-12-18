@@ -12,8 +12,8 @@ it('divides the experimental navigation dial into three equal sectors across the
   expect(jpTypeAtWheelAngle(-2 * Math.PI / 3, THREE_JP).id).toBe('forge');
 });
 
-it('holds every seat once, including both extensions and a central win', () => {
-  const game = new Forge(12);
+it('holds every seat once, after a scout drop and a central win', () => {
+  const game = new Forge(8);
   try {
     const positions: number[] = [];
     for (let step = 0; step < 60 / FORGE.step && !game.finished; step++) {
@@ -26,8 +26,8 @@ it('holds every seat once, including both extensions and a central win', () => {
         expect(game.score.total).toBe(game.landings.reduce((sum, i) => sum + wells[i]!.award, 0));
       }
     }
-    expect(game.landings).toEqual([7, 1, 0, 3, 4, 2]);
-    expect(game.score).toEqual({ jackpot: true, shots: 6, total: 1380 });
+    expect(game.landings).toEqual([10, 1, 12, 0]);
+    expect(game.score).toEqual({ jackpot: true, shots: 4, total: 1380 });
     expect(game.collisions).toBeGreaterThan(0);
     expect(positions.some((y, i) => y > positions[i - 1]! && y < 0.65)).toBe(true);
     const t = game.seconds;
@@ -37,8 +37,8 @@ it('holds every seat once, including both extensions and a central win', () => {
 });
 
 it('preserves physical seats and the remaining shot budget through a restart', () => {
-  const occupied = [3, 7, 0, 5];
-  const f = new Forge(14, occupied);
+  const occupied = [3, 9, 0, 5];
+  const f = new Forge(14, occupied,1200,2);
   try {
     expect(f.score).toEqual({ jackpot: true, shots: 6, total: 1240 });
     expect(f.released).toBe(4);
@@ -53,7 +53,7 @@ it('preserves physical seats and the remaining shot budget through a restart', (
 
 it('allows overlapping drops and a complete non-JP trial with no forced central hit', () => {
   let multiple = false;
-  for (const seed of [0, 2, 3, 4]) {
+  for (const seed of [0, 2, 1, 4]) {
     const f = new Forge(seed);
     try {
       while (!f.finished && !f.stalled) {
@@ -65,4 +65,24 @@ it('allows overlapping drops and a complete non-JP trial with no forced central 
     } finally { f.dispose(); }
   }
   expect(multiple).toBe(true);
+});
+
+it('takes the scout out of play and releases several distinct balls on the same step',()=>{
+  const f=new Forge(5);
+  try {
+    expect(f.scouting).toBe(true);
+    while(f.scouting && !f.stalled) f.step();
+    expect(f.budget).toBe(5);
+    expect(f.score.total).toBe(0);
+    expect(f.landings).toHaveLength(0);
+    while(!f.released && !f.stalled) f.step();
+    expect(f.airborne).toBe(2);
+    expect(f.position(1)!.x - f.position(0)!.x).toBeGreaterThan(2*FORGE.radius);
+  } finally { f.dispose(); }
+  const six=new Forge(0,[],1200,0);
+  try {
+    while(!six.released && !six.stalled) six.step();
+    expect(six.budget).toBe(6);
+    expect(six.airborne).toBe(3);
+  } finally {six.dispose();}
 });

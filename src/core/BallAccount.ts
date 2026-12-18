@@ -99,10 +99,12 @@ export class BallAccount {
   get pendingJpc(): number { return this.totals.pendingJpc; }
 
   jackpot(id: JackpotId): number {
+    if (id === 'star') return JP_BASE.star;
     return JP_BASE[id] + (this.spent - this.totals.jpPaidThrough[id]) / JP_SHOTS_PER_BALL;
   }
 
   lockJackpot(id: JackpotId): JackpotEntry {
+    if (id === 'star') return { amount: JP_BASE.star, claim() {} };
     const paid = this.totals.jpPaidThrough;
     const bonus = Math.floor((this.spent - paid[id]) / JP_SHOTS_PER_BALL);
     const through = paid[id] + bonus * JP_SHOTS_PER_BALL;

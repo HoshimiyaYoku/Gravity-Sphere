@@ -144,7 +144,8 @@ it('counts launched balls only and carries fractions and mid-challenge launches 
   entry.claim();
   const after = reload();
   expect(after.jackpot('ember')).toBe(1201);
-  expect(after.jackpot('star')).toBe(377);
+  expect(after.jackpot('star')).toBe(200);
+  expect(after.lockJackpot('star').amount).toBe(200);
   expect(after.jackpot('forge')).toBe(1202);
   expect(after.net).toBe(2880);
   after.lockJackpot('ember').claim();
@@ -156,7 +157,7 @@ it('starts legacy and invalid JP counters at base without discarding current acc
     jpPaidThrough: { ember: -5, star: 400 } });
   const reload = () => new BallAccount({ getItem: () => json, setItem: (_, value) => { json = value; } });
   const account = reload();
-  expect([account.jackpot('ember'), account.jackpot('star'), account.jackpot('forge')]).toEqual([1200, 375, 1200]);
+  expect([account.jackpot('ember'), account.jackpot('star'), account.jackpot('forge')]).toEqual([1200, 200, 1200]);
   expect([account.available, account.repair]).toEqual([7, 21]);
   account.reserve(1);
   account.launch();
