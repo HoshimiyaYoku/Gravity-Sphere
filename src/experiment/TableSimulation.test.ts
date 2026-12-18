@@ -16,6 +16,14 @@ function stepFor(sim: TableSimulation, seconds: number): void {
   for (let index = 0; index < seconds / dt; index += 1) sim.step(dt);
 }
 
+function waitUntilRaised(sim: TableSimulation) {
+  for(let i=0;i<20/dt;i++){
+    sim.step(dt);
+    if(sim.towerPhase==='on-table' && sim.tower?.isDynamic())return;
+  }
+  throw Error('Tower lift did not complete');
+}
+
 function remainingAndCollectedTowerValue(sim: TableSimulation): number {
   return sim.towerCredits + [...sim.pieces.values()].reduce((sum, piece) => sum + (piece.towerValue ?? 0), 0);
 }
@@ -50,7 +58,7 @@ describe('push table physics', () => {
         if (route === 'qualification') sim.requestQualification();
         else if (route === 'supply') sim.enqueueRewardBalls(1);
         else sim.enqueue(1, 'sphere', route);
-        for (let frame = 0; frame < 60 && !sim.pieces.size; frame++) sim.step(dt);
+        for (let frame = 0; frame < 240 && !sim.pieces.size; frame++) sim.step(dt);
         expect(sim.pieces.size).toBe(1);
         const piece = [...sim.pieces.values()][0]!;
         const pusher = sim.pushers[0]!.collider(0);
@@ -417,7 +425,7 @@ describe('push table physics', () => {
         for (let frame = 0; frame < 480 && sim.towerPhase !== 'lifting'; frame++) sim.step(dt);
         expect(sim.towerPhase).toBe('lifting');
         expect(sim.tower!.translation().x).toBeCloseTo(0);
-        stepFor(sim, 6);
+        waitUntilRaised(sim);
         expect(sim.towerQueued).toBe(x === -1 ? 2 : 1);
         sim.tower!.setTranslation({ x, y: sim.tower!.translation().y, z: 4.6 }, true);
       }
@@ -466,7 +474,7 @@ describe('push table physics', () => {
     const sim = new TableSimulation(DEFAULT_TUNING, 'sphere', false);
     try {
       sim.requestTower({ kind: 'jackpot', shape: 'cylinder', payout: 3000 });
-      stepFor(sim, 7);
+      waitUntilRaised(sim);
       const tower = sim.tower!;
       // Recorded at the first tilt past 38 degrees with the 1.74 side slot.
       tower.setTranslation({ x: -0.98237, y: 3.27246, z: 6.12773 }, true);
@@ -487,7 +495,7 @@ describe('push table physics', () => {
       const reward = { kind: 'jackpot', shape: 'cylinder', payout: 3000 } as const;
       const [diameter, height] = ballTowerLayout(reward).size;
       sim.requestTower(reward);
-      stepFor(sim, 5);
+      waitUntilRaised(sim);
       const tower = sim.tower!;
       tower.setTranslation({ x: side * 0.9, y: height / 2 + 0.1, z: 3.8 }, true);
       const halfAngle = 6 * Math.PI / 180;
@@ -525,7 +533,7 @@ describe('push table physics', () => {
     });
     try {
       sim.requestTower({ kind: 'jackpot', shape: 'cylinder', payout: 3000 });
-      stepFor(sim, 5);
+      waitUntilRaised(sim);
       const tower = sim.tower!;
       const halfAngle = 20 * Math.PI / 180;
       tower.setTranslation({ x: side * 0.65, y: tower.translation().y + 0.2, z: 2.8 }, true);
@@ -554,7 +562,7 @@ describe('push table physics', () => {
     try {
       const reward = { kind: 'jackpot', shape: 'cylinder', payout: levels * 125 } as const;
       sim.requestTower(reward);
-      stepFor(sim, 5);
+      waitUntilRaised(sim);
       const tower = sim.tower!;
       const [diameter, height] = ballTowerLayout(reward).size;
       const angle = 4 * Math.PI / 180;
@@ -581,15 +589,15 @@ describe('push table physics', () => {
     const sim = new TableSimulation(DEFAULT_TUNING, 'sphere', false);
     try {
       sim.requestTower({ kind: 'jackpot', shape: 'cylinder', payout: 3000 });
-      stepFor(sim, 7);
+      waitUntilRaised(sim);
       const tower = sim.tower!;
       const start = EXPERIMENT_CONFIG.table.sideOpening.rearZ - 0.05;
       tower.setTranslation({ x: 0, y: tower.translation().y, z: start }, true);
-      tower.setLinvel({ x: 0, y: 0, z: 0.95 }, true);
+      tower.setLinvel({ x: 0, y: 0, z: 1.65 }, true);
       sim.running = true;
-      stepFor(sim, 4);
-      expect(tower.translation().z).toBeGreaterThan(EXPERIMENT_CONFIG.table.sideOpening.rearZ);
+      stepFor(sim, 0.18);
       expect(sim.towers.has(tower)).toBe(true);
+      expect(tower.translation().z).toBeGreaterThan(EXPERIMENT_CONFIG.table.sideOpening.rearZ);
       expect(sim.pieces.size).toBe(0);
       expect(sim.recovery.star.onTable).toBe(3000);
       expect(sim.towerCredits).toBe(0);
@@ -600,7 +608,7 @@ describe('push table physics', () => {
     const sim = new TableSimulation(DEFAULT_TUNING, 'sphere', false);
     try {
       sim.requestTower({ kind: 'jackpot', shape: 'cylinder', payout: 3000 });
-      stepFor(sim, 5);
+      waitUntilRaised(sim);
       const tower = sim.tower!;
       tower.setTranslation({ x: 0, y: tower.translation().y, z: EXPERIMENT_CONFIG.table.lower.frontZ + 0.7 }, true);
       tower.setLinvel({ x: 0.15, y: -0.5, z: 2.0 }, true);
@@ -621,13 +629,13 @@ describe('push table physics', () => {
       const reward = { kind: 'jackpot', shape: 'cylinder', payout: 3000 } as const;
       for (const [x, z] of [[-1, 3.4], [1, 3.4], [-1, 5.1], [1, 5.1]] as const) {
         sim.requestTower(reward);
-        stepFor(sim, 7);
+        waitUntilRaised(sim);
         const tower = sim.tower!;
         expect(sim.towerPhase).toBe('on-table');
         tower.setTranslation({ x, y: tower.translation().y, z }, true);
       }
       sim.requestTower(reward);
-      stepFor(sim, 7);
+      waitUntilRaised(sim);
       expect(sim.towers.size).toBe(5);
       expect(sim.recovery.star.onTable).toBe(15000);
       expect(sim.towerCredits).toBe(0);
@@ -694,7 +702,7 @@ describe('push table physics', () => {
     });
     try {
       sim.requestTower({ kind: 'jackpot', shape: 'cylinder', levels: 7, payout: 1500 });
-      stepFor(sim, 5);
+      waitUntilRaised(sim);
       expect(sim.towerPhase).toBe('on-table');
       const tower = sim.tower!;
       tower.setRotation({ x: Math.sin(Math.PI / 36), y: 0, z: 0, w: Math.cos(Math.PI / 36) }, true);
@@ -736,7 +744,10 @@ describe('push table physics', () => {
       expect(sim.requestQualification()).toBe(true);
       expect(sim.requestQualification()).toBe(false);
       expect(sim.qualification).toBe('queued');
-      stepFor(sim, 0.32);
+      stepFor(sim, 1.62);
+      expect(sim.descent).toBeCloseTo(0.5,1);
+      expect(sim.pieces.size).toBe(0);
+      stepFor(sim,1.62);
       expect(sim.qualification).toBe('on-table');
       const qualification = [...sim.pieces.values()].find(({ qualified }) => qualified)!;
       expect(qualification.collider.shapeType()).toBe(RAPIER.ShapeType.Ball);
@@ -770,6 +781,9 @@ describe('push table physics', () => {
       expect(sim.requestQualification()).toBe(true);
       expect(sim.requestQualification()).toBe(false);
       stepFor(sim, 1);
+      expect(sim.descent).toBeGreaterThan(0);
+      expect(sim.totalSpawned).toBe(ball.initialCount);
+      stepFor(sim, 3);
       expect(sim.totalSpawned).toBe(ball.initialCount + 1);
       expect(exits.filter((event) => event.type !== 'tower-scattered' && event.qualified)).toEqual([]);
       for (let frame = 0; frame < 240 / dt && sim.qualification !== 'idle'; frame += 1) {

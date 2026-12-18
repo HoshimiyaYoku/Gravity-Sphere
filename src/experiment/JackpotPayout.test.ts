@@ -56,15 +56,17 @@ it('waits for the real lift and does not create a second tower or credit it', ()
   } finally { sim.dispose(); }
 });
 
-it('delivers a full 1200 ball jackpot with the production table and capacity', () => {
+it.each(['ember','forge'] as const)('delivers all 1200 %s balls with the production table and capacity', id => {
   const sim = new TableSimulation(DEFAULT_TUNING,'sphere',true);
   try {
-    sim.launchJackpot({id:'ember',amount:1200});
+    sim.launchJackpot({id,amount:1200});
     for (let i=0;i<7200 && sim.payout;i++) sim.step(dt);
-    console.info('Ember payout',sim.seconds,sim.peakActive,sim.recovery.ember);
+    console.info(id,'payout',sim.seconds,sim.peakActive,sim.recovery[id]);
     expect(sim.payout).toBeUndefined();
     expect(sim.totalSpawned).toBe(1440);
-    expect(sim.recovery.ember.pending).toBe(0);
+    expect(sim.recovery[id].pending).toBe(0);
+    expect(sim.recovery[id].escaped).toBe(0);
+    expect(sim.recovery[id].released).toBe(1200);
     expect(sim.peakActive).toBeLessThanOrEqual(DEFAULT_TUNING.activeLimit);
   } finally { sim.dispose(); }
 },90000);

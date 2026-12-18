@@ -5,7 +5,7 @@ import { DEFAULT_TUNING, EXPERIMENT_CONFIG } from '../config/experiment';
 import type { OpeningRack } from './OpeningRack';
 import { SeededRandom } from '../core/SeededRandom';
 import { SettlementLedger } from '../core/SettlementLedger';
-import { FIRST_WAVE, JackpotPayout, PORT_Y, PORT_Z, type JackpotAward } from './JackpotPayout';
+import { FIRST_WAVE, FOUNDRY_Y, FOUNDRY_RADIUS, PORTS, JackpotPayout, PORT_Y, PORT_Z, type JackpotAward } from './JackpotPayout';
 import type { DeckPlay } from './DeckPlay';
 import { JackpotRecovery } from './JackpotRecovery';
 import type { MiniGameBall } from '../draw/miniGameDraw';
@@ -153,11 +153,15 @@ export class TableSimulation {
   private readonly portShape = new RAPIER.Ball(ball.radius + 0.012);
   private readonly releaseJackpotBall = (x: number, wave: number) => {
     if (this.pieces.size >= this.feedLimit(this.extraCapacity ? DEFAULT_TUNING.activeLimit : 0)) return false;
-    const z = PORT_Z + 0.15 * Math.sin(wave * 1.7);
-    if (this.world.intersectionWithShape({x, y:PORT_Y, z}, {x:0,y:0,z:0,w:1}, this.portShape)) return false;
+    const nozzle=this.payout!.id==='forge';
+    const angle=2*Math.PI*PORTS.indexOf(x)/PORTS.length;
+    const y=nozzle?FOUNDRY_Y:PORT_Y;
+    if(nozzle)x=FOUNDRY_RADIUS*Math.cos(angle);
+    const z = PORT_Z + (nozzle?FOUNDRY_RADIUS*Math.sin(angle):0.15*Math.sin(wave*1.7));
+    if (this.world.intersectionWithShape({x, y, z}, {x:0,y:0,z:0,w:1}, this.portShape)) return false;
     const jackpot = this.recovery[this.payout!.id];
-    this.createPiece(x, PORT_Y - ball.radius, z, 'sphere', {
-      velocity: { x: 0.22 * Math.sin(wave + x), y: -2.65, z: 0.67 + 0.4 * Math.cos(wave + x) }, jackpot,
+    this.createPiece(x, y - ball.radius, z, 'sphere', {
+      velocity: nozzle ? {x:1.58*Math.cos(angle),y:1.28+0.39*Math.sin(wave*2.4),z:1.09*Math.sin(angle)+0.05} : { x: 0.22 * Math.sin(wave + x), y: -2.65, z: 0.67 + 0.4 * Math.cos(wave + x) }, jackpot,
     });
     jackpot.pending--;
     return true;
@@ -267,7 +271,11 @@ export class TableSimulation {
       this.liftSeconds += dt;
       const layout = ballTowerLayout(this.activeTowerReward!);
       const [x, y, z] = layout.center;
-      const progress = Math.min(1, this.liftSeconds / 1.25);
+      // The ram advances once per ring. Rest briefly on the ratchet before the next stroke.
+      const levels=towerLevels(this.activeTowerReward!);
+      const stroke=this.liftSeconds/(0.44+0.9/levels);
+      const phase=Math.min(1,(stroke%1)/0.74);
+      const progress=Math.min(1,(Math.floor(stroke)+phase*phase*(3-2*phase))/levels);
       this.tower!.setNextKinematicTranslation({ x, y: y - layout.size[1] * (1 - progress), z });
       if (progress === 1 && this.tower!.translation().y >= y - 0.0001) {
         this.tower!.setBodyType(RAPIER.RigidBodyType.Dynamic, true);
@@ -379,10 +387,12 @@ export class TableSimulation {
     }
   }
 
+  private goldAt=0;
+  get descent(){ return this.qualification==='queued' && this.goldAt ? Math.min(1,(this.seconds-this.goldAt)/3.2) : -1; }
   requestQualification(): boolean {
     if (this.qualification !== 'idle' || this.stressTotal) return false;
     this.qualification = 'queued';
-    this.feedReadyAt.magazine = Math.max(this.feedReadyAt.magazine, this.seconds + 0.28);
+    this.goldAt=0;
     this.feedOrders.push({ route: 'magazine', remaining: 1, shape: 'qualification' });
     return true;
   }
@@ -531,6 +541,10 @@ export class TableSimulation {
       count = Math.min(order.remaining, stressBatchSize, limit - this.pieces.size);
       this.feedStress(order, count);
     } else if (route === 'magazine') {
+      if(order.shape==='qualification') {
+        if(!this.goldAt)this.goldAt=this.seconds;
+        if(this.descent<1)return false;
+      }
       const { x, y, z } = SPECIAL_PORT;
       const radius = order.shape === 'qualification' ? PIECES.qualification.clearance : PIECES.reward.clearance;
       if (this.world.intersectionWithShape({x,y,z}, {x:0,y:0,z:0,w:1}, new RAPIER.Ball(radius + 0.02))) return false;

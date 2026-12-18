@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CURTAIN, PORT_Y, PORT_Z, PORTS, type JackpotPayout } from '../experiment/JackpotPayout';
+import { CURTAIN, FOUNDRY_Y, FOUNDRY_RADIUS, PORT_Z, PORTS, type JackpotPayout } from '../experiment/JackpotPayout';
 import type { CabinetShow } from './CabinetShow';
 
 const tau = 2*Math.PI;
@@ -115,9 +115,10 @@ export class JackpotStage {
     lathe(this.dispenser,night,0.36,0.52,0.3,0.46);
     lathe(this.dispenser,this.ice,0.54,0.55,0.55,0.105);
     lathe(this.dispenser,this.gold,0.64,0.41,0.6,0.1);
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(3.58,0.17,0.44),this.gold);
-    bar.position.y=0.155;
-    this.dispenser.add(bar,this.ports,this.crucible);
+    lathe(this.dispenser,this.gold,0.06,0.64,0.53,0.26);
+    lathe(this.dispenser,night,-0.24,0.48,0.24,0.38);
+    halo(this.dispenser,this.ice,0.52,0.065);
+    this.dispenser.add(this.ports,this.crucible);
     this.crucible.position.y=0.87;
     this.crucible.add(this.furnace);
     const rim = halo(this.crucible,this.gold,0.74,0.105);
@@ -136,7 +137,11 @@ export class JackpotStage {
     }
     this.crucible.add(seats,cores);
     this.group.add(this.seals,this.embers,this.constellations);
-    PORTS.forEach((x,i)=>this.ports.setMatrixAt(i,new THREE.Matrix4().makeTranslation(x,0,0)));
+    PORTS.forEach((_,i)=>{
+      const a=tau*i/PORTS.length;
+      this.ports.setMatrixAt(i,new THREE.Matrix4().makeRotationY(-a).multiply(new THREE.Matrix4().makeRotationZ(-1.02))
+        .setPosition(FOUNDRY_RADIUS*Math.cos(a),0,FOUNDRY_RADIUS*Math.sin(a)));
+    });
     this.group.add(this.planet,this.orbit,this.ship,this.dispenser,this.sparks,this.hoops,this.chips,this.rays,this.aura);
     for (const mesh of [this.sparks,this.hoops,this.chips,this.rays,this.seals,this.embers,this.constellations]) {
       mesh.frustumCulled=false;
@@ -176,7 +181,8 @@ export class JackpotStage {
     this.aura.material.opacity = scale*(0.45+power*0.48);
     this.seals.visible = this.embers.visible = ember;
     if (ember) {
-      this.planet.position.set(-4.4*(1-enter),y+1.48*(1-enter),z-2.9*(1-enter));
+      const crates=payout.amount>=300?1-ease((payout.sent-300)/86):0;
+      this.planet.position.set(-4.4*(1-enter),y+1.48*(1-enter)+1.52*crates,z-2.9*(1-enter)-crates);
       this.planet.rotation.y=flow*0.72;
       this.planet.scale.setScalar(scale*(1.16-0.79*open-0.33*payout.sent/payout.amount+power*0.076));
       this.orbit.position.copy(this.planet.position);
@@ -207,15 +213,15 @@ export class JackpotStage {
       this.ship.scale.setScalar(1-depart);
       this.ship.rotation.z = 0.32*(1-enter)-0.26*depart;
       this.rotor.rotation.y=flow*0.98;
-      this.dispenser.position.set((1-enter)*5.8,THREE.MathUtils.lerp(4.36,PORT_Y+0.23,ease((t-1.6)/0.88)),z-2.3*(1-enter));
-      this.dispenser.scale.set((0.12+0.88*open)*(1-exit),0.91*(1-exit),1);
+      this.dispenser.position.set((1-enter)*5.8,THREE.MathUtils.lerp(4.36,FOUNDRY_Y,ease((t-1.6)/0.88)),z-2.3*(1-enter));
+      this.dispenser.scale.setScalar((0.25+0.75*open)*(1-exit));
       this.crucible.scale.setScalar(ease((t-2.28)/0.95));
       this.crucible.rotation.z=flow*0.95;
       this.furnace.rotation.y=flow*1.3;
       this.furnace.scale.setScalar(0.85+0.33*strike);
       this.furnace.material.color.setHSL(0.059+0.048*strike,1,0.56+strike*0.22);
     }
-    this.rays.visible = !star && open>0 && !payout.finale;
+    this.rays.visible = ember && open>0 && !payout.finale;
     if (this.rays.visible) {
       this.rays.material.opacity = (0.095+power*0.11+strike*0.2)*open;
       PORTS.forEach((px,i)=>{
