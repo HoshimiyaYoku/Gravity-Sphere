@@ -48,3 +48,4 @@
 
 本轮桌面 Chrome 检查触发挑战、镜头、手机尺寸布局与星炉回台，另做 Web Audio 离线输出测试。没有在手机扬声器上听音，也没有用新版完成新的半小时真机验收。下一步重点记录两印末球比例、绿印助力的实际贡献、三种 JP 的发奖队列和回收情况。
 
+2026-12-19 线上复核通过。[试玩 1d3b6b7](https://hoshimiyayoku.github.io/gravity-sphere-playtest/?v=1d3b6b7) 对应[源码 46b11ed](https://github.com/HoshimiyaYoku/Gravity-Sphere/tree/46b11ed1478c87c333f2e0d6d38db23b38e4012a)。独立 Chrome 会话复测选台、6 球扣账、配重盘、余烬派发期间禁止新抽选，以及新旧余烬、星轨、星炉入口。21 个发布文件逐字节匹配生产构建。
