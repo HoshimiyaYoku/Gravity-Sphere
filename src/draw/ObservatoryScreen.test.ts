@@ -23,7 +23,8 @@ function instrument(reducedMotion = false) {
   vi.stubGlobal('document', { createElement() { return { getContext() { return Object.assign(ctx, { canvas: this }); } }; } });
   vi.stubGlobal('window', { matchMedia: () => ({ matches: reducedMotion }) });
   const map = new THREE.CanvasTexture();
-  const mini = { base: map, low: new THREE.CanvasTexture(), high: new THREE.CanvasTexture() };
+  const faces=()=>Array.from({length:3},()=>new THREE.CanvasTexture());
+  const mini = { base: faces(), low: faces(), high: faces() };
   const screen = new ObservatoryScreen({ mini, balance: map, jp: map });
   labels.length = 0;
   return { screen, labels, mini };
@@ -119,7 +120,7 @@ it('follows physical draw cues and lets a grand award decay back to the current 
   screen.setWheelAngle(0.5, true);
   screen.tick(0.1);
   expect(screen.show.mode).toBe('locked');
-  screen.setChallengeProgress('star', 375);
+  screen.setChallengeProgress('star', 200);
   screen.show.celebrate(true);
   screen.tick(0.1);
   expect(screen.show.mode).toBe('grand');
@@ -185,7 +186,7 @@ it('shows the paid amount separately from the upgraded pocket on the star readou
   screen.setStarPockets(draw.pockets, 0);
   screen.setChallengeProgress('star', draw.balls, 0, gained);
   screen.renderIfDirty();
-  expect(labels).toContain('塔内 395/3000 球　落入 1 号孔 · +20 球');
+  expect(labels).toContain('塔内 220/3000 球　落入 1 号孔 · +20 球');
   expect(labels).toContain('+70');
   expect(labels.filter(label => label === '收塔')).toHaveLength(2);
 });
@@ -195,8 +196,8 @@ it('sounds each displayed sector transition once, including wraparound, leaving 
   const hit = vi.fn();
   screen.onSectorChange = hit;
   screen.setDial('mini');
-  const step = Math.PI / 12;
-  for (const index of [23.2, 23.4, 23.51, 0.3, 0.6]) screen.setWheelAngle(index * step, false);
+  const step = Math.PI / 4;
+  for (const index of [7.2, 7.4, 7.51, 0.3, 0.6]) screen.setWheelAngle(index * step, false);
   screen.setWheelAngle(0.61 * step, true);
   expect(hit).toHaveBeenCalledTimes(2);
   expect(screen.group.getObjectByName('单孔轮盘')!.rotation.z).toBe(0.61 * step);
@@ -295,8 +296,8 @@ it('shows ×2 from the first launch, even in reduced motion, and clears it on th
 
 it('shows each independent purple angle and clears companions before JP', () => {
   const { screen, labels } = instrument();
-  screen.setDial('mini');
-  screen.setWheelAngle(0, true, [Math.PI, Math.PI / 4]);
+  screen.setDial('mini','base',[0,1,2]);
+  screen.setWheelAngle(0, true, [Math.PI, Math.PI / 2]);
   screen.renderIfDirty();
   expect(labels).toEqual(expect.arrayContaining(['点火 +1', '点火 +2', '探索球']));
   const lane = screen.group.getObjectByName('共振盘2')!;
@@ -309,15 +310,15 @@ it('shows each independent purple angle and clears companions before JP', () => 
 
 it('switches the face, two companion maps and labels together, without carrying them into a trip', () => {
   const { screen, labels, mini } = instrument();
-  const step = Math.PI / 12;
+  const step = Math.PI / 4;
   for (const band of ['high', 'low', 'base'] as const) {
     labels.length = 0;
-    screen.setDial('mini', band);
-    screen.setWheelAngle(step, true, [step * 11, step * 17]);
+    screen.setDial('mini', band, [0,1,2]);
+    screen.setWheelAngle(step, true, [step, step * 3]);
     screen.renderIfDirty();
-    for (const name of ['单孔轮盘', '共振盘2', '共振盘3']) {
+    for (const [i,name] of ['共振盘2', '共振盘3','单孔轮盘'].entries()) {
       const mesh = screen.group.getObjectByName(name) as THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
-      expect(mesh.material.map).toBe(mini[band]);
+      expect(mesh.material.map).toBe(mini[band][i]);
     }
     expect(labels.filter(label => label === (band === 'high' ? '点火 +1' : '20 球'))).toHaveLength(3);
   }

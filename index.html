@@ -53,6 +53,7 @@
           <img src="./src/art/icons/tower.svg" alt="" />
           <span id="lift-title"></span><strong id="lift-value"></strong><span id="lift-height"></span>
         </div>
+        <div id="star-focus" hidden></div>
         <button type="button" id="deck-hint" hidden data-drawer="mechanics" aria-haspopup="dialog" title="双层玩法与试运转">
           <span id="stamp-current"></span><span id="trial-current"></span>
         </button>
@@ -142,20 +143,20 @@
         </div>
         <div class="drawer-body">
           <section id="mechanics" hidden>
-            <h3>上层蓄流 · 下层回收</h3>
+            <h3>遗迹委托 · 正面亮灯接球</h3>
             <p id="deck-crossings"></p>
-            <label><input type="checkbox" id="deck-spill" checked /> A　引水轮 · 双渠放流</label>
+            <label><input type="checkbox" id="deck-spill" /> 旧版双渠闸门（默认关闭）</label>
             <p id="spill-tally"></p>
             <p>左右各有一块翻板。槽内达到 6 颗后，同侧下一批首球发出就开闸。可以等下层推块靠近目标再投，也可以让自动投球交替放流。满槽等两圈会自开，中央一直畅通。</p>
-            <label><input type="checkbox" id="deck-stamp" checked /> B　定星环 · 遗迹拓印</label>
+            <label><input type="checkbox" id="deck-stamp" checked /> 绿印护送 · 限投 300 颗</label>
             <p id="stamp-tally"></p>
-            <p>实投 48 颗点亮印环。下层推块伸出时，穿过印环的第一颗合格普通球会带上绿印。推下正面额外从上轨补 3 颗，侧漏就失去这次补给。印环左右轮换，等待和运送时不累积，关掉后在途球仍会结算。</p>
-            <label><input type="checkbox" id="deck-trials" checked /> C　观测站 · 修复试运转</label>
+            <p>实投 48 颗点亮印环。下层推块伸出时，穿过印环的第一颗合格普通球会带上绿印。从盖印开始，最多再投 300 颗，把它推下正面就从上轨补 30 颗，并让下次余烬集齐两印后多亮一格。助力最多存一次，直接试玩也会使用。停手不扣次数。侧漏或超额只失去这次奖励。关掉功能后在途球仍照常判定。</p>
+            <label><input type="checkbox" id="deck-trials" checked /> 观测站 · 亮灯任务</label>
             <p id="trial-tally"></p>
-            <p>每修复一件遗迹解锁对应任务，首次完成会保存在本机。现在就能练习任意一项，投球照常消耗，练习不记首通。切换练习会重置正在进行的任务步骤，完成后自动返回。</p>
+            <p>下层前沿金灯是目标，青灯表示已经点亮。每修复一件遗迹解锁对应任务，首次完成会保存在本机。现在就能练习任意一项，投球照常消耗，练习不记首通。切换练习会重置正在进行的任务步骤，完成后自动返回。</p>
             <div id="trial-list"></div>
             <button id="trial-return" type="button" class="button" hidden>退出练习</button>
-            <p>三个玩法可单独开关。换台重置放流、拓印和任务步骤。JP 发奖和升塔时两渠直通，暂停新拓印和任务判定。</p>
+            <p>三个玩法可单独开关。换台重置放流、绿印、余烬助力和任务步骤。JP 发奖和升塔时两渠直通，暂停新拓印和任务判定。</p>
           </section>
           <section id="settings">
             <h3>画面与声音</h3>
@@ -180,7 +181,7 @@
               <label for="music-preview">配乐试听 · 10 秒</label>
               <select id="music-preview">
                 <option value="">跟随机台</option>
-                <option value="idle">星仪待机</option>
+                <option value="idle">星穹小步舞曲</option>
                 <option value="draw">遗迹航向</option>
                 <option value="rim">贴孔回旋</option>
                 <option value="ember">余烬行进曲</option>
@@ -218,16 +219,16 @@
             <h3>探索指南</h3>
             <p id="navigation-guide">金色资格球从正面推出后，遗迹航向盘等分为余烬、星轨和星炉三种 JP。</p>
             <p>橙色配重球每从正面推出三颗，启动一次配重机关盘。六格中星泉瀑布、潮汐迷宫各两格，另两格为 60 球和塔值 +100。穿孔时指针选中机关，随即进入挑战。</p>
-            <p id="trial-hint">星炉由实体球落槽计奖，中央为 JP，绿色孔追加一球。瀑布收集五颗蓝球，金球定倍率。迷宫进金槽可续轮。奖球从上轨回台，正面落下才入账。独立试玩共用本机账户。</p>
+            <p id="trial-hint">星炉首颗流星落孔抽 3～6 球，5 球双发，6 球三发。换盘后按实体球落槽计奖，中央为 JP，绿色孔追加一球。瀑布收集五颗蓝球，金球定倍率。迷宫进金槽可续轮。奖球从上轨回台，正面落下才入账。独立试玩共用本机账户。</p>
             <p id="mini-charge-hint" class="debug-note"></p>
-            <p class="debug-note">蓝球推到正面可探索遗迹。紫球最多三盘同抽，点火满三格送实体资格球。</p>
+            <p class="debug-note">蓝球推到正面可探索遗迹。紫球轮换三个八格盘，点火满三格送实体资格球。余烬从 5 球开始，集齐 3 枚火印中 JP。每印多亮两格，青色 +1 可各续球一次。球奖一直累加。旧版三段只供对照。星轨亮蓝、绿、紫、金表示孔值递增，橙色收塔。</p>
             <details class="supply-guide">
               <summary>查看炉芯补给表</summary>
               <p class="debug-note">补给与星盘随本次游玩的投入和近期回收变化。满格时确定补给，开抽时锁定整局奖格。刷新会重开节奏，账户、修复、点火、紫球连空和未启动的资格保留。台面、进行中的挑战和未发完的奖球会重置。</p>
               <p class="debug-note">三套补给表按相同顺序列出。紫球 20/25/33%，蓝球 4/5/8%，橙球 8%。普通补给 3 球占 25/19/8%，6 球占 20/20/18%，10 球占 15%，20 球占 6%，50 球占 2/2/4%。</p>
               <p class="debug-note">蓝色探索球从正面推出后，等概率开启星桥寻宝或双星共鸣。每轮穿孔锁定球数，命中箭头桥墩或双星绿弧可续抽，首轮有 1、3 或 5 格可续，第二轮固定 3 格，最多三轮。普通局共奖 3～300 球。开局有 1/16 机会点亮 ×2，整局翻倍。</p>
               <p class="debug-note">光球越靠近桥心、双星越接近重合，移动越快，高奖停留越短。前两轮都拿最高分，末轮正中金线才能拿满。金线占中心格宽度的 1/6。计入开局翻倍，600 球的理论机会约为星桥 1/80,297、双星 1/120,294。</p>
-              <p class="debug-note">紫球推出后开高速星盘，最多三盘独立转动，穿孔同时锁定。24 格中，20 球有 8/5/2 格，30、50、100 球分别有 4、3、1 格。点火 +1 有 2/5/8 格，+2 有 1 格。塔 +50 有 2 格，+100 有 1 格，配重球、探索球各 1 格。点火满三格发资格球，溢出保留。</p>
+              <p class="debug-note">紫球按点火盘、筑塔盘、探险盘轮换，每盘 8 格。最多三盘独立转动，穿孔同时锁定。三盘合计 24 格中，20 球有 8/5/2 格，30、50、100 球分别有 4、3、1 格。点火 +1 有 2/5/8 格，+2 有 1 格。塔 +50 有 2 格，+100 有 1 格，配重球、探索球各 1 格。点火满三格发资格球，溢出保留。</p>
             </details>
             <p id="energy-result" class="debug-note" role="status"></p>
             <section class="source-info">
@@ -272,7 +273,7 @@
               <div><dt>补球</dt><dd id="account-top-ups">0</dd></div>
               <div><dt>净输赢</dt><dd id="account-net">0</dd></div>
             </dl>
-            <p id="jp-guide" class="debug-note">每实投 1 球，三项 JP 各涨 0.01。开抽锁定整球数，星轨计入起塔值。中奖后保留小数和新投入，未中奖继续累积。独立试玩共用奖池。</p>
+            <p id="jp-guide" class="debug-note">每实投 1 球，余烬与星炉各涨 0.01，开抽锁定整球数。星轨固定 200 起塔，靠落孔增值。中奖后保留小数和新投入，未中奖继续累积。独立试玩共用奖池。</p>
             <div class="repair">
               <label for="repair-progress" id="repair-status">古代核心修复</label>
               <progress id="repair-progress"></progress>
@@ -299,7 +300,8 @@
             </div>
             <h3>挑战与机关</h3>
             <div id="test-picks" class="test-grid">
-              <button id="test-ember" class="button" type="button">余烬三段 JP</button>
+              <button id="test-ember" class="button" type="button">熔芯追击 · 余烬 JP</button>
+              <button id="test-classic" class="button" type="button">旧版余烬 · 三段对照</button>
               <button id="test-star" class="button" type="button">星轨叠塔 JP</button>
               <button id="test-ring" class="button" type="button">单孔星图轮盘</button>
               <button id="test-restore" class="button" type="button">修复预览</button>

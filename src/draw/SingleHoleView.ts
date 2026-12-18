@@ -128,9 +128,9 @@ export class SingleHoleView {
   private readonly ball: THREE.Mesh<THREE.SphereGeometry, THREE.MeshStandardMaterial>;
   readonly screen = new ObservatoryScreen({
     mini: {
-      low: dialTexture(dialSectors.mini.low),
-      base: dialTexture(dialSectors.mini.base),
-      high: dialTexture(dialSectors.mini.high),
+      low: dialSectors.mini.low.map(dialTexture),
+      base: dialSectors.mini.base.map(dialTexture),
+      high: dialSectors.mini.high.map(dialTexture),
     },
     balance: dialTexture(dialSectors.balance),
     jp: dialTexture(dialSectors.jp),
@@ -256,8 +256,8 @@ export class SingleHoleView {
     this.screen.setStarPockets(amounts, lastPocket);
   }
 
-  setDial(mode: Dial | Trip | 'idle', band: PrizeBand = 'base'): void {
-    this.screen.setDial(mode, band);
+  setDial(mode: Dial | Trip | 'idle', band: PrizeBand = 'base', faces?:readonly number[]): void {
+    this.screen.setDial(mode, band, faces);
   }
 
   setChallengeProgress(id: JpId, count: number, pocket?: number, gained?: number): void {

@@ -72,7 +72,20 @@ export const BALANCE_DRAW_OPTIONS = [
   { kind: 'tower', amount: 100, color: 0xcc965d, label: '塔 +100' },
 ] as const satisfies readonly (MiniDrawOutcome | Mechanism)[];
 
-export const MINI_SECTOR_ANGLE = 2 * Math.PI / MINI_DRAW_OPTIONS.length;
+// Each row uses eight distinct cells of the original pool. All 24 occur once per full circuit.
+export const PURPLE_NAMES = ['点火盘','筑塔盘','探险盘'] as const;
+const groups = [
+  [0,1,5,2,12,4,9,6],
+  [7,8,16,11,18,13,22,14],
+  [3,17,15,19,21,20,10,23],
+] as const;
+const split = (band: PrizeBand) => groups.map(row => row.map(i=>MINI_BOARDS[band][i]!));
+export const PURPLE_DIALS = {low:split('low'),base:split('base'),high:split('high')};
+export const PURPLE_SLOTS = groups[0].length;
+export const MINI_SECTOR_ANGLE = 2 * Math.PI / PURPLE_SLOTS;
+export function purpleFaces(start:number,count:number) {
+  return Array.from({length:count},(_,i)=>(start+i)%groups.length);
+}
 export type MiniDrawOption = Exclude<(typeof MINI_DRAW_OPTIONS | typeof BALANCE_DRAW_OPTIONS)[number], Mechanism>;
 
 /** The pointer sits above the center of sector zero at a wheel angle of zero. */
@@ -82,5 +95,5 @@ export function indexAtWheelAngle(angle: number, sectors: number): number {
 }
 
 export function miniDrawIndexAtWheelAngle(angle: number): number {
-  return indexAtWheelAngle(angle, MINI_DRAW_OPTIONS.length);
+  return indexAtWheelAngle(angle, PURPLE_SLOTS);
 }

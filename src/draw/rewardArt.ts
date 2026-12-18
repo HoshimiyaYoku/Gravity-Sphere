@@ -9,7 +9,7 @@ import tokenUrl from '../art/icons/token.svg';
 import towerUrl from '../art/icons/tower.svg';
 import starUrl from '../art/icons/jackpot-star.svg';
 import { JP_TYPES } from './JpTypeDraw';
-import { BALANCE_DRAW_OPTIONS, MINI_BOARDS, type energyDraw, type Mechanism, type MiniDrawOption } from './miniGameDraw';
+import { BALANCE_DRAW_OPTIONS, PURPLE_DIALS, type energyDraw, type Mechanism, type MiniDrawOption } from './miniGameDraw';
 
 export const rewardIcons = { ember, starTrack, forge, maze, waterfall, sphere: sphereUrl, ring: ringUrl, token: tokenUrl, tower: towerUrl, star: starUrl };
 export type RewardIcon = keyof typeof rewardIcons;
@@ -31,9 +31,9 @@ function rewardSector(option: MiniDrawOption | Mechanism): DialSector {
 
 export const dialSectors = {
   mini: {
-    low: MINI_BOARDS.low.map(rewardSector),
-    base: MINI_BOARDS.base.map(rewardSector),
-    high: MINI_BOARDS.high.map(rewardSector),
+    low: PURPLE_DIALS.low.map(row=>row.map(rewardSector)),
+    base: PURPLE_DIALS.base.map(row=>row.map(rewardSector)),
+    high: PURPLE_DIALS.high.map(row=>row.map(rewardSector)),
   },
   balance: BALANCE_DRAW_OPTIONS.map(rewardSector),
   jp: JP_TYPES.map(({ label, id }): DialSector => ({

@@ -114,7 +114,7 @@ async function boot(): Promise<void> {
   showPurple();
   const jackpotMeters = THREE_JP.map(({ id }) => ({ id, meter: element('jp-' + id) }));
   function updateJackpots() {
-    for (const { id, meter } of jackpotMeters) meter.textContent = account.jackpot(id).toFixed(2);
+    for (const { id, meter } of jackpotMeters) meter.textContent = account.jackpot(id).toFixed(id === 'star' ? 0 : 2);
   }
   updateJackpots();
   const repairStatus = element('repair-status');
@@ -192,6 +192,7 @@ async function boot(): Promise<void> {
   });
   soundButton.addEventListener('click', () => {
     audio.toggleMute();
+    syncImpactAudio();
     showSoundSetting();
   });
   showSoundSetting();
@@ -281,7 +282,7 @@ async function boot(): Promise<void> {
     }
     if (event.type === 'settled') {
       if (event.outlet === 'front') {
-        void audio.play('catch');
+        audio.impact('tray');
         experiment.cabinet.screen.show.pulse = 1;
       }
       if (event.towerValue !== undefined) {
@@ -431,7 +432,7 @@ async function boot(): Promise<void> {
         : button.disabled ? '抽选中' : '启动试玩';
       if (action.textContent !== hint) action.textContent = hint;
     }
-    for (const id of ['test-ember', 'test-star', 'test-ring', 'test-balance', 'test-triple', 'test-bridge', 'test-resonance', 'test-double']) {
+    for (const id of ['test-ember','test-classic', 'test-star', 'test-ring', 'test-balance', 'test-triple', 'test-bridge', 'test-resonance', 'test-double']) {
       element<HTMLButtonElement>(id).disabled = stressMode || snapshot.paused || !jpc.idle || experiment.cabinet.screen.drawHeld;
     }
     element<HTMLButtonElement>('test-chest').disabled = stressMode || vault.opening || !!payout;
@@ -480,7 +481,10 @@ async function boot(): Promise<void> {
     const current = jpc.idle ? '' : element('jpc-status').textContent || '';
     setReadout('current-status', current);
     const lifting = experiment.cabinet.screen.drawHeld;
-    deckPanel.update(experiment.deck, snapshot.paused || seats.browsing || !!tour || lifting || !!payout, lifting || !!payout);
+    deckPanel.update(experiment.deck, jpc.shot==='ember' || jpc.shot==='forge' || snapshot.paused || seats.browsing || !!tour || lifting || !!payout, lifting || !!payout);
+    const focus=experiment.jackpotBoards.star.readout;
+    element('star-focus').hidden=!focus || jpc.shot!=='star' || lifting || !!payout || snapshot.paused;
+    if(focus) setReadout('star-focus',focus);
     const liftLabel = lifting ? (jpc.idle ? '升塔演出' : '抽选暂停') + (experiment.risingTower ? ' · 金球推出正面后入账' : ' · 镜头返回中') : '';
     const delivery = payout && (payout.finale ? '发奖完成' : payout.id === 'star' ? '升塔中' : '已发 ' + payout.sent + ' 球');
     if (payout) {
@@ -510,6 +514,7 @@ async function boot(): Promise<void> {
   const experiment = new PushTableExperiment(element<HTMLCanvasElement>('scene'), {
     deck: deckPanel.config,
     onSnapshot: updatePanel,
+    onLip: () => { if (!stressMode) audio.impact('lip'); },
     onOrbit: () => { stopTour(false); reflectCamera('free'); },
     onEvent: appendEvent,
     onPlayerLaunch: () => {
@@ -553,7 +558,10 @@ async function boot(): Promise<void> {
       }
       if (plate.hidden === !!tower) plate.hidden = !tower;
       if (!held) miniCooldown = Math.max(0, miniCooldown - Math.min(seconds, 0.1));
-      jpc.tick(seconds);
+      // A short launch hold during the guided move keeps even the fastest landing visible.
+      if (!experiment.enteringHall) jpc.tick(seconds);
+      experiment.hallScore=jpc.hallScore;
+      if(jpc.shot==='star') setReadout('star-focus',experiment.jackpotBoards.star.readout);
       if (held || experiment.payout) {
         showCharge(Math.min(miniCharge, MINI_DRAW_CHARGE), Math.ceil(miniCooldown));
         panel.tick(seconds, quality.current, quality.lighting, !playing);
@@ -645,7 +653,7 @@ async function boot(): Promise<void> {
     experiment.selectCamera(mode);
   }
   try {
-    const saved = storage?.getItem(cameraKey);
+    const saved = new URLSearchParams(location.search).get('camera') ?? storage?.getItem(cameraKey);
     const mode = cameraModes.find(m => m === saved);
     if (mode) selectCamera(mode);
   } catch { /* Keep automatic framing when storage is unavailable. */ }
@@ -655,15 +663,22 @@ async function boot(): Promise<void> {
     selectCamera(mode);
     try { storage?.setItem(cameraKey, mode); } catch { /* Session only. */ }
   });
+  function syncImpactAudio() {
+    experiment.setBallImpactListener(audio.muted || !audio.supported ? undefined : () => audio.impact('tap'));
+  }
+  syncImpactAudio();
   experiment.cabinet.screen.onSectorChange = () => { void audio.play('sector'); };
   const jpc = createJpcFlow(element('jpc-controls'), experiment.cabinet, experiment.jackpotBoards, {
     initialIgnition: account.ignition,
+    purpleDraws: () => account.purpleDraws,
+    consumeEmberAssist: () => experiment.deck?.takeAssist() ?? false,
     lockJackpot: id => {
       const entry = account.lockJackpot(id);
       return { amount: entry.amount, claim() { entry.claim(); updateJackpots(); } };
     },
     onCue: (cue) => {
-      if (cue === 'bounce') { void audio.play('catch'); return; }
+      if (cue === 'bounce') { audio.impact('lip'); return; }
+      if (cue === 'pocket') audio.impact('strike');
       const show = experiment.cabinet.screen.show;
       if (cue === 'rim') show.nearMouth = true;
       if (cue === 'lock' || cue === 'pocket') show.celebrate();
@@ -895,6 +910,7 @@ async function boot(): Promise<void> {
     '#test-picks button:not(#test-restore), .machine-trials button[id], #qualify, #ball-tower, #test-shows button',
   ).forEach(button => button.addEventListener('click', sitDown, { capture:true }));
   element('ball-tower').addEventListener('click', () => experiment.requestTower());
+  element('test-classic').addEventListener('click', () => { if (!stressMode) jpc.previewChallenge('ember',true); });
   for (const id of ['ember', 'star'] as const) {
     element('test-' + id).addEventListener('click', () => { if (!stressMode) jpc.previewChallenge(id); });
   }

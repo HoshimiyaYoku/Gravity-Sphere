@@ -637,3 +637,15 @@ dd, .metric strong { color: var(--gold); font-variant-numeric: tabular-nums }
   .drawer-nav { padding-inline:5px }
   .drawer-nav button { font-size:12px }
 }
+
+#star-focus {
+  position:absolute; bottom:3%; left:50%; transform:translateX(-50%); width:max-content; max-width:96%;
+  border:1px solid #82caff; background:#061527ed; color:#fff1b0; font-size:clamp(14px,3.8cqh,24px);
+  font-weight:700; padding:4px 14px; border-radius:8px; pointer-events:none
+}
+#star-focus:not([hidden]) ~ #deck-hint { display:none }
+#scene:is([data-shot=star],[data-shot=forge],[data-shot=ember]) ~ .ribbon[data-size=moment] {
+  top:91%;
+  font-size:clamp(12px,3.1cqh,24px);
+}
+#scene[data-shot=star] ~ .ribbon:not([hidden]) ~ #star-focus {visibility:hidden}

@@ -3,7 +3,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import { createBowlMeshData, DRAW_FEED_RAIL, isNearDrawMouth, DRAW_LAYOUT, DRAW_RAIL, SingleHolePhysics } from './SingleHolePhysics';
-import { MINI_DRAW_OPTIONS, MINI_SECTOR_ANGLE, miniDrawIndexAtWheelAngle } from './miniGameDraw';
+import { MINI_DRAW_OPTIONS, PURPLE_DIALS, MINI_SECTOR_ANGLE, miniDrawIndexAtWheelAngle } from './miniGameDraw';
 
 beforeAll(async () => { await RAPIER.init(); });
 
@@ -129,7 +129,7 @@ describe('single-hole Rapier draw', () => {
   }, 30_000);
 
   it('maps each stopped screen angle to its matching wheel option', () => {
-    for (const index of MINI_DRAW_OPTIONS.keys()) {
+    for (const index of PURPLE_DIALS.base[0]!.keys()) {
       for (const offset of [-0.49, 0, 0.49]) {
         const bearing = (index + offset) * MINI_SECTOR_ANGLE;
         expect(miniDrawIndexAtWheelAngle(bearing)).toBe(index);

@@ -10,7 +10,7 @@ import { CabinetShow, type ShowMode } from '../art/CabinetShow';
 import { STAR_TOWER_RELEASE_BALLS, towerLevels, type BallTowerReward } from '../config/ballTower';
 import type { TableSimulation } from '../experiment/TableSimulation';
 import { STAR_POCKET_AWARDS, type JpId } from './JpTypeDraw';
-import { indexAtWheelAngle, MINI_DRAW_CHARGE, type MiniDrawOption } from './miniGameDraw';
+import { indexAtWheelAngle, MINI_DRAW_CHARGE, PURPLE_NAMES, PURPLE_SLOTS, type MiniDrawOption } from './miniGameDraw';
 
 import { dialSectors, type SupplyReward } from './rewardArt';
 import { SupplyReceipt } from './SupplyReceipt';
@@ -185,12 +185,15 @@ export class ObservatoryScreen {
 
   private miniBand: PrizeBand = 'base';
 
+  // The primary wheel is rightmost. Companion wheels occupy the left slots in draw order.
+  private faces:readonly number[]=[0];
+  private faceAt(i:number) { return i===0?this.faces.at(-1)!:this.faces[i-1] ?? 0; }
   private get dialMap() {
-    return this.dial === 'mini' ? this.dials.mini[this.miniBand] : this.dials[this.dial];
+    return this.dial === 'mini' ? this.dials.mini[this.miniBand][this.faceAt(0)]! : this.dials[this.dial];
   }
 
   constructor(private readonly dials: {
-    mini: Record<PrizeBand, THREE.CanvasTexture>;
+    mini: Record<PrizeBand, THREE.CanvasTexture[]>;
     balance: THREE.CanvasTexture;
     jp: THREE.CanvasTexture;
   }) {
@@ -208,9 +211,9 @@ export class ObservatoryScreen {
     this.seal = new THREE.Mesh(new THREE.PlaneGeometry(318 * pixel, 318 * pixel), engraving);
     selectSeal(this.seal.geometry, 'core');
     this.seal.position.set(glyphX, glyphY, 0.017);
-    this.wheel = new THREE.Mesh(new THREE.PlaneGeometry(261 * pixel, 261 * pixel), ink(dials.mini.base, true));
+    this.wheel = new THREE.Mesh(new THREE.PlaneGeometry(261 * pixel, 261 * pixel), ink(dials.mini.base[0]!, true));
     this.wheel.position.set(glyphX, glyphY, 0.02);
-    this.face.material = ink(dials.mini.base, true);
+    this.face.material = ink(dials.mini.base[0]!, true);
     this.outline.material.color.setHex(0xffdf98);
     this.outline.material.toneMapped = false;
     this.outline.scale.setScalar(1.018);
@@ -236,7 +239,7 @@ export class ObservatoryScreen {
     this.sparks.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.sparks.frustumCulled = false;
     for (let lane = 0; lane < 2; lane++) {
-      const wheel = new THREE.Mesh(this.wheel.geometry, ink(dials.mini.base, true));
+      const wheel = new THREE.Mesh(this.wheel.geometry, ink(dials.mini.base[0]!, true));
       const pointer = this.pointer.clone();
       wheel.name = '共振盘' + (lane + 2);
       pointer.name = '共振指针' + (lane + 2);
@@ -262,9 +265,9 @@ export class ObservatoryScreen {
       extra.forEach((angle, i) => {
         const lane = this.companions[i]!;
         lane.wheel.rotation.z = angle;
-        const next = indexAtWheelAngle(angle, dialSectors.mini[this.miniBand].length);
+        const next = indexAtWheelAngle(angle, PURPLE_SLOTS);
         if (this.companionIndices[i] !== next) {
-          lane.face.geometry = lane.outline.geometry = this.sectorWedge(dialSectors.mini[this.miniBand].length, next);
+          lane.face.geometry = lane.outline.geometry = this.sectorWedge(PURPLE_SLOTS, next);
           this.dirty = true;
         }
         this.companionIndices[i] = next;
@@ -282,7 +285,7 @@ export class ObservatoryScreen {
       this.sectorIndex = index;
       return;
     }
-    const count = this.dial === 'mini' ? dialSectors.mini[this.miniBand].length : dialSectors[this.dial].length;
+    const count = this.dial === 'mini' ? PURPLE_SLOTS : dialSectors[this.dial].length;
     const index = indexAtWheelAngle(radians, count);
     if (index === this.sectorIndex) return;
     if (this.sectorIndex !== undefined) this.onSectorChange?.();
@@ -309,7 +312,7 @@ export class ObservatoryScreen {
     return wedge;
   }
 
-  setDial(mode: Dial | Trip | 'idle', band: PrizeBand = 'base') {
+  setDial(mode: Dial | Trip | 'idle', band: PrizeBand = 'base', faces:readonly number[]=[0]) {
     this.show.nearMouth = false;
     if (mode === 'idle') this.show.reset();
     this.hold = 0;
@@ -326,9 +329,12 @@ export class ObservatoryScreen {
     } else if (mode !== 'idle') {
       this.dial = mode;
       this.miniBand = band;
+      this.faces=faces;
       this.wheel.material.map = this.dialMap;
       if (mode === 'mini') {
-        for (const lane of this.companions) (lane.wheel.material as THREE.MeshBasicMaterial).map = this.dialMap;
+        for (const [i,lane] of this.companions.entries()) {
+          (lane.wheel.material as THREE.MeshBasicMaterial).map = this.dials.mini[band][this.faceAt(i+1)]!;
+        }
       }
     }
     this.dirty = true;
@@ -433,7 +439,7 @@ export class ObservatoryScreen {
 
   showTrialResult(title: string, total: number, forge = false) {
     this.win(title, total);
-    this.resultCaption = forge ? '九槽星炉' : '遗迹远征';
+    this.resultCaption = forge ? '流星坠落' : '遗迹远征';
     this.showResult('core');
   }
 
@@ -769,7 +775,7 @@ export class ObservatoryScreen {
   }
 
   private landingSummary() {
-    const stage = this.jp === 'ember' ? `已通过 ${this.progress} 段` : `塔内 ${this.progress}/${STAR_TOWER_RELEASE_BALLS} 球`;
+    const stage = this.jp === 'ember' ? `火印 ${this.progress}/3` : `塔内 ${this.progress}/${STAR_TOWER_RELEASE_BALLS} 球`;
     const award = this.gained === undefined ? '' : this.gained ? ` · +${this.gained} 球` : ' · 收塔';
     return this.pocket === undefined ? stage : `${stage}　落入 ${this.pocket + 1} 号孔${award}`;
   }
@@ -836,15 +842,21 @@ export class ObservatoryScreen {
       }
     } else {
       c.font = `bold 27px ${sans}`; c.fillStyle = '#ffdf99';
-      c.fillText(title,600,48,372);
+      if (this.dial==='mini') {
+        c.textAlign='center';
+        this.faces.forEach((f,i)=>{
+          const wheel=i===this.faces.length-1?this.wheel:this.companions[i]!.wheel;
+          c.fillText(PURPLE_NAMES[f]!,W/2+wheel.position.x/pixel,48,184);
+        });
+      } else c.fillText(title,600,48,372);
     }
     if (!challenge && !this.trip && this.sectorIndex !== undefined) {
-      const options = this.dial === 'mini' ? dialSectors.mini[this.miniBand] : dialSectors[this.dial];
       c.font = `bold 30px ${sans}`;
       c.fillStyle = this.locked ? '#ffe19b' : '#e6fffd';
       c.textAlign = 'center';
       [this.sectorIndex, ...this.companionIndices].forEach((index,i) => {
         const x = W/2 + (i === 0 ? this.wheel : this.companions[i-1]!.wheel).position.x / pixel;
+        const options=this.dial==='mini'?dialSectors.mini[this.miniBand][this.faceAt(i)]!:dialSectors[this.dial];
         c.fillText(options[index]!.label,x,365,209);
       });
     }
@@ -898,7 +910,7 @@ export class ObservatoryScreen {
     for (const wedge of this.wedges.values()) wedge.dispose();
     this.textMap.dispose();
     this.atlas.dispose();
-    for (const dial of Object.values(this.dials.mini)) dial.dispose();
+    for (const dial of Object.values(this.dials.mini).flat()) dial.dispose();
     this.dials.jp.dispose();
     this.dials.balance.dispose();
   }

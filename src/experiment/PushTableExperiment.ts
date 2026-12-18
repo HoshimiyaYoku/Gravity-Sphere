@@ -1,3 +1,4 @@
+import { JackpotHall, type HallScore } from '../art/JackpotHall';
 import { JackpotStage } from '../art/JackpotStage';
 import { JackpotGlass } from '../art/JackpotGlass';
 import { SCREEN_WIDTH } from '../draw/ObservatoryScreen';
@@ -22,6 +23,7 @@ import { FixedStepRunner } from '../core/FixedStepRunner';
 import { MINI_GAME_BALLS, type MiniGameBall } from '../draw/miniGameDraw';
 import { CameraDirector, type CameraMode, type Shot } from '../art/CameraDirector';
 import { SingleHoleView } from '../draw/SingleHoleView';
+import { EmberView } from '../jpc/EmberView';
 import { JackpotWheelView } from '../jpc/JackpotWheelView';
 import { PIECES, PIECE_SHAPES, type PieceShape, type ShapeSelection } from './pieces';
 import { backingRearZ, CATCH_FLOOR_Y, cylinderTowerBalls, ballTowerLayout, TRAY_FRONT_Z, PUSHER_BOX, FEED_BACKSTOP, SIDE_WINGS, STAGES, TABLE_BOXES, TRAY_GUARD, TRAY_WINGS, createLowerDeckMeshData, type FeedSide, type TableBox } from './tableLayout';
@@ -60,6 +62,7 @@ export interface ExperimentSnapshot {
 
 interface ExperimentCallbacks {
   deck: DeckConfig;
+  onLip?: () => void;
   onSnapshot: (snapshot: ExperimentSnapshot) => void;
   onEvent: (event: ExperimentEvent) => void;
   onPlayerLaunch: () => void;
@@ -92,13 +95,17 @@ function pieceGeometry(shape: PieceShape, quality: Quality): THREE.BufferGeometr
 }
 
 export class PushTableExperiment {
+  private readonly hall:JackpotHall;
+  private readonly furnace:THREE.Group;
+  hallScore?:HallScore;
+  get enteringHall(){ return this.director.enteringHall; }
   private readonly deckView = new DeckView();
   get deck() { return this.simulation.deck; }
   private readonly housing = createObservatoryCabinet();
   readonly gallery = new RestorationGallery(this.housing.lensMap);
   readonly cabinet = new SingleHoleView(this.housing.lensMap);
   readonly jackpotBoards = {
-    ember: new JackpotWheelView('ember', this.housing.lensMap),
+    ember: new EmberView(),
     star: new JackpotWheelView('star', this.housing.lensMap),
   };
   private readonly scene = new THREE.Scene();
@@ -190,6 +197,7 @@ export class PushTableExperiment {
     this.scene.add(this.deckView.group);
     this.rails.reset();
     this.simulation.onRewardLaunch = this.feedNotice;
+    this.simulation.onLip = this.callbacks.onLip;
     this.createTable();
     this.createBallTower();
     this.scene.add(this.rails.group,this.aura.veil);
@@ -204,6 +212,9 @@ export class PushTableExperiment {
       view.position.set(mount.x, mount.y, mount.z);
       view.scale.setScalar(mount.scale);
     }
+    this.furnace=forge;
+    this.hall=new JackpotHall({ember:ember.group,star:star.group,forge:assembly});
+    this.scene.add(this.hall.group,this.hall.bridge);
     this.cabinet.screen.live.connect({
       ring: this.cabinet.group, star: star.group, ember: ember.group, forge: assembly,
     }, [key, sky, this.accent]);
@@ -240,7 +251,10 @@ export class PushTableExperiment {
     const { x,y,z } = MECHANISM_MOUNTS[id];
     const point = id === 'forge' ? new THREE.Vector3(x,y,z) : this.jackpotBoards[id].landingPoint();
     const screen = this.cabinet.screen;
-    if (this.director.current === 'screen' && !this.director.orbiting) {
+    if (this.director.current===id && !this.director.orbiting) {
+      const source=id==='forge'?this.furnace:this.jackpotBoards[id].group;
+      this.hall.project(id,source,point);
+    } else if (this.director.current === 'screen' && !this.director.orbiting) {
       if (screen.feed === id) screen.live.onMonitor(point);
       else return { x: 0.5, y: 0.48 };
     }
@@ -401,6 +415,7 @@ export class PushTableExperiment {
     this.inlay.dispose();
     this.reflection.dispose();
     this.floorMap.dispose();
+    this.hall.dispose();
     this.housing.disposeTextures();
     this.renderer.dispose();
   }
@@ -416,6 +431,7 @@ export class PushTableExperiment {
     if (!stress && crowdCapacity === undefined) this.simulation.deck = new DeckPlay(this.simulation.world, this.callbacks.deck);
     this.rails.reset();
     this.simulation.onRewardLaunch = this.feedNotice;
+    this.simulation.onLip = this.callbacks.onLip;
     if (crowdCapacity === undefined) this.simulation.setBallImpactListener(this.onBallImpact);
     this.towerView.visible = false;
     for (const slots of this.renderedPieces.values()) slots.length = 0;
@@ -643,6 +659,7 @@ export class PushTableExperiment {
     const canvas = this.renderer.domElement;
     if (canvas.dataset.shot !== shot) canvas.dataset.shot = shot;
     const screen = this.cabinet.screen;
+    this.hall.update(this.hallScore,this.director.inHall,screen.show,this.camera.position);
     this.presentPayout();
     if (!this.payout) screen.renderIfDirty();
     const feed = screen.feed;
