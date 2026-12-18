@@ -16,7 +16,7 @@ try {
   const { RepairTrials } = await load('experiment/RepairTrials');
   const { DEFAULT_TUNING, EXPERIMENT_CONFIG } = await load('config/experiment');
   const dt = EXPERIMENT_CONFIG.physics.fixedStepSeconds;
-  const spill = !process.argv.includes('--open');
+  const spill = process.argv.includes('--spill');
   for (const id of [240,842,1000]) {
     let paid=0, supplies=0;
     const trials=[], special=[], marks=[];
@@ -42,7 +42,7 @@ try {
         if (i===12/dt) sim.requestQualification();
         sim.step(dt);
       }
-      const report={id,spill,paid,marks:[...marks],supplies,trials:[...trials],special:[...special],
+      const report={id,spill,paid,hits:deck.hits,misses:deck.misses,expired:deck.expired,marks:[...marks],supplies,trials:[...trials],special:[...special],
         released:[deck.left.triggeredReleases,deck.right.triggeredReleases],
         front:sim.ordinaryFront,side:sim.ordinarySide,active:sim.pieces.size,escaped:sim.recovered};
       const after=[];
@@ -61,10 +61,8 @@ try {
       assert.equal(sim.recovered,0);
       assert(special.every(([, ,outlet])=>outlet==='front'));
       assert.equal(supplies+sim.rewardQueued,deck.hits*STAMP_AWARD);
-      if (spill) {
-        assert(report.released.every(n=>n>0));
-        assert.deepEqual(trials.map(([,index])=>index),[0,1,2,3]);
-      }
+      assert(report.released.every(n=>spill?n>0:n===0));
+      assert.deepEqual(trials.map(([,index])=>index),[0,1,2,3]);
     } finally { sim.dispose(); }
   }
 } finally { await vite.close(); }

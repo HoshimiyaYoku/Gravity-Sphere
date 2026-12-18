@@ -11,12 +11,13 @@ const receivingFace = restZ + 0.30*(reachZ-restZ) + PUSHER_BOX.size[2]/2;
 export const STAMP_COST = 48;
 export const STAMP_X = 0.76;
 export const STAMP_SPAN = 0.24;
-export const STAMP_AWARD = 3;
+export const STAMP_AWARD = 30;
+export const STAMP_LIMIT = 300;
 export type DeckFeatures = { spill:boolean; stamp:boolean; trials:boolean };
 export type DeckConfig = {
   features:DeckFeatures;
   trials:RepairTrials;
-  notify:(kind:'left'|'right'|'ready'|'marked'|'delivered'|'missed')=>void;
+  notify:(kind:'left'|'right'|'ready'|'marked'|'delivered'|'missed'|'expired')=>void;
 };
 export type DeckPiece = {
   number:number; body:RAPIER.RigidBody; stampable:boolean; crossed:boolean;
@@ -34,6 +35,14 @@ export class DeckPlay {
   marked?:DeckPiece;
   hits=0;
   misses=0;
+  expired=0;
+  remaining=0;
+  assist=false;
+  takeAssist() {
+    const earned=this.assist;
+    this.assist=false;
+    return earned;
+  }
   private paused=false;
   private face=0;
   private cycle=-1;
@@ -50,12 +59,20 @@ export class DeckPlay {
   paid(side:FeedSide,first:boolean,now:number) {
     const {features,trials,notify}=this.config;
     if (features.spill && first && this[side].fire(now)) notify(side);
-    if (features.stamp && !this.marked && !this.armed && ++this.progress===STAMP_COST) notify('ready');
+    // The last permitted launch can still deliver. The next launch expires the old seal.
+    if (this.marked && this.remaining===0) {
+      this.marked=undefined;
+      this.expired++;
+      notify('expired');
+    }
+    if (this.marked) this.remaining--;
+    else if (features.stamp && !this.armed && ++this.progress===STAMP_COST) notify('ready');
     trials.refresh();
   }
 
   before(dt:number,now:number,held:boolean) {
     this.paused=held;
+    if (!held && this.config.features.trials) this.config.trials.step(dt);
     const enabled=this.config.features.spill;
     this.left.step(dt,now,enabled,held);
     this.right.step(dt,now,enabled,held);
@@ -70,7 +87,7 @@ export class DeckPlay {
     }
     this.face=lower.translation().z+PUSHER_BOX.size[2]/2;
     this.lowerSpeed=lower.linvel().z;
-    if (!this.paused && this.config.features.trials) this.config.trials.step(cycle,this.lowerSpeed>0.001);
+
   }
 
   observe(piece:DeckPiece,{x,y,z}:RAPIER.Vector) {
@@ -85,10 +102,10 @@ export class DeckPlay {
     const side=x< -0.8 ? 'left' : x>0.8 ? 'right' : undefined;
     this.zones[side==='left'?0:side==='right'?2:1]!++;
     if (this.paused) return;
-    if (this.config.features.trials) this.config.trials.cross(side);
     if (this.config.features.stamp && this.armed && piece.stampable && (x<0?'left':'right')===this.nextSide &&
         Math.abs(Math.abs(x)-STAMP_X)<=STAMP_SPAN && this.receptive && z<=this.face && y>table.lower.topY) {
       this.marked=piece;
+      this.remaining=STAMP_LIMIT;
       this.nextSide=this.nextSide==='left'?'right':'left';
       this.progress=0;
       this.config.notify('marked');
@@ -108,6 +125,7 @@ export class DeckPlay {
     this.marked=undefined;
     if (outlet==='front') {
       this.hits++;
+      this.assist=true;
       this.config.notify('delivered');
       return STAMP_AWARD;
     }

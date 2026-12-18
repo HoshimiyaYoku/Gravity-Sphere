@@ -1,7 +1,7 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { DEFAULT_TUNING, EXPERIMENT_CONFIG } from '../config/experiment';
-import { DeckPlay, STAMP_COST, STAMP_X } from './DeckPlay';
+import { DeckPlay, STAMP_COST, STAMP_LIMIT, STAMP_AWARD, STAMP_X } from './DeckPlay';
 import { RepairTrials } from './RepairTrials';
 import { CUP } from './Spillway';
 import { TableSimulation } from './TableSimulation';
@@ -83,17 +83,33 @@ function stampPlayerBall() {
   return piece;
 }
 
-it('settles one ordinary ball and queues exactly three upper supplies even if stamps are disabled in flight',()=>{
+it('settles one ordinary ball and queues exactly thirty upper supplies even if stamps are disabled in flight',()=>{
   const p=stampPlayerBall();
   deck.config.features.stamp=false;
   p.body.setTranslation({x:0,y:-1.29,z:6.65},true);
   step(2);
   expect([deck.hits,sim.ordinaryFront]).toEqual([1,1]);
   expect(deck.marked).toBeUndefined();
-  step(90);
-  expect(sim.totalSpawned).toBe(4);
+  expect(deck.takeAssist()).toBe(true);
+  expect(deck.takeAssist()).toBe(false);
+  step(480);
+  expect(sim.totalSpawned).toBe(1+STAMP_AWARD);
   expect([...sim.pieces.values()].every(p=>!p.stampable)).toBe(true);
   expect(deck.progress).toBe(0);
+});
+
+it('keeps the final shot live, ignores waiting time and revokes only the extra prize on overrun',()=>{
+  const piece=stampPlayerBall();
+  for(let i=1;i<STAMP_LIMIT;i++) deck.paid('right',false,0);
+  expect(deck.remaining).toBe(0);
+  deck.before(dt,3000,true);
+  expect(deck.marked).toBe(piece);
+  deck.paid('left',true,0);
+  expect(deck.expired).toBe(1);
+  expect(deck.marked).toBeUndefined();
+  expect(deck.leave(piece,'front')).toBe(0);
+  expect(deck.takeAssist()).toBe(false);
+  expect(deck.progress).toBe(1);
 });
 
 it('does not pay on side loss or allow a second stamp on the same crossing',()=>{

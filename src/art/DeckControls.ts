@@ -1,19 +1,14 @@
 import { REPAIR_PARTS } from '../core/BallAccount';
 import { type DeckConfig, type DeckPlay, STAMP_COST } from '../experiment/DeckPlay';
-import { RepairTrials, type RepairState } from '../experiment/RepairTrials';
+import { TARGETS, RepairTrials, type RepairState } from '../experiment/RepairTrials';
 import { CUP } from '../experiment/Spillway';
 import { setReadout } from './PlayerConsole';
 
 const key = 'gravity-sphere.deck.v1';
-const steps = [
-  '普通球侧漏后，同侧在一个推程周期内跨层 3 颗。',
-  '一个周期跨层 3 颗，下一次下层前推时正面回收 3 颗普通球。',
-  '左右各跨层至少 1 颗，再从正面推出一颗特殊球。',
-  '连续两个周期换侧跨层各 3 颗，再从正面中央回收普通球。',
-];
+const steps = TARGETS;
 const messages = {
-  ready:'印环已开启 · 等待普通球跨层', marked:'拓印完成 · 护送绿印球到正面',
-  delivered:'拓印送达 · 上轨补 3 球', missed:'绿印球未从正面回收',
+  ready:'印环开启 · 等普通球落下', marked:'绿印限投 300 颗 · 送到正面赢 30 球',
+  delivered:'送达 +30 球 · 两印后多一格', missed:'绿印未送达', expired:'投球用尽 · 绿印消退',
 };
 const node = (id:string) => document.getElementById(id)!;
 
@@ -35,14 +30,14 @@ export class DeckControls {
     const trials=new RepairTrials(account,(kind,i)=>{
       say(REPAIR_PARTS[i]+(kind==='practice'?' · 练习完成':' · 试运转首次完成'));
     },storage);
-    const features={spill:true,stamp:true,trials:true};
+    const features={spill:false,stamp:true,trials:true};
     try {
       const saved=JSON.parse(storage?.getItem(key) ?? 'null');
       if (['1.2','2','3'].includes(saved?.speed)) this.speed.value=saved.speed;
-      for (const k of ['spill','stamp','trials'] as const) features[k]=saved?.[k]!==false;
+      for (const k of ['spill','stamp','trials'] as const) features[k]=k==='spill'?saved?.gateVersion===2 && saved.spill===true:saved?.[k]!==false;
     } catch { /* Use the defaults when storage is unavailable. */ }
     const save=()=>{
-      try { storage?.setItem(key,JSON.stringify({...features,speed:this.speed.value})); } catch { /* Session only. */ }
+      try { storage?.setItem(key,JSON.stringify({...features,gateVersion:2,speed:this.speed.value})); } catch { /* Session only. */ }
     };
     this.config={features,trials,notify:kind=>{
       if (kind!=='left' && kind!=='right') say(messages[kind]);
@@ -91,12 +86,12 @@ export class DeckControls {
     const active=features.trials && trials.active>=0;
     const task=active ? (trials.practice?'练习 · ':'')+REPAIR_PARTS[trials.active]+' '+trials.hint : '';
     const side=deck?.nextSide==='left'?'左':'右';
-    const stamp=deck?.marked?'◆ 绿印送往正面':!features.stamp || !deck?'':deck.armed ?
+    const stamp=deck?.marked?(deck.remaining?'◆ 剩 '+deck.remaining+' 投 · 奖30':'◆ 最后一投'):!features.stamp || !deck?'':deck.armed ?
       side+(deck.receptive?'环可印':'环等前推') : '拓印 '+deck.progress+'/'+STAMP_COST;
     const notice=performance.now()<this.until?this.notice:'';
     const ready=features.spill && (deck?.left.ready || deck?.right.ready);
     const direction=deck && Math.abs(deck.lowerSpeed)>0.001 ? deck.lowerSpeed>0?'下层前推':'下层回程' : '下层停驻';
-    const details=notice || task || (ready ? direction+' · 亮键放流':'');
+    const details=notice || task || (ready ? direction+' · 亮键放流':deck?.assist?'两印后 +1 槽':'');
     hint.hidden=hidden || !deck || !(details || stamp);
     setReadout('trial-current',details);
     setReadout('stamp-current',notice?'':stamp);
@@ -114,10 +109,13 @@ export class DeckControls {
       setReadout('cup-'+key,!show?'':blocked || gate.direct?'直通':gate.ready?'投球放流':
         gate.openingNow?'放流中':'蓄流 '+Math.min(CUP.ready,gate.count)+'/'+CUP.ready);
     }
+    node('deck-crossings').hidden=!features.spill;
+    node('spill-tally').hidden=!features.spill;
     setReadout('deck-crossings',deck?'本周期跨层　左 '+deck.zones[0]+'　中 '+deck.zones[1]+'　右 '+deck.zones[2]+
       '　上周期 '+deck.previous.join(' / '):'压测期间暂停双层玩法');
     setReadout('spill-tally',deck?'投球放流　左 '+deck.left.triggeredReleases+'　右 '+deck.right.triggeredReleases+
       '　超时自开 '+(deck.left.timedReleases+deck.right.timedReleases):'');
-    setReadout('stamp-tally',deck?(stamp || '已关闭')+'　送达 '+deck.hits+'　失去 '+deck.misses:'');
+    setReadout('stamp-tally',deck?(stamp || '已关闭')+'　送达 '+deck.hits+'　侧漏 '+deck.misses+'　超额 '+deck.expired+
+      (deck.assist?'　余烬助力已就绪':''):'');
   }
 }

@@ -21,6 +21,11 @@ function spillView() {
 /** Geometry follows the Rapier hinges. The pointer has no physics or scoring role. */
 export class DeckView {
   readonly group=new THREE.Group();
+  private readonly lanes=[-1,0,1].map(i=>{
+    const strip=new THREE.Mesh(new THREE.BoxGeometry(1.48,0.046,0.105),lamp(0x60ffdf));
+    strip.position.set(i*1.60,0.013,6.24);
+    return strip;
+  });
   private readonly gates=[spillView(),spillView()];
   private readonly diamond=new THREE.Mesh(new THREE.OctahedronGeometry(0.115),lamp(0x52ffbc));
   private readonly halo=new THREE.Mesh(new THREE.TorusGeometry(0.217,0.023,5,28),lamp(0x60ffd2));
@@ -31,12 +36,19 @@ export class DeckView {
     this.halo.rotation.x=-Math.PI/2;
     this.diamond.scale.y=1.5;
     this.target.rotation.x=-Math.PI/2;
-    this.group.add(this.halo,this.diamond,this.target,...this.gates.map(g=>g.pivot));
+    this.group.add(...this.lanes,this.halo,this.diamond,this.target,...this.gates.map(g=>g.pivot));
   }
 
   update(deck:DeckPlay|undefined,seconds:number,still:boolean) {
     this.group.visible=!!deck;
     if (!deck) return;
+    this.lanes.forEach((strip,i)=>{
+      const trials=deck.config.trials;
+      strip.visible=trials.active>=0;
+      const state=trials.lane(i);
+      strip.material.color.setHex(state==='target'?0xffdf6d:state==='done'?0x4bffd1:0x163849);
+      strip.scale.z=state==='target' && !still ? 1.15+0.45*Math.sin(5*seconds) : 1;
+    });
     for (let i=0;i<2;i++) {
       const gate=i ? deck.right : deck.left;
       const {pivot,cells,trim}=this.gates[i]!;
