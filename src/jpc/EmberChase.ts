@@ -1,7 +1,7 @@
 // All 24 prizes are visible before each launch. A lit slot stays lit across balls.
 export const CHASE = { slots:24, pitch:Math.PI/12, throat:1.72, tip:0.078 };
-const fires=[0,5,10,15,20];
-const chain=[1,11,6,16];
+const fires=[0,10,20];
+const chain=[1,11,2,12];
 const extensions=[3,18];
 
 export class EmberChase {

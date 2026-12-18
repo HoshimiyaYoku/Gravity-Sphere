@@ -13,7 +13,7 @@ it('divides the experimental navigation dial into three equal sectors across the
 });
 
 it('holds every seat once, after a scout drop and a central win', () => {
-  const game = new Forge(8);
+  const game = new Forge(3);
   try {
     const positions: number[] = [];
     for (let step = 0; step < 60 / FORGE.step && !game.finished; step++) {
@@ -26,8 +26,8 @@ it('holds every seat once, after a scout drop and a central win', () => {
         expect(game.score.total).toBe(game.landings.reduce((sum, i) => sum + wells[i]!.award, 0));
       }
     }
-    expect(game.landings).toEqual([10, 1, 12, 0]);
-    expect(game.score).toEqual({ jackpot: true, shots: 4, total: 1380 });
+    expect(game.landings).toEqual([0, 4, 3, 7, 6]);
+    expect(game.score).toEqual({ jackpot: true, shots: 5, total: 1380 });
     expect(game.collisions).toBeGreaterThan(0);
     expect(positions.some((y, i) => y > positions[i - 1]! && y < 0.65)).toBe(true);
     const t = game.seconds;
@@ -53,7 +53,7 @@ it('preserves physical seats and the remaining shot budget through a restart', (
 
 it('allows overlapping drops and a complete non-JP trial with no forced central hit', () => {
   let multiple = false;
-  for (const seed of [0, 2, 1, 4]) {
+  for (const seed of [0, 2, 1, 7]) {
     const f = new Forge(seed);
     try {
       while (!f.finished && !f.stalled) {
@@ -68,7 +68,7 @@ it('allows overlapping drops and a complete non-JP trial with no forced central 
 });
 
 it('takes the scout out of play and releases several distinct balls on the same step',()=>{
-  const f=new Forge(5);
+  const f=new Forge(7);
   try {
     expect(f.scouting).toBe(true);
     while(f.scouting && !f.stalled) f.step();

@@ -6,7 +6,7 @@ export const DRAW_LAYOUT = {
   stepSeconds: 1 / 120,
   segments: 96,
   ballRadius: 0.20,
-  innerRadius: 0.225,
+  innerRadius: 0.221,
   innerTrackRadius: 0.78,
   lipRadius: 0.115,
   outerRadius: 0.99,

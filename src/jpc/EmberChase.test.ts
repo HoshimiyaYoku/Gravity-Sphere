@@ -9,15 +9,15 @@ it('adds two adjacent targets with each seal and reserves the assist for pursuit
   for (const assist of [true,false]) {
     const c=new EmberChase(assist);
     const targets=()=>Array.from({length:24},(_,i)=>c.prize(i)).filter(p=>p==='印'||p==='助').length;
-    expect(targets()).toBe(5);
+    expect(targets()).toBe(3);
     expect(c.prize(1)).toBe('100');
     c.land(0);
-    expect(targets()).toBe(7);
+    expect(targets()).toBe(5);
     c.land(1);
-    expect(targets()).toBe(assist?10:9);
+    expect(targets()).toBe(assist?8:7);
     expect(c.land(21)).toBe(assist?'助':'100');
     expect(c.won).toBe(assist);
-    if (!assist) c.land(16);
+    if (!assist) c.land(12);
     expect(c.finished).toBe(true);
     expect(()=>c.land(1)).toThrow();
   }

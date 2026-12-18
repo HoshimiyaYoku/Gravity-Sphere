@@ -138,7 +138,7 @@ export class Forge {
       .setTranslation(x+dx, y, z)
       .setLinvel(this.random.range(-0.96, 1.32), -0.48, this.random.range(0.62, 1.94))
       .setLinearDamping(0.11).setAngularDamping(0.32).setCcdEnabled(true).setCanSleep(false));
-    const moving = this.world.createCollider(RAPIER.ColliderDesc.ball(FORGE.radius).setRestitution(0.75)
+    const moving = this.world.createCollider(RAPIER.ColliderDesc.ball(FORGE.radius).setRestitution(0.823)
       .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS).setFriction(0.34), ball);
     this.ballHandles.add(moving.handle);
     this.live.push(ball);

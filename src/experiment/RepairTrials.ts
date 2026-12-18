@@ -3,11 +3,13 @@ import type { Outlet } from './tableLayout';
 
 const key = 'gravity-sphere.targets.v2';
 const laneNames = ['左','中','右'];
+const route=[0,1,2,1,0];
+const windows=[10,3,60,8];
 export const TARGETS = [
-  '左、右出口各收 1 颗普通球，顺序不限。',
-  '3 秒内从正面收 5 颗普通球，第一颗开始计时。',
-  '从正面推出任意一颗彩球或金色资格球。',
-  '依次从左、中、右出口收普通球，其他位置不会清空进度。',
+  '10 秒内从左、右各收 3 颗普通球。',
+  '3 秒内从正面收 9 颗普通球。',
+  '60 秒内正面推出两颗特殊球，金色资格球也算。',
+  '8 秒内依次收左、中、右、中、左的普通球。错位不扣进度。',
 ] as const;
 export type TrialEvent = 'complete' | 'practice';
 export type RepairState = { repair:number; restored:number };
@@ -76,40 +78,36 @@ export class RepairTrials {
     }
     if (this.remaining>0) {
       this.remaining=Math.max(0,this.remaining-dt);
-      if (this.remaining<1e-8) this.remaining=this.hits=0;
+      if (this.remaining<1e-8) this.remaining=this.hits=this.lamps=0;
     }
   }
 
   lane(i:number) {
-    if (this.active===0) return i===1?'off':this.lamps & 1<<i?'done':'target';
-    if (this.active===3) return i===this.hits?'target':i<this.hits?'done':'off';
+    if(this.active===0) return i===1?'off':(i===0?this.hits:this.lamps)>=3?'done':'target';
+    if(this.active===3) return i===route[this.hits]?'target':'off';
     return this.active>=0?'target':'off';
   }
 
-  settle(outlet:Outlet, special:boolean, x:number) {
-    if (outlet!=='front' || this.active<0) return;
-    if (this.active===2) {
-      if (special) this.finish();
-      return;
-    }
-    if (special) return;
-    const i=x< -0.8 ? 0 : x>0.8 ? 2 : 1;
-    if (this.active===0) {
-      this.lamps |= 1<<i;
-      if ((this.lamps & 5)===5) this.finish();
-    } else if (this.active===1) {
-      if (!this.hits) this.remaining=3;
-      if (++this.hits===5) this.finish();
-    } else if (this.active===3 && i===this.hits && ++this.hits===3) this.finish();
+  settle(outlet:Outlet,special:boolean,x:number) {
+    if(outlet!=='front'||this.active<0||special!==(this.active===2))return;
+    const lane=x< -0.8?0:x>0.8?2:1;
+    if(this.active===0 && lane===1 || this.active===3 && lane!==route[this.hits])return;
+    if(!this.remaining)this.remaining=windows[this.active]!;
+    if(this.active===0){
+      if(lane===0)this.hits=Math.min(3,this.hits+1);
+      else this.lamps=Math.min(3,this.lamps+1);
+      if(this.hits===3&&this.lamps===3)this.finish();
+    } else if(++this.hits===[0,9,2,route.length][this.active])this.finish();
   }
 
-  get hint() {
-    switch(this.active) {
-      case 0: return '正面接球 '+(this.lamps&1?'左✓':'左○')+' '+(this.lamps&4?'右✓':'右○');
-      case 1: return '正面连收 '+this.hits+'/5 · '+(Math.ceil(this.remaining*10)/10 || 3)+'秒';
-      case 2: return '推出一颗彩球';
-      case 3: return '接球顺序 · '+laneNames[this.hits]+' '+this.hits+'/3';
-      default: return this.intermission>0?'任务完成 · 灯组复位中':this.completed===15?'四件试运转完成':'修好部件后开启任务，也可以先练习';
+  get hint(){
+    const left=' · '+(Math.ceil(this.remaining*10)/10||windows[this.active])+' 秒';
+    switch(this.active){
+      case 0:return '正面左 '+this.hits+'/3　右 '+this.lamps+'/3'+left;
+      case 1:return '正面连收 '+this.hits+'/9'+left;
+      case 2:return '推出彩球 '+this.hits+'/2'+left;
+      case 3:return '接球 '+laneNames[route[this.hits]!]+' · '+this.hits+'/5'+left;
+      default:return this.intermission>0?'任务完成 · 灯组复位中':this.completed===15?'四件试运转完成':'修好部件后开启任务，也可以先练习';
     }
   }
 }

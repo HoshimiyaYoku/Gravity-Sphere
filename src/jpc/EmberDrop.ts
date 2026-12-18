@@ -9,6 +9,7 @@ export const EMBER = {
 const CHASE_LAYOUT={...EMBER,...CHASE};
 export const studs = [[-0.92,0.5],[0.92,0.5],[-1, -0.28],[1,-0.28],
   [-0.47,-0.97],[0.47,-0.97],[0,0.96]] as const;
+export const bumpers=[[-0.36,0.70],[0.36,0.70],[-1.16,0.14],[1.16,0.14]] as const;
 const spin=(a:number)=>({x:0,y:0,z:Math.sin(a/2),w:Math.cos(a/2)});
 
 /** A captive ball between two panes. Only the outer basket rotates with its numbers. */
@@ -53,6 +54,7 @@ export class EmberDrop {
       world.createCollider(RAPIER.ColliderDesc.ball(r).setTranslation(x,y,0)
         .setFriction(0.08).setRestitution(bounce),body);
     for (const [x,y] of studs) pin(x,y,d.pin);
+    if(chase) for(const [x,y] of bumpers) pin(x,y,0.067,undefined,0.99);
     for (const side of [-1,1]) pin(side*d.arm,0,d.hub,this.crossbar);
     world.createCollider(RAPIER.ColliderDesc.cuboid(d.arm,0.062,0.16)
       .setRestitution(0.78).setFriction(0.08),this.crossbar);
@@ -72,7 +74,7 @@ export class EmberDrop {
       .setTranslation(dir*0.44,1.02,0).setLinvel(-dir*rng.range(0.5,2.1),rng.range(-1.3,0.48),0)
       .enabledTranslations(true,true,false).enabledRotations(false,false,true)
       .setLinearDamping(0.21).setAngularDamping(0.18).setCcdEnabled(true).setCanSleep(false));
-    world.createCollider(RAPIER.ColliderDesc.ball(d.radius).setFriction(0.12).setRestitution(0.79),this.ball);
+    world.createCollider(RAPIER.ColliderDesc.ball(d.radius).setFriction(0.12).setRestitution(chase?0.908:0.79),this.ball);
   }
   get seconds() { return this.steps*EMBER.step; }
   get ballPosition() { return this.ball.translation(); }

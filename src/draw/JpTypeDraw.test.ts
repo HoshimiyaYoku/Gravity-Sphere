@@ -24,11 +24,11 @@ it('banks the displayed award, then grows only the hit pocket until the next cha
   const draw = new StarTowerDraw();
   expect(draw.land(0).gained).toBe(20);
   expect(draw.land(1).gained).toBe(30);
-  expect(draw.land(0).gained).toBe(70);
-  expect(draw.balls).toBe(320);
+  expect(draw.land(0).gained).toBe(45);
+  expect(draw.balls).toBe(295);
   expect(draw.land(2)).toEqual({ gained: 0, fullTowers: 0 });
-  expect(draw.balls).toBe(320);
-  expect(draw.pockets.slice(0, 4)).toEqual([120, 80, 0, 20]);
+  expect(draw.balls).toBe(295);
+  expect(draw.pockets.slice(0, 4)).toEqual([70, 55, 0, 20]);
   expect(new StarTowerDraw().pockets).toEqual(STAR_POCKET_AWARDS);
 });
 
@@ -38,7 +38,7 @@ it('carries every ball and every upgraded pocket through one or more full-tower 
   let released = 0;
   for (let hit = 0; hit < 130; hit++) {
     const { gained, fullTowers } = draw.land(0);
-    expect(gained).toBe(20 + 50 * hit);
+    expect(gained).toBe(20 + 25 * hit);
     totalWon += gained;
     released += fullTowers;
     expect(draw.balls).toBe(totalWon % 3000);

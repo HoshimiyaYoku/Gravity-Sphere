@@ -29,11 +29,11 @@ it('unlocks at actual repair milestones, stores only first clears and retains th
   expect(t.active).toBe(0);
   t.settle('left',false,-2);
   t.settle('front',true,-2);
-  t.settle('front',false,1.6);
+  for(let i=0;i<3;i++) t.settle('front',false,1.6);
   expect(t.completed).toBe(0);
   expect(t.lane(0)).toBe('target');
   expect(t.lane(2)).toBe('done');
-  t.settle('front',false,-1);
+  for(let i=0;i<3;i++) t.settle('front',false,-1);
   expect(report).toHaveBeenCalledWith('complete',0);
   expect(saved).toBe('1');
   account.repair=0;
@@ -50,11 +50,12 @@ it('starts the three second combo on the first catch and resets on expiry',()=>{
   const catchBall=()=>t.settle('front',false,0);
   for(let i=0;i<4;i++) catchBall();
   t.settle('front',true,0);
+  t.settle('front',true,0);
   t.step(3);
-  expect(t.hint).toContain('0/5');
+  expect(t.hint).toContain('0/9');
   catchBall();
   t.step(2.91);
-  for(let i=0;i<4;i++) catchBall();
+  for(let i=0;i<8;i++) catchBall();
   expect(t.active).toBe(-1);
   expect(t.completed).toBe(0);
 });
@@ -65,6 +66,7 @@ it('rehearses a special and a left-centre-right chase without claiming completio
   t.rehearse(2);
   t.settle('front',false,0);
   expect(t.active).toBe(2);
+  t.settle('front',true,0);
   t.settle('front',true,0);
   t.step(3.5);
   t.settle('front',false,-1);
@@ -78,6 +80,8 @@ it('rehearses a special and a left-centre-right chase without claiming completio
   t.settle('front',true,1);
   expect(t.active).toBe(3);
   t.settle('front',false,1);
+  t.settle('front',false,0);
+  t.settle('front',false,-1);
   expect(report.mock.calls).toEqual([['practice',2],['practice',3]]);
   expect(t.completed).toBe(0);
   t.reset(false);

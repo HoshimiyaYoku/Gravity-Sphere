@@ -4,7 +4,7 @@ import { STAR_TOWER_RELEASE_BALLS } from '../config/ballTower';
 
 const WHEEL_TYPES = [
   { id: 'ember', label: '余烬 JP', machine: '余烬星门' },
-  { id: 'star', label: '星轨 JP', machine: '星轨轮盘' },
+  { id: 'star', label: '星海天梯 JP', machine: '星海天梯' },
 ] as const;
 
 export type JpType = (typeof WHEEL_TYPES)[number];
@@ -16,7 +16,7 @@ export const JP_TYPES: readonly Destination[] = THREE_JP;
 export type JpId = JpType['id'];
 
 export const STAR_POCKET_AWARDS = [20, 30, 0, 20, 50, 30, 20, 30, 0, 20, 50, 20] as const;
-export const STAR_POCKET_INCREMENT = 50;
+export const STAR_POCKET_INCREMENT = 25;
 
 export class StarTowerDraw {
   constructor(public balls: number = JP_BASE.star) {}
