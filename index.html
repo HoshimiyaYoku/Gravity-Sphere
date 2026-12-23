@@ -54,6 +54,12 @@
           <span id="lift-title"></span><strong id="lift-value"></strong><span id="lift-height"></span>
         </div>
         <div id="star-focus" hidden></div>
+        <button type="button" id="bowl-launch" hidden aria-label="发射抽选球" aria-describedby="bowl-instructions">
+          <img src="./src/art/icons/sphere.svg" alt="" />
+          <strong>发射抽选球</strong>
+          <span><b id="bowl-seconds"></b> 秒后自动发射</span>
+          <i aria-hidden="true"></i>
+        </button>
         <button type="button" id="deck-hint" hidden data-drawer="mechanics" aria-haspopup="dialog" title="双层玩法与试运转">
           <span id="stamp-current"></span><span id="trial-current"></span>
         </button>
@@ -151,6 +157,7 @@
               <div><img src="./src/art/icons/meridian-ring.svg" alt="" />正面回收<small>白球有机会蓄能</small></div>
               <div><svg class="guide-chest" viewBox="0 0 48 48" aria-hidden="true" fill="#224b63" stroke="#ffc974" stroke-width="2"><path d="M4 23L9 11H39L44 23V39H4Z"/><path d="M4 23H44M12 23L15 11M36 23L33 11M12 23V39M36 23V39"/><path fill="#ffbc55" d="M24 17L29 23L24 29L19 23Z"/></svg>蓄满开箱<small>补球或送彩球</small></div>
             </div>
+            <p class="guide-launch">看盘面转动，点「发射抽选球」。到时自动发球，穿孔才锁定结果。</p>
             <div class="guide-notes">
               <div class="guide-purple"><i></i><div><b>紫球　每颗开一盘</b>
                 <div class="guide-pair" aria-label="一球一盘，三球三盘"><i></i> → <em></em> <span></span><i></i><i></i><i></i> → <em></em><em></em><em></em></div>
@@ -158,10 +165,10 @@
               <div style="--t:#ffc64e"><i></i><div><b>金球　推落正面，开启 JP 航向</b>紫球点火满三格，或连续未点火达到保底，金球就从穹顶降下。</div></div>
               <div style="--t:#61c4ff"><i></i><div><b>蓝球　探索遗迹</b>进入星桥寻宝或双星共鸣。碗球落孔时锁定奖励。</div></div>
               <div style="--t:#ff9447"><i></i><div><b>橙球　集齐三颗启动天秤</b>碗球穿孔定格，可能开启星泉瀑布、潮汐迷宫，或获得 60 球、塔值 +100。</div></div>
-              <div style="--t:#57f0ba"><i></i><div><b>绿印　护送到正面</b>盖印后再投 300 颗以内推出，补 30 球，下一次余烬追击可多亮一格。</div></div>
+              <div style="--t:#57f0ba"><i></i><div><b>绿印　护送到正面</b>盖印后再投 300 颗以内推出，补 30 球，下次余烬集齐两印时续投一球。</div></div>
             </div>
             <div class="guide-strip guide-jp">
-              <div><img src="./src/art/icons/ember.svg" alt="" />熔芯追击<small>集齐三枚火印</small></div>
+              <div><img src="./src/art/icons/ember.svg" alt="" />熔芯追击<small>固定 3 个印格<br/>累计三印</small></div>
               <div><img src="./src/art/icons/astral.svg" alt="" />星海天梯<small>200 起塔<br/>命中孔下次 +25</small></div>
               <div><img src="./src/art/icons/foundry.svg" alt="" />流星坠落<small>先抽 3～6 球<br/>落中央中 JP</small></div>
             </div>
@@ -175,7 +182,7 @@
             <p>左右各有一块翻板。槽内达到 6 颗后，同侧下一批首球发出就开闸。可以等下层推块靠近目标再投，也可以让自动投球交替放流。满槽等两圈会自开，中央一直畅通。</p>
             <label><input type="checkbox" id="deck-stamp" checked /> 绿印护送 · 限投 300 颗</label>
             <p id="stamp-tally"></p>
-            <p>实投 48 颗点亮印环。下层推块伸出时，穿过印环的第一颗合格普通球会带上绿印。从盖印开始，最多再投 300 颗，把它推下正面就从上轨补 30 颗，并让下次余烬集齐两印后多亮一格。助力最多存一次，直接试玩也会使用。停手不扣次数。侧漏或超额只失去这次奖励。关掉功能后在途球仍照常判定。</p>
+            <p>实投 48 颗点亮印环。下层推块伸出时，穿过印环的第一颗合格普通球会带上绿印。从盖印开始，最多再投 300 颗，把它推下正面就从上轨补 30 颗，并让下次余烬集齐两印时续投一球。助力最多存一次，直接试玩熔芯追击也会使用，旧三段对照不消耗助力。停手不扣次数。侧漏或超额只失去这次奖励。关掉功能后在途球仍照常判定。</p>
             <label><input type="checkbox" id="deck-trials" checked /> 观测站 · 亮灯任务</label>
             <p id="trial-tally"></p>
             <p>下层前沿金灯是目标，青灯表示已经点亮。命中第一个目标才开始倒计时，超时可重试。每修复一件遗迹解锁对应任务，首次完成会保存在本机。现在就能练习任意一项，投球照常消耗，练习不记首通。切换练习会重置正在进行的任务步骤，完成后自动返回。</p>
@@ -216,6 +223,16 @@
                 <option value="grand">遗迹凯旋</option>
               </select>
             </div>
+            <h3>单孔碗 · 自选发球时机</h3>
+            <label for="bowl-wait">等待发球
+              <select id="bowl-wait">
+                <option value="3">3 秒</option>
+                <option value="5">5 秒</option>
+                <option value="7" selected>7 秒</option>
+                <option value="10">10 秒</option>
+              </select>
+            </label>
+            <p id="bowl-instructions">等候时轮盘、天秤或远征机关继续运行。点按钮立即发射，倒计时结束自动发射。球落入碗底单孔时才锁定结果。无需额外扣球，修改时限从下次待发起生效。</p>
             <h3>紫球保底</h3>
             <label class="music-level" for="purple-limit">连续未点火颗数
               <input id="purple-limit" type="range" min="1" step="1" />
@@ -246,7 +263,7 @@
             <p>橙色配重球每从正面推出三颗，启动一次配重天秤。六格中星泉瀑布、潮汐迷宫各两格，另两格为 60 球和塔值 +100。碗球穿孔时，根据三枚砝码的位置锁定天秤指针。</p>
             <p id="trial-hint">星炉首颗流星落孔抽 3～6 球，5 球双发，6 球三发。换盘后按实体球落槽计奖，中央为 JP，绿色孔追加一球。瀑布收集五颗蓝球，金球定倍率。迷宫进金槽可续轮。奖球从上轨回台，正面落下才入账。独立试玩共用本机账户。</p>
             <p id="mini-charge-hint" class="debug-note"></p>
-            <p class="debug-note">蓝球推到正面可探索遗迹。每颗紫球开一个八格盘，最多三盘同时停，点火满三格送实体资格球。余烬从 5 球开始，集齐 3 枚火印中 JP。每印多亮两格，青色 +1 可各续球一次。球奖一直累加。旧版三段只供对照。天梯每命中一次，该孔下次加 25 球。蓝、绿、紫、金表示孔值递增，橙色收塔。</p>
+            <p class="debug-note">蓝球推到正面可探索遗迹。每颗紫球开一个八格盘，最多三盘同时停，点火满三格送实体资格球。余烬从 5 球开始，集齐 3 枚火印中 JP。24 格中固定 3 格火印，青色 +1 可各续球一次。球奖一直累加。旧版三段只供对照。天梯每命中一次，该孔下次加 25 球。蓝、绿、紫、金表示孔值递增，橙色收塔。</p>
             <details class="supply-guide">
               <summary>查看炉芯补给表</summary>
               <p class="debug-note">补给与星盘随本次游玩的投入和近期回收变化。满格时确定补给，开抽时锁定整局奖格。刷新会重开节奏，账户、修复、点火、紫球连空和未启动的资格保留。台面、进行中的挑战和未发完的奖球会重置。</p>

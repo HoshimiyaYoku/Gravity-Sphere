@@ -678,3 +678,31 @@ dd, .metric strong { color: var(--gold); font-variant-numeric: tabular-nums }
   #guide { padding:10px }
   .guide-notes>div { padding:5px; gap:7px }
 }
+
+/* Only the bowl ball is released here. The two paid feed keys stay separate. */
+#bowl-launch {
+  position:absolute; z-index:6; left:50%; bottom:3.8%; transform:translateX(-50%);
+  display:flex; align-items:center; justify-content:center; gap:10px;
+  max-width:96%; width:max-content; min-height:52px; overflow:hidden;
+  padding:7px 17px 10px 12px; cursor:pointer; touch-action:manipulation;
+  color:#35220c; background:linear-gradient(#fff2bc,#ffc863 55%,#f1aa44);
+  border:2px solid #fff0ad; border-radius:12px;
+  box-shadow:0 0 0 2px #634524,0 4px 0 2px #785126,0 5px 26px #041526c4;
+}
+#bowl-launch img { width:clamp(29px,6cqh,40px); height:auto }
+#bowl-launch strong { font-size:clamp(17px,3.6cqh,23px); letter-spacing:.05em; white-space:nowrap }
+#bowl-launch span { display:flex; align-items:baseline; gap:4px; padding-left:10px;
+  border-left:1px solid #89561680; white-space:nowrap; font-size:clamp(12px,2.2cqh,15px) }
+#bowl-launch b { font-size:1.22em; font-variant-numeric:tabular-nums }
+#bowl-launch i { position:absolute; bottom:0; left:0; height:5px; width:100%; background:#085961;
+  transform-origin:left; transform:scaleX(var(--remaining,1)) }
+#bowl-launch:active { transform:translate(-50%,2px); filter:brightness(1.08) }
+#bowl-launch:not([hidden]) ~ #deck-hint, .stage.paused #bowl-launch { display:none }
+#guide .guide-launch { font-size:13px; color:var(--gold); margin:0 6px 8px }
+@container (width < 350px) or (height < 370px) {
+  #bowl-launch { gap:6px; min-height:44px; padding:4px 10px 8px }
+  #bowl-launch span { padding-left:6px }
+}
+@container (width < 305px) {
+  #bowl-launch img { display:none }
+}

@@ -25,7 +25,7 @@ import { explorationAt, EXPEDITIONS, RelicVault } from './draw/Expedition';
 import { earnsCharge, energyDraw, FRONT_CHARGE_CHANCE, MINI_DRAW_CHARGE, MINI_DRAW_INTERVAL, MINI_GAME_BALLS } from './draw/miniGameDraw';
 import { PushTableExperiment, type ExperimentEvent, type ExperimentSnapshot } from './experiment/PushTableExperiment';
 import { PIECE_SHAPES } from './experiment/pieces';
-import { createJpcFlow } from './jpc/JpcFlow';
+import { BOWL_WAIT_SECONDS, createJpcFlow } from './jpc/JpcFlow';
 
 function element<T extends HTMLElement>(id: string): T {
   const result = document.getElementById(id);
@@ -95,6 +95,17 @@ async function boot(): Promise<void> {
   const account = new BallAccount(storage);
   const session = new PlaySession(account.net);
   const showSession = sessionReadout(session);
+  const bowlLaunch = element<HTMLButtonElement>('bowl-launch');
+  const bowlWait = element<HTMLSelectElement>('bowl-wait');
+  const waitKey = 'gravity-sphere.bowl-wait';
+  bowlWait.value = String(BOWL_WAIT_SECONDS);
+  try {
+    const saved = storage?.getItem(waitKey);
+    if (saved && Array.from(bowlWait.options).some(o => o.value === saved)) bowlWait.value = saved;
+  } catch { /* Keep the default without local storage. */ }
+  bowlWait.addEventListener('change', () => {
+    try { storage?.setItem(waitKey, bowlWait.value); } catch { /* Session only. */ }
+  });
   const purpleLimit = element<HTMLInputElement>('purple-limit');
   purpleLimit.max = String(MAX_PURPLE_LIMIT);
   function showPurple() {
@@ -558,7 +569,9 @@ async function boot(): Promise<void> {
       if (plate.hidden === !!tower) plate.hidden = !tower;
       if (!held) miniCooldown = Math.max(0, miniCooldown - Math.min(seconds, 0.1));
       // A short launch hold during the guided move keeps even the fastest landing visible.
-      if (!experiment.enteringHall) jpc.tick(seconds);
+      if (!experiment.enteringHall && !document.hidden) jpc.tick(resumingPage ? 0 : seconds);
+      resumingPage = false;
+      showBowlLaunch();
       experiment.hallScore=jpc.hallScore;
       experiment.aqueduct.update(jpc.waterGame,jpc.beamPhase);
       if(jpc.shot==='star') setReadout('star-focus',experiment.jackpotBoards.star.readout);
@@ -670,6 +683,7 @@ async function boot(): Promise<void> {
   experiment.cabinet.screen.onSectorChange = () => { void audio.play('sector'); };
   const jpc = createJpcFlow(element('jpc-controls'), experiment.cabinet, experiment.jackpotBoards, {
     initialIgnition: account.ignition,
+    bowlWaitSeconds: () => Number(bowlWait.value),
     purpleDraws: () => account.purpleDraws,
     consumeEmberAssist: () => experiment.deck?.takeAssist() ?? false,
     lockJackpot: id => {
@@ -763,6 +777,24 @@ async function boot(): Promise<void> {
       qualificationReport = message;
       appendLog(`JPC · ${message}`);
     },
+  });
+
+  let lastTenth = -1;
+  let resumingPage = false;
+  function showBowlLaunch() {
+    const left = jpc.releaseRemaining;
+    const hide = left <= 0 || cabinetPaused || experiment.cabinet.screen.drawHeld;
+    if (bowlLaunch.hidden !== hide) bowlLaunch.hidden = hide;
+    if (hide) { lastTenth = -1; return; }
+    const tenth = Math.ceil(left * 10);
+    if (tenth === lastTenth) return;
+    lastTenth = tenth;
+    setReadout('bowl-seconds', (tenth / 10).toFixed(1));
+    bowlLaunch.style.setProperty('--remaining', String(left / jpc.releaseWindow));
+  }
+
+  bowlLaunch.addEventListener('click', () => {
+    if (!cabinetPaused && !document.hidden && jpc.releaseBall()) showBowlLaunch();
   });
 
   function beginChest(result: SupplyReward) {
@@ -980,6 +1012,7 @@ async function boot(): Promise<void> {
     clearPending();
     showCharge(0);
     jpc.reset();
+    showBowlLaunch();
     experiment.cabinet.setDisplay('寻找探索球', '将蓝球推向正面');
     if (typeof opening === 'object') {
       balanceBallsOutstanding = opening.targets.filter(t=>t.kind === 'balance').length;
@@ -999,6 +1032,7 @@ async function boot(): Promise<void> {
     clearPending();
     showCharge(0);
     jpc.reset();
+    showBowlLaunch();
   };
   element('stress-test').addEventListener('click', () => {
     beginStress();
@@ -1050,6 +1084,7 @@ async function boot(): Promise<void> {
     quality.resetSample();
     audio.setPaused(cabinetPaused || document.hidden);
     if (document.hidden) stopAutoFeed();
+    else resumingPage = true;
   };
   document.addEventListener('visibilitychange', onVisibilityChange);
   window.addEventListener('pagehide', (event) => {
@@ -1059,6 +1094,7 @@ async function boot(): Promise<void> {
     document.removeEventListener('click', unlockAudio, true);
     audio.dispose();
     jpc.reset();
+    showBowlLaunch();
     experiment.dispose();
   });
 
