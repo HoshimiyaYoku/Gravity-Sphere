@@ -10,7 +10,7 @@ import { towerLevels } from '../config/ballTower';
 import type { SingleHoleView } from '../draw/SingleHoleView';
 import type { EmberView } from './EmberView';
 import type { JackpotWheelView } from './JackpotWheelView';
-import { createJpcFlow } from './JpcFlow';
+import { BOWL_WAIT_SECONDS, createJpcFlow } from './JpcFlow';
 
 beforeAll(async () => { await RAPIER.init(); });
 afterEach(() => vi.unstubAllGlobals());
@@ -31,7 +31,7 @@ function prepareDraw(seed: number, targets: readonly number[], reducedMotion: bo
   const elapsed = collectionSeconds(seed, profile);
   const turn = 2 * Math.PI;
   const phases = targets.map(angle => {
-    const phase = ((angle - elapsed) % turn + turn) % turn;
+    const phase = ((angle - elapsed - BOWL_WAIT_SECONDS) % turn + turn) % turn;
     return Math.floor(phase / turn * 0x100000000);
   });
   vi.stubGlobal('window', globalThis);
@@ -65,7 +65,7 @@ function prepareDraw(seed: number, targets: readonly number[], reducedMotion: bo
   const landings = vi.fn<(pocket: number, angle: number) => void>();
   const board = { update() {}, settle: landings, setLayers() {}, setPocketAwards() {} } as unknown as JackpotWheelView;
   const account = new BallAccount();
-  const callbacks = { consumeEmberAssist:vi.fn(()=>false),onMoment: vi.fn(), onChallenge: vi.fn(), onForgeCenter: vi.fn(), lockJackpot: account.lockJackpot.bind(account), onCue: vi.fn(), onIgnition: vi.fn(), onPrize: vi.fn(), onJackpotTower: vi.fn(), onReport: vi.fn(), onTypeLocked: vi.fn(), onMiniResult: vi.fn(), onMechanism: vi.fn(), onExpedition: vi.fn(), onTrialPrize: vi.fn() };
+  const callbacks = { bowlWaitSeconds:vi.fn(()=>BOWL_WAIT_SECONDS), consumeEmberAssist:vi.fn(()=>false),onMoment: vi.fn(), onChallenge: vi.fn(), onForgeCenter: vi.fn(), lockJackpot: account.lockJackpot.bind(account), onCue: vi.fn(), onIgnition: vi.fn(), onPrize: vi.fn(), onJackpotTower: vi.fn(), onReport: vi.fn(), onTypeLocked: vi.fn(), onMiniResult: vi.fn(), onMechanism: vi.fn(), onExpedition: vi.fn(), onTrialPrize: vi.fn() };
   const flow = createJpcFlow(panel, display, { ember: board as unknown as EmberView, star: board }, callbacks);
   function finish() {
     for (let frame = 0; frame < 60 * 600 && !flow.idle; frame += 1) flow.tick(1 / 60);
@@ -247,7 +247,7 @@ it.each([0, 1, 2, 3, 4, 5])('runs the indicated counterweight sector %i through 
   const { flow, finish, callbacks, controls, random } = prepareDraw(1, [(index-2.5) * Math.PI / 6 + Math.PI*2].map(x=>x%(Math.PI*2)), false,
     index % 3 === 0 ? [0xffffffff, 893] : [0, 3, 3, 3]);
   flow.open('balance');
-  for (let i = 0; i < 60 * 35 && !callbacks.onMechanism.mock.calls.length && !flow.idle; i++) flow.tick(1 / 60);
+  for (let i = 0; i < 60 * (35+BOWL_WAIT_SECONDS) && !callbacks.onMechanism.mock.calls.length && !flow.idle; i++) flow.tick(1 / 60);
   if (index % 3 === 2) {
     expect(callbacks.onMiniResult.mock.calls).toEqual([[expect.objectContaining(
       index === 2 ? { kind: 'balls', amount: 60 } : { kind: 'tower', amount: 100 }), false]]);
@@ -309,6 +309,7 @@ it('settles a blue physical stacking challenge into one matching cylinder', () =
 it('pays a single wave after winning all three physical ember rounds', () => {
   const { callbacks } = runDraw('ember', 0, 0, true, [emberOdd, emberEvenTriple, emberEvenTriple]);
   expect(callbacks.onPrize.mock.calls).toEqual([[1200, true]]);
+  expect(callbacks.consumeEmberAssist).not.toHaveBeenCalled();
   expect(callbacks.onJackpotTower).not.toHaveBeenCalled();
 });
 
@@ -497,7 +498,7 @@ it('follows the actual navigation and wheel stages without consuming randomness 
     flow.tick(1 / 60);
   }
   expect(flow.idle).toBe(true);
-  expect([...path]).toEqual(['ring', 'screen', 'ember', 'play']);
+  expect([...path]).toEqual(['screen', 'ring', 'ember', 'play']);
   expect(callbacks.onPrize).toHaveBeenCalledTimes(1);
 });
 
@@ -562,18 +563,107 @@ it('waits through each full star tower ceremony before requesting the next physi
 });
 
 it('plays chase on a regular navigation win and pays the physical jackpot just once',()=>{
-  const draw=prepareDraw(1,[0],false,[226010632,2880446393,1239914858]);
+  const draw=prepareDraw(1,[0],false,[3515315391,1874783856,234252321,2888688082,1248156547]);
   draw.flow.open('jp');
   draw.finish();
-  expect(draw.landings.mock.calls.map(([pocket])=>pocket)).toEqual([0,1,12]);
-  expect(draw.callbacks.onPrize.mock.calls).toEqual([[1200,true]]);
+  expect(draw.landings.mock.calls.map(([pocket])=>pocket)).toEqual([0,9,11,10,10]);
+  expect(draw.callbacks.onPrize.mock.calls).toEqual([[1500,true]]);
   expect(draw.callbacks.consumeEmberAssist).toHaveBeenCalledTimes(1);
 });
 
 it('can extend a regular chase, bank pocket awards and exit without winning the jackpot',()=>{
-  const draw=prepareDraw(1,[],true,[2175734977,535203442,3189639203,1549107668,4203543429,2563011894]);
+  const draw=prepareDraw(1,[],true,[3485492253,1844960718,204429183,2858864944,1218333409,3872769170]);
   draw.flow.previewChallenge('ember');
   draw.finish();
   expect(draw.landings.mock.calls.length).toBe(6);
-  expect(draw.callbacks.onPrize.mock.calls).toEqual([[400,false]]);
+  expect(draw.callbacks.onPrize.mock.calls).toEqual([[300,false]]);
+});
+
+it('shifts the final sector by exactly the player wait, keeping the same ball trajectory and seed',()=>{
+  const attempt=(wait:number)=>{
+    const draw=prepareDraw(1,[Math.PI/4],false,[],'rapid');
+    const {flow,callbacks,random,wheelAngles}=draw;
+    flow.open('mini');
+    const initial=wheelAngles[0]!;
+    flow.tick(wait);
+    const angle=wheelAngles.at(-1)!;
+    expect(Math.sin(angle-initial)).toBeCloseTo(Math.sin(wait),10);
+    expect(callbacks.onCue).not.toHaveBeenCalled();
+    expect(flow.releaseBall()).toBe(true);
+    expect(flow.releaseBall()).toBe(false);
+    expect(wheelAngles.at(-1)).toBe(angle);
+    flow.tick(1/60);
+    const diff=wheelAngles.at(-1)!-angle;
+    expect(Math.atan2(Math.sin(diff),Math.cos(diff))).toBeCloseTo(1/60,10);
+    draw.finish();
+    expect(random).toHaveBeenCalledTimes(1);
+    expect(callbacks.onCue.mock.calls.map(([cue])=>cue)).toEqual(['launch','rim','lock']);
+    expect(callbacks.onMiniResult).toHaveBeenCalledTimes(1);
+    return { angle:wheelAngles.at(-1)!,bearing:draw.crossingAngle,label:callbacks.onMiniResult.mock.calls[0]![0].label };
+  };
+  const a=attempt(0.3),b=attempt(0.3+Math.PI/4);
+  expect(a.bearing).toBeDefined();
+  expect(a.bearing).toEqual(b.bearing);
+  expect(Math.atan2(Math.sin(b.angle-a.angle),Math.cos(b.angle-a.angle))).toBeCloseTo(Math.PI/4,9);
+  expect(a.label).not.toBe(b.label);
+});
+
+it('continues rotating the three dials, freezes at a tower and auto-releases only once',()=>{
+  const {flow,callbacks,random,screen,wheelAngles,finish}=prepareDraw(1,[0,1,2],false,[],'rapid');
+  callbacks.bowlWaitSeconds.mockReturnValue(3);
+  flow.open('mini',3);
+  expect(flow.releaseWindow).toBe(3);
+  flow.tick(1);
+  expect(flow.releaseRemaining).toBe(2);
+  const angle=wheelAngles.at(-1);
+  callbacks.bowlWaitSeconds.mockReturnValue(10);
+  screen.drawHeld=true;
+  flow.tick(12);
+  expect(flow.releaseBall()).toBe(false);
+  expect(flow.releaseRemaining).toBe(2);
+  expect(wheelAngles.at(-1)).toBe(angle);
+  screen.drawHeld=false;
+  flow.tick(1.99);
+  expect(callbacks.onCue).not.toHaveBeenCalled();
+  flow.tick(0.01);
+  expect(flow.releaseRemaining).toBe(0);
+  expect(flow.releaseBall()).toBe(false);
+  expect(callbacks.onCue.mock.calls).toEqual([['launch']]);
+  expect(callbacks.onMiniResult).not.toHaveBeenCalled();
+  finish();
+  expect(random).toHaveBeenCalledTimes(1);
+  expect(callbacks.onMiniResult).toHaveBeenCalledTimes(3);
+  flow.open('balance');
+  expect(flow.releaseRemaining).toBe(10);
+  const beam=flow.beamPhase;
+  flow.tick(1.5);
+  expect(flow.beamPhase).not.toBe(beam);
+  flow.reset();
+  flow.tick(30);
+  expect(flow.releaseRemaining).toBe(0);
+  expect(flow.releaseBall()).toBe(false);
+  expect(callbacks.onCue.mock.calls.filter(([cue])=>cue==='launch')).toHaveLength(1);
+});
+
+it('waits for each expedition ball, preserving the opening roll and the bank',()=>{
+  const {flow,callbacks,dials}=prepareDraw(1,[Math.PI/2,0.1],true,[0],'expedition');
+  flow.open('bridge');
+  expect(flow.releaseRemaining).toBe(BOWL_WAIT_SECONDS);
+  for(let i=0;i<60*80 && dials.length<2;i++) flow.tick(1/60);
+  expect(flow.releaseRemaining).toBe(BOWL_WAIT_SECONDS);
+  expect(dials[1]).toMatchObject({round:2,bank:40,multiplier:2});
+  expect(callbacks.onExpedition).not.toHaveBeenCalled();
+  expect(flow.releaseBall()).toBe(true);
+  flow.reset();
+});
+
+it('permits a single green continuation without converting any losing sector',()=>{
+  const draw=prepareDraw(1,[],false,[3485492253,1844960718,204429183,2858864944,1218333409,3872769170,2232237635]);
+  draw.callbacks.consumeEmberAssist.mockReturnValue(true);
+  draw.flow.previewChallenge('ember');
+  expect(draw.flow.releaseRemaining).toBe(0);
+  draw.finish();
+  expect(draw.landings.mock.calls.map(([pocket])=>pocket)).toEqual([0,10,7,8,18,12,0]);
+  expect(draw.callbacks.onMoment.mock.calls.filter(([,label])=>label.includes('绿印'))).toHaveLength(1);
+  expect(draw.callbacks.onPrize.mock.calls).toEqual([[1500,true]]);
 });

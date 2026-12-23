@@ -1,7 +1,6 @@
-// All 24 prizes are visible before each launch. A lit slot stays lit across balls.
+// Each fire seal stays in its original pocket throughout the entire chase.
 export const CHASE = { slots:24, pitch:Math.PI/12, throat:1.72, tip:0.078 };
 const fires=[0,10,20];
-const chain=[1,11,2,12];
 const extensions=[3,18];
 
 export class EmberChase {
@@ -13,10 +12,8 @@ export class EmberChase {
   constructor(readonly assist=false) {}
   get won(){ return this.seals===3; }
   get finished(){ return this.won || this.balls===0; }
-  get boost(){ return this.assist && this.seals===2; }
   prize(slot:number) {
-    if(fires.includes(slot) || chain.slice(0,this.seals*2).includes(slot)) return '印';
-    if(slot===21 && this.boost) return '助';
+    if(fires.includes(slot)) return '印';
     if(extensions.includes(slot) && !this.spent.has(slot)) return '+1';
     return [4,9,14,19].includes(slot)?'200':'100';
   }
@@ -24,8 +21,10 @@ export class EmberChase {
     if(this.finished || !Number.isInteger(slot) || slot<0 || slot>=CHASE.slots) throw Error('Invalid ember landing');
     const prize=this.prize(slot);
     this.balls--;
-    if(prize==='印'||prize==='助') this.seals++;
-    else if(prize==='+1'){ this.balls++; this.spent.add(slot); }
+    if(prize==='印') {
+      this.seals++;
+      if(this.assist && this.seals===2) this.balls++;
+    } else if(prize==='+1'){ this.balls++; this.spent.add(slot); }
     else this.bank+=Number(prize);
     return prize;
   }

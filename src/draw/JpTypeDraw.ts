@@ -35,11 +35,11 @@ export const RED_TARGETS = ['单数', '双数', '3 的倍数'] as const;
 export const EMBER_STAGE_AWARDS = [200, 200, 300] as const;
 export const EMBER_JACKPOT = JP_BASE.ember;
 
-export function redAdvances(round: number, slot: number, assisted = false): boolean {
+export function redAdvances(round: number, slot: number): boolean {
   const number = slot + 1;
   if (round === 1) return number % 2 === 1;
   if (round === 2) return number % 2 === 0;
-  return number % 3 === 0 || (assisted && number === 1);
+  return number % 3 === 0;
 }
 
 export function jpTypeAtWheelAngle(angle: number, destinations = JP_TYPES): Destination {

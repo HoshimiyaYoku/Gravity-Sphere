@@ -5,21 +5,34 @@ import { EMBER, EmberDrop } from './EmberDrop';
 
 beforeAll(async()=>{await RAPIER.init();});
 
-it('adds two adjacent targets with each seal and reserves the assist for pursuit',()=>{
-  for (const assist of [true,false]) {
-    const c=new EmberChase(assist);
-    const targets=()=>Array.from({length:24},(_,i)=>c.prize(i)).filter(p=>p==='印'||p==='助').length;
-    expect(targets()).toBe(3);
-    expect(c.prize(1)).toBe('100');
-    c.land(0);
-    expect(targets()).toBe(5);
-    c.land(1);
-    expect(targets()).toBe(assist?8:7);
-    expect(c.land(21)).toBe(assist?'助':'100');
-    expect(c.won).toBe(assist);
-    if (!assist) c.land(12);
-    expect(c.finished).toBe(true);
-    expect(()=>c.land(1)).toThrow();
+it.each([false,true])('keeps all three seal positions fixed even with assist %s',assist=>{
+  const c=new EmberChase(assist);
+  const targets=()=>Array.from({length:CHASE.slots},(_,i)=>i).filter(i=>c.prize(i)==='印');
+  expect(targets()).toEqual([0,10,20]);
+  c.land(0);
+  expect(targets()).toEqual([0,10,20]);
+  expect(c.land(1)).toBe('100');
+  c.land(10);
+  expect(targets()).toEqual([0,10,20]);
+  expect(c.balls).toBe(assist?3:2);
+  expect(c.land(21)).toBe('100');
+  expect(c.won).toBe(false);
+  c.land(20);
+  expect(c.balls).toBe(assist?1:0);
+  expect(c.won).toBe(true);
+  expect(()=>c.land(1)).toThrow();
+});
+
+it('passes the former upper stud trap without a forced result',()=>{
+  const chase=new EmberChase(true);
+  for(const seed of [3601641187,1961109652,320578117,2975013878]){
+    const drop=new EmberDrop(seed,chase);
+    try {
+      let slot;
+      while(slot===undefined&&drop.seconds<60) slot=drop.step();
+      expect(slot).toBeDefined();
+      chase.land(slot!);
+    }finally{drop.dispose();}
   }
 });
 
@@ -32,7 +45,7 @@ it('uses each extension at most once and banks every non-winning ball',()=>{
 it('starts each ball at the last physical angle and only registers the pocket actually crossed',()=>{
   const c=new EmberChase();
   for(let seed=0;!c.finished;seed++){
-    const d=new EmberDrop(seed,false,c);
+    const d=new EmberDrop(seed,c);
     try{
       if(c.pose) expect(d.angle).toBe(c.pose.angle);
       let index;

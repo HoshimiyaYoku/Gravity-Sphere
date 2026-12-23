@@ -21,11 +21,13 @@ import type { JackpotWheelView } from './JackpotWheelView';
 
 const RETRY_AFTER_SECONDS = 65;
 const MAX_RAIL_SECONDS = 4.5;
+export const BOWL_WAIT_SECONDS = 7; // One full revolution plus the move into the monitor view.
 const DISPLAY_WHEEL_SPEED = 1; // radians per second
 const FULL_TURN = 2 * Math.PI;
 
 interface Callbacks {
   initialIgnition?: number;
+  bowlWaitSeconds?: () => number;
   purpleDraws?: () => number;
   consumeEmberAssist?: () => boolean;
   lockJackpot: (id: JackpotId) => JackpotEntry;
@@ -45,7 +47,7 @@ interface Callbacks {
 }
 
 type Mode = Dial | Trip;
-type Phase = 'idle' | 'rolling' | 'revealing' | 'between' | 'challenge' | 'forge' | 'maze' | 'waterfall' | 'complete' | 'error';
+type Phase = 'idle' | 'ready' | 'rolling' | 'revealing' | 'between' | 'challenge' | 'forge' | 'maze' | 'waterfall' | 'complete' | 'error';
 
 export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, boards: { ember: EmberView; star: JackpotWheelView }, callbacks: Callbacks) {
   function get<T extends HTMLElement>(id: string): T {
@@ -77,7 +79,6 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
   let phase: Phase = 'idle';
   let physics: SingleHolePhysics | undefined;
   let board: JackpotWheelPhysics | EmberDrop | undefined;
-  let assisted = false;
   let chase:EmberChase|undefined;
   let scout:number|undefined;
   let lastHit = 0;
@@ -90,6 +91,8 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
   let nextBallIn = 0;
   let lastChallengeSecond = -1;
   let simulatedSeconds = 0;
+  let windowSeconds = BOWL_WAIT_SECONDS;
+  let waitSeconds = 0;
   let entering = false;
   let nearMouth = false;
   let purpleCount = 1;
@@ -161,22 +164,25 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
   function start(): void {
     disposePhysics();
     simulatedSeconds = 0;
+    waitSeconds = 0;
+    windowSeconds = callbacks.bowlWaitSeconds?.() ?? BOWL_WAIT_SECONDS;
     entering = true;
     nearMouth = false;
     result = undefined;
     revealElapsed = 0;
     retry.hidden = true;
     cabinet.setDial(mode, miniBand, faces);
-    announceRoll('上轨发球');
+    announceRoll('等待发球');
     try {
       const seeds = crypto.getRandomValues(new Uint32Array(mode === 'mini' ? 1 + purpleCount : 2));
       companionStarts = Array.from(seeds.slice(2), seed => seed / 0x100000000 * FULL_TURN);
       const profile = mode === 'mini' ? 'rapid' : typeof mode === 'object' ? 'expedition' : 'classic';
       physics = new SingleHolePhysics(seeds[0]!, profile);
-      callbacks.onCue?.('launch');
+      // Show the actual ball on its rail. Do not step the world until release.
+      cabinet.updateBall(physics);
       startPhase = seeds[1]! / 0x100000000 * FULL_TURN;
-      if (!reducedMotion.matches) cabinet.setWheelAngle(spinningAngle(), false, companionStarts);
-      phase = 'rolling';
+      phase = 'ready';
+      cabinet.setWheelAngle(spinningAngle(), false, companionStarts);
     } catch (error) {
       console.error(error);
       phase = 'error';
@@ -185,6 +191,14 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
       retry.hidden = false;
     }
     updateControls();
+  }
+
+  function releaseBall(): boolean {
+    if (phase !== 'ready' || !physics || cabinet.screen.drawHeld) return false;
+    phase = 'rolling';
+    announceRoll('上轨发球');
+    callbacks.onCue?.('launch');
+    return true;
   }
 
   function finishReveal(): void {
@@ -261,11 +275,11 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
   }
 
   function companionAngles() {
-    return companionStarts.map(start => (start + simulatedSeconds * DISPLAY_WHEEL_SPEED) % FULL_TURN);
+    return companionStarts.map(start => (start + (waitSeconds + simulatedSeconds) * DISPLAY_WHEEL_SPEED) % FULL_TURN);
   }
 
   function spinningAngle(): number {
-    const clock = (startPhase + DISPLAY_WHEEL_SPEED * simulatedSeconds) % FULL_TURN;
+    const clock = (startPhase + DISPLAY_WHEEL_SPEED * (waitSeconds + simulatedSeconds)) % FULL_TURN;
     return typeof mode === 'object' ? expeditionAngle(mode.game, clock) : clock;
   }
 
@@ -506,6 +520,18 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
       tickChallenge(seconds);
       return;
     }
+    if (phase === 'ready') {
+      const previous = waitSeconds;
+      const remaining = windowSeconds - previous;
+      const due = seconds + 1e-9 >= remaining;
+      waitSeconds = due ? windowSeconds : previous + seconds;
+      // Reduced motion shows discrete positions, never changing the actual dial clock.
+      if (due || !reducedMotion.matches || Math.floor(waitSeconds*2) !== Math.floor(previous*2)) {
+        cabinet.setWheelAngle(spinningAngle(), false, companionAngles());
+      }
+      if (due && releaseBall() && seconds-remaining > 1e-9) tick(seconds-remaining);
+      return;
+    }
     if (!physics || (phase !== 'rolling' && phase !== 'revealing')) return;
     const draw = physics;
     stepRunner.advance(seconds, (dt) => {
@@ -542,8 +568,8 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
 
   function challengeGoal(jp: JpType): string {
     if (jp.id === 'star') return `命中孔下次 +${STAR_POCKET_INCREMENT} 球 · 3、9 号收塔`;
-    if(chase) return chase.caption+(chase.seals===2?' · 再中一印得 JP':' · 集三印得 JP');
-    const target = `第${round}/3段 · ${assisted && round === 3 ? "金槽和绿槽过关" : "金槽过关 · "+RED_TARGETS[round - 1]}`;
+    if(chase) return chase.caption+(chase.seals===2?' · 再中一印得 JP':chase.assist?' · 两印续投一球':' · 集三印得 JP');
+    const target = `第${round}/3段 · 金槽过关 · ${RED_TARGETS[round - 1]}`;
     if (round === 1) {
       const rescue = firstStageRetried ? '重燃中' : '可重燃一次';
       return `${target} · ${rescue} · 保底 ${EMBER_STAGE_AWARDS[0]} 球`;
@@ -565,8 +591,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     }
     round = 1;
     firstStageRetried = false;
-    assisted = jp.id === 'ember' && !!callbacks.consumeEmberAssist?.();
-    chase = jp.id==='ember'&&!legacy?new EmberChase(assisted):undefined;
+    chase = jp.id === 'ember' && !legacy ? new EmberChase(!!callbacks.consumeEmberAssist?.()) : undefined;
     if (jp.id === 'star') {
       star = new StarTowerDraw(entry.amount);
       boards.star.setPocketAwards(star.pockets);
@@ -588,7 +613,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
       const seed = crypto.getRandomValues(new Uint32Array(1))[0]!;
       lastHit=0;
       if (jp.id === 'ember') {
-        board = new EmberDrop(seed,assisted,chase);
+        board = new EmberDrop(seed,chase);
         boards.ember.update(board,round);
       } else {
         board = new JackpotWheelPhysics(seed,'star');
@@ -659,7 +684,8 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
     if (jp.id==='ember' && chase) {
       const prize=chase.land(slot);
       cabinet.setChallengeProgress(jp.id,chase.seals,slot);
-      const outcome=prize==='印'||prize==='助'?'火印点亮':prize==='+1'?'续投一球':'积攒 +'+prize;
+      const boosted=prize==='印' && chase.assist && chase.seals===2;
+      const outcome=boosted?'绿印助力 · 续投一球':prize==='印'?'火印点亮':prize==='+1'?'续投一球':'积攒 +'+prize;
       if (chase.finished) {
         const total=chase.bank+(chase.won?entry.amount:0);
         message=(chase.won?'三印复燃 · JP '+entry.amount+' + '+chase.bank:'余烬补给')+' · 合计 '+total+' 球';
@@ -671,7 +697,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
         message=outcome+' · '+chase.caption;
       }
     } else if (jp.id === 'ember') {
-      const pass = redAdvances(round, slot, assisted);
+      const pass = redAdvances(round, slot);
       cabinet.setChallengeProgress(jp.id, pass ? round : round - 1, slot);
       if (pass && round < 3) {
         round++;
@@ -736,7 +762,10 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
       if(phase==='waterfall'&&falls) return {falls};
       return undefined;
     },
-    get beamPhase(){return mode!=='balance'||phase==='idle'?undefined:phase==='rolling'?spinningAngle():beamPhase;},
+    get beamPhase(){return mode!=='balance'||phase==='idle'?undefined:phase==='rolling'||phase==='ready'?spinningAngle():beamPhase;},
+    get releaseRemaining(){return phase==='ready' ? windowSeconds-waitSeconds : 0;},
+    get releaseWindow(){return windowSeconds;},
+    releaseBall,
     get trial() { return phase === 'forge' || phase === 'maze' || phase === 'waterfall' ? phase : undefined; },
     previewForge(): void {
       if (phase !== 'idle') return;
@@ -770,7 +799,7 @@ export function createJpcFlow(panel: HTMLElement, cabinet: SingleHoleView, board
         detail:'命中后 +25　橙孔收塔' };
       if (activeJp?.id==='ember' && chase) return {id:'ember' as const,seals:chase.seals,value:chase.seals===2&&!chase.finished?(chase.balls===1?'末球 · 差一印':'再中一印 JP'):'火印 '+chase.seals+' / 3',detail:'余 '+chase.balls+' 球　+'+chase.bank+'　JP '+entry.amount};
       if (activeJp?.id==='ember') return {id:'ember' as const,legacy:true,value:'JP '+entry.amount,
-        detail:'第 '+round+' / 3 段　'+(assisted&&round===3?'金槽＋绿槽':'金槽过关')};
+        detail:'第 '+round+' / 3 段　金槽过关'};
       return undefined;
     },
     get shot(): Shot {

@@ -22,7 +22,7 @@ function makeBadges(label:string) {
   const cv=document.createElement('canvas');
   cv.width=152;cv.height=96;
   const c=cv.getContext('2d')!;
-  const seal=label==='印'||label==='助';
+  const seal=label==='印';
   c.font=seal?'900 92px system-ui':'900 77px system-ui';
   c.textAlign='center';c.textBaseline='middle';
   c.fillStyle=seal?'#401001':'#fff6da';
@@ -46,7 +46,7 @@ export class EmberView {
     new THREE.MeshStandardMaterial({color:0xffffe0,emissive:0xe7a730,roughness:0.16,metalness:0.26}));
   private readonly win=new THREE.Mesh(new THREE.TorusGeometry(0.208,0.038,8,32),new THREE.MeshBasicMaterial({color:0xfff393}));
   private readonly face:THREE.CanvasTexture;
-  private readonly badges=new Map(['100','200','印','+1','助'].map(label=>[label,makeBadges(label)]));
+  private readonly badges=new Map(['100','200','印','+1'].map(label=>[label,makeBadges(label)]));
   private readonly positions:ReturnType<typeof makeBadges>[]=[];
   private readonly matrix=new THREE.Matrix4();
   private readonly field=new THREE.Group();
@@ -56,7 +56,6 @@ export class EmberView {
   private pitch=d.pitch;
   private previous='';
   private stage=0;
-  private boost=false;
   private flash=0;
   constructor() {
     const canvas=document.createElement('canvas');
@@ -101,9 +100,9 @@ export class EmberView {
     this.update();
   }
 
-  private paint(stage:number,boost:boolean,chase?:EmberChase) {
-    const key=chase?[chase.seals,...chase.spent].join('-'):'legacy';
-    if (stage===this.stage && boost===this.boost && this.previous===key) return;
+  private paint(stage:number,chase?:EmberChase) {
+    const key=chase?'chase-'+[...chase.spent].join('-'):'legacy';
+    if (stage===this.stage && this.previous===key) return;
     this.previous=key;
     this.field.visible=this.cage.visible=!!chase;
     this.legacy.visible=!chase;
@@ -112,7 +111,6 @@ export class EmberView {
     const {pitch,slots}=chase?CHASE:d;
     this.pitch=pitch;
     this.stage=stage;
-    this.boost=boost;
     const c=(this.face.image as HTMLCanvasElement).getContext('2d')!;
     c.setTransform(200,0,0,200,512,512);
     const g=c.createRadialGradient(0,0,0.06,0,0,1.8);
@@ -126,11 +124,10 @@ export class EmberView {
     c.textAlign='center'; c.textBaseline='middle'; c.font='bold 61px system-ui';
     for (let i=0;i<slots;i++) {
       const label=chase?.prize(i);
-      const yes=label?label==='印'||label==='助':redAdvances(stage,i,boost);
-      const extra=label?label==='助':yes && !redAdvances(stage,i);
+      const yes=label?label==='印':redAdvances(stage,i);
       c.save();
       c.rotate(-i*pitch-Math.PI/2);
-      c.fillStyle=extra?'#66ffdc':yes?'#ffb430':label==='+1'?'#007b86':label==='200'?'#8e3545':'#432336';
+      c.fillStyle=yes?'#ffb430':label==='+1'?'#007b86':label==='200'?'#8e3545':'#432336';
       c.beginPath();
       c.arc(0,0,2.395,Math.PI/2-pitch*0.47,Math.PI/2+pitch*0.47);
       c.arc(0,0,1.52,Math.PI/2+pitch*0.47,Math.PI/2-pitch*0.47,true);
@@ -140,7 +137,7 @@ export class EmberView {
       if(label) this.positions.push(this.badges.get(label)!);
       else c.fillText(String(i+1),0,0,96);
       if (yes) {
-        c.fillStyle=extra?'#128665':'#fff7bc';
+        c.fillStyle='#fff7bc';
         c.beginPath();c.moveTo(-22,-63);c.lineTo(0,-45);c.lineTo(22,-63);c.fill();
       }
       c.restore();
@@ -151,11 +148,11 @@ export class EmberView {
     this.win.visible=false;
     this.ball.visible=!!draw;
     if(!draw) {
-      this.paint(1,false,this.standby);
+      this.paint(1,this.standby);
       this.turnLabels(this.rotor.rotation.z);
       return;
     }
-    if(stage) this.paint(stage,draw.assisted,draw.chase);
+    if(stage) this.paint(stage,draw.chase);
     this.arm.rotation.z=draw.armAngle;
     this.rotor.rotation.z=draw.angle;
     if(draw.chase) this.turnLabels(draw.angle);

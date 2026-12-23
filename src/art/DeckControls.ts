@@ -8,7 +8,7 @@ const key = 'gravity-sphere.deck.v1';
 const steps = TARGETS;
 const messages = {
   ready:'印环开启 · 等普通球落下', marked:'绿印限投 300 颗 · 送到正面赢 30 球',
-  delivered:'送达 +30 球 · 两印后多一格', missed:'绿印未送达', expired:'投球用尽 · 绿印消退',
+  delivered:'送达 +30 球 · 余烬两印续投', missed:'绿印未送达', expired:'投球用尽 · 绿印消退',
 };
 const node = (id:string) => document.getElementById(id)!;
 
@@ -91,7 +91,7 @@ export class DeckControls {
     const notice=performance.now()<this.until?this.notice:'';
     const ready=features.spill && (deck?.left.ready || deck?.right.ready);
     const direction=deck && Math.abs(deck.lowerSpeed)>0.001 ? deck.lowerSpeed>0?'下层前推':'下层回程' : '下层停驻';
-    const details=notice || task || (ready ? direction+' · 亮键放流':deck?.assist?'两印后 +1 槽':'');
+    const details=notice || task || (ready ? direction+' · 亮键放流':deck?.assist?'两印后 +1 球':'');
     hint.hidden=hidden || !deck || !(details || stamp);
     setReadout('trial-current',details);
     setReadout('stamp-current',notice?'':stamp);

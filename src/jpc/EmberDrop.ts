@@ -9,7 +9,8 @@ export const EMBER = {
 const CHASE_LAYOUT={...EMBER,...CHASE};
 export const studs = [[-0.92,0.5],[0.92,0.5],[-1, -0.28],[1,-0.28],
   [-0.47,-0.97],[0.47,-0.97],[0,0.96]] as const;
-export const bumpers=[[-0.36,0.70],[0.36,0.70],[-1.16,0.14],[1.16,0.14]] as const;
+// Keep more than one ball diameter clear of the adjacent upper studs, including contact skin.
+export const bumpers=[[-0.36,0.70],[0.36,0.70],[-1.20,0.14],[1.20,0.14]] as const;
 const spin=(a:number)=>({x:0,y:0,z:Math.sin(a/2),w:Math.cos(a/2)});
 
 /** A captive ball between two panes. Only the outer basket rotates with its numbers. */
@@ -30,7 +31,7 @@ export class EmberDrop {
   speed:number;
   bounces=0;
 
-  constructor(seed:number, readonly assisted=false, readonly chase?:EmberChase) {
+  constructor(seed:number, readonly chase?:EmberChase) {
     const rng=new SeededRandom(seed);
     const d=this.chase?CHASE_LAYOUT:EMBER;
     this.angle=rng.range(0,Math.PI*2);
